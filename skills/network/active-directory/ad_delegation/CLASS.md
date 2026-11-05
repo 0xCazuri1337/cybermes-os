@@ -30,6 +30,12 @@ Delegation abuse (unconstrained delegation, protocol transition, delegation flag
 
 *Disproof:* If the enumeration returns no accounts with delegation attributes set (no TrustedForDelegation, no msDS-AllowedToDelegateTo, no msDS-AllowedToActOnBehalfOfOtherIdentity) anywhere in the forest, then no delegation abuse is testable regardless of what trust objects exist.
 
+**A Kerberos ticket in a log proves delegation only after the issuing account is shown to be configured for delegation, because ordinary service tickets carry no forwarding rights.**
+
+Mechanism: tickets are issued for every service access, delegated or not. The prerequisite reads the account's delegation attributes and only then interprets ticket traffic as delegation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the account has no delegation configured; then the tickets are ordinary service tickets and the delegation claim must be withdrawn.
+
 ## Attack Surface
 
 Surface: **ad**.
@@ -37,6 +43,12 @@ Surface: **ad**.
 The entry points and enabling conditions for this surface are enumerated under **Preconditions**; the observable signals are under **Detection**.
 
 ## Detection
+
+**Anomalous delegation shows up as a service requesting tickets for many distinct users to the same back-end service in a short window.**
+
+Mechanism: legitimate delegation forwards the authenticating user's ticket, so volume tracks real user traffic. A spike of distinct users through one service indicates the service is being driven to forward arbitrary identities. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the ticket volume matches the service's documented user traffic and every forwarded identity corresponds to a real session; then the pattern is ordinary delegation, not abuse.
 
 **A convincing observation for this class is: The observable that triggers this false positive is TrustedForDelegation set to true on a domain computer, filed as unconstrained delegation abuse.**
 
@@ -184,9 +196,49 @@ Delegation is the protocol feature that lets a middle tier hold forwardable cred
 
 *Disproof:* If no SPN in the domain is configured for unconstrained delegation and all resource-based constrained delegation is bound to a specific target service, then no delegable ticket can be redirected and the primitive is closed.
 
+**Constrained delegation restricts the services a server may act for, so a compromised front-end service inherits access to every resource service it is allowed to delegate to.**
+
+Mechanism: the delegation configuration lists the allowed target services, and the front-end service requests tickets for users to those services. The hunter reads the allowed-services attribute, then replays a request from the service to each listed target and compares the responses. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the service has no constrained delegation configured or the allowed-services list is empty; then the service forwards no credentials and no delegation path exists.
+
+**In modern Windows Server the back-end service administrator controls which front-end services may delegate to their service, so a compromised service-admin account can widen the delegation list.**
+
+Mechanism: delegation approval moved from domain admin to the resource service administrator, who can allow or deny front-end services. An attacker holding that service-admin right adds a controlled front-end service to the allowed list and then delegates through it. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the service-admin right is held only by a trusted administrator or the allowed list cannot be modified by the test account; then the control point is not reachable and no widening occurs.
+
 ## Variations
 
-Not yet researched.
+**Resource-based constrained delegation across domains creates a delegation variant where a front-end service in one domain acts on users for a resource in another, because Kerberos constrained delegation spans the domains.**
+
+Test procedure: record the cross-domain impersonated action without delegation as the baseline, then configure resource-based constrained delegation and compare the result against the baseline and against a same-domain service as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A cross-domain action that succeeds only after the cross-domain configuration shows the variant.
+
+*Disproof:* Refuted when a cross-domain front-end service cannot impersonate users on the resource service even after configuration and the result matches the baseline, so the variant was not effective. The distinguishing check is the cross-domain result with the configuration versus the baseline.
+
+**Constrained Kerberos delegation is a delegation variant where a service is limited to specific target services but can still impersonate the user to those services.**
+
+Mechanism: constrained delegation allows a service to request service tickets on behalf of a user for a defined list of target services, so delegation is limited but still impersonation within that list. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the service has no constrained delegation configuration and cannot obtain a service ticket on behalf of a user.
+
+**The front-end compromise variant abuses delegation indirectly, because an attacker who compromises any front-end service automatically inherits its delegation to back-end resource services.**
+
+Mechanism: the front-end service holds the delegation rights, so code execution in that service can request tickets as any user to the allowed back-end services. The hunter enumerates which front-end services delegate to which resource services and replays the delegated request from the compromised context. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if no front-end service delegates to the resource service in question, or the delegated request is refused by the back end; then the compromise does not chain into the resource service.
+
+**Resource-based constrained delegation is a delegation variant where the target resource ACL allows another service to delegate to it.**
+
+Mechanism: resource-based constrained delegation is configured on the target resource by granting a service the right to be delegated to, so that service can impersonate users to the resource. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the target resource has no resource-based delegation ACL entry for the service and a delegated ticket request is denied.
+
+**Unconstrained Kerberos delegation is a delegation variant where a service with unconstrained delegation receives a user ticket-granting ticket and can impersonate that user.**
+
+Mechanism: unconstrained delegation forwards the authenticating user ticket-granting ticket to the delegated service, so that service can impersonate the user to any other service. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the service account has no unconstrained delegation flag and the forwarded ticket is a service ticket only, not a ticket-granting ticket.
 
 ## Technology / Framework Considerations
 
@@ -212,6 +264,12 @@ The observable that triggers this false positive is TrustedForDelegation set to 
 
 *Disproof:* TrustedForDelegation is true on a workstation, a jump host, or any host with no back-end service, so a user's TGT is cached on a machine an operator logs into interactively, or the configured delegation is unconstrained rather than limited to a named target SPN.
 
+**A service account with a service principal name but no delegation configured is not delegation abuse, because the SPN alone forwards no credentials.**
+
+Mechanism: the rejection rule reads the account's delegation attributes and compares them against a baseline account known to delegate. An SPN with empty delegation attributes fails the rule regardless of ticket volume. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the account's delegation attributes list target services or the account forwards a ticket on request; then delegation is configured and the rule does not apply.
+
 **Constrained delegation configured as Kerberos-only does not yield a forwardable ticket, so the delegation claim does not survive without RBCD.**
 
 Discard when the report lists msDS-AllowedToDelegateTo but never obtained an S4U2proxy ticket: without protocol transition the S4U2self request returns a non-forwardable service ticket and the chain fails. It survives when a forwardable ticket was actually obtained, which requires protocol transition or an RBCD write to msDS-AllowedToActOnBehalfOfOtherIdentity.
@@ -223,8 +281,57 @@ Discard when the report lists msDS-AllowedToDelegateTo but never obtained an S4U
 Discard when the engagement only recorded that a computer account has unconstrained delegation enabled: exploitation needs the DC coerced into authenticating to that host so its TGT can be captured, and the Rapid7 work notes the primitive worked only on unconstrained-delegation systems. It survives when the delegation host received a foreign TGT during the test.
 
 *Disproof:* Would be wrong if the environment already runs an exposed credential-capture service that receives authentications without any coercion step.
+**Hypothesis:** A service account with a service principal name but no delegation configured is not delegation abuse, because the SPN alone forwards no credentials.
+- Invalidated by: Wrong if the account's delegation attributes list target services or the account forwards a ticket on request; then delegation is configured and the rule does not apply.
+- **Rejection rule:** A service account with a service principal name but no delegation configured is not delegation abuse, because the SPN alone forwards no credentials.
+
+**Hypothesis:** Constrained delegation configured as Kerberos-only does not yield a forwardable ticket, so the delegation claim does not survive without RBCD.
+- Invalidated by: Would be wrong on a host where RBCD is also configured, because then a forwardable ticket is reachable even without protocol transition.
+- **Rejection rule:** Constrained delegation configured as Kerberos-only does not yield a forwardable ticket, so the delegation claim does not survive without RBCD.
+
+**Hypothesis:** A TrustedForDelegation host is only a delegation-abuse finding when a working authentication-coercion primitive and a reachable forwarding target both exist.
+- Invalidated by: Would be wrong if the environment already runs an exposed credential-capture service that receives authentications without any coercion step.
+- **Rejection rule:** A TrustedForDelegation host is only a delegation-abuse finding when a working authentication-coercion primitive and a reachable forwarding target both exist.
+
+**Hypothesis:** A service with a SPN proves delegation abuse
+- Invalidated by: the service had no delegation configured and forwarded no credentials, so its SPN alone enabled no delegation
+- **Rejection rule:** a service principal name is not delegation; require delegation to actually be configured on the account before reporting
+
+**Hypothesis:** Kerberos tickets in a log prove unconstrained delegation
+- Invalidated by: the tickets were ordinary service tickets and no account was configured for unconstrained delegation, so no delegation occurred
+- **Rejection rule:** tickets in a log are not delegation; require an account configured for unconstrained delegation before claiming delegation abuse
 
 ## Validation
+
+**A delegation validation requires the back-end service to actually accept a delegated request, because a ticket the back end refuses forwards nothing.**
+
+Mechanism: the validator replays a delegated request from the front-end service and compares the back end's response against a direct request from the same user. Acceptance of the delegated form while the direct form is refused proves forwarding occurred. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the back end refuses the delegated request with the same status as a direct request; then no credentials were forwarded to the resource.
+
+**Constrained delegation that lets service admins limit where services act on a user behalf proves delegation abuse when a front-end service can impersonate users on a resource service.**
+
+Test procedure: record the impersonated action with no delegation as the baseline, then configure constrained delegation and compare the impersonated result against the baseline and against an unlisted service as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An impersonated action that succeeds only for the listed service shows constrained delegation.
+
+*Disproof:* Refuted when a listed front-end service cannot impersonate users on the resource service and the result matches the baseline without delegation, so delegation was not effective. The distinguishing check is the impersonated result for the listed service versus the baseline.
+
+**A service using constrained delegation to authenticate to servers in other domains is proven when it obtains a service ticket for the back-end service in the other domain, because constrained delegation lets the front-end service authenticate cross-domain instead of unconstrained delegation.**
+
+Test procedure: record the service ticket result for a same-domain back-end as the baseline, then request a ticket for a back-end in another domain and compare the ticket result against the baseline and against an unconstrained delegation request as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A cross-domain service ticket returned for the back-end service proves constrained delegation worked across domains.
+
+*Disproof:* Refuted when the cross-domain ticket request fails while the same-domain baseline succeeds, so constrained delegation did not authenticate cross-domain. The distinguishing check is the cross-domain ticket result versus the baseline.
+
+**Kerberos delegation configuration is proved by querying the delegation flags and allowed-to-delegate lists for a service account in AD.**
+
+Mechanism: querying AD for a service account delegation flags and msDS-AllowedToDelegateTo list shows whether unconstrained or constrained delegation is configured for that account. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the queried account has no delegation flags and an empty allowed-to-delegate list, so no delegation is configured.
+
+**A delegation test compares the allowed-services list of the suspect service against a baseline service with no delegation, because only the suspect service can obtain tickets for other services.**
+
+Mechanism: the test reads the delegation attributes for both services, then requests a ticket from each service for the same target and compares the ticket contents and the target's response. The baseline service must fail where the suspect succeeds. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the baseline service obtains the same ticket or the suspect service is refused; then delegation configuration does not distinguish the two and no delegation abuse is proven.
 
 **Unconstrained delegation is not proven by the TrustedForDelegation flag; it is proven by coercing a domain controller to authenticate to the host and observing a TGT for the controller in the host's credential cache.**
 
@@ -252,15 +359,18 @@ Not yet researched.
   - <https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/abusing-kerberos-constrained-delegation.md>
   - <https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/domain-compromise-via-dc-print-server-and-kerberos-delegation.md>
   - <https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/domain-compromise-via-unrestricted-kerberos-delegation.md>
-- **learn.microsoft.com** (docs)
+- **learn.microsoft.com** (taxonomy)
+  - <https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview>
   - <https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview>
 - **microsoft.com** (research)
   - <https://www.microsoft.com/en-us/security/blog/2022/05/25/detecting-and-preventing-privilege-escalation-attacks-leveraging-kerberos-relaying-krbrelayup/>
-- **rapid7.com** (writeup)
+- **rapid7.com** (docs)
   - <https://www.rapid7.com/blog/post/2022/02/14/dropping-files-on-a-domain-controller-using-cve-2021-43893/>
+- **raw.githubusercontent.com** (writeup)
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/active-directory-methodology/unconstrained-delegation.md>
 - **rfc-editor.org** (standard)
   - <https://www.rfc-editor.org/rfc/rfc4120.html>
-- **specterops.io** (writeup)
+- **specterops.io** (docs)
   - <https://specterops.io/blog/2018/11/28/hunting-in-active-directory-unconstrained-delegation-forests-trusts/>
   - <https://specterops.io/blog/2019/02/28/a-case-study-in-wagging-the-dog-computer-takeover/>
 - **tenable.com** (research)

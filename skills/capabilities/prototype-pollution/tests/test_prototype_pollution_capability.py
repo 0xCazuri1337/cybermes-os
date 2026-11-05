@@ -75,13 +75,12 @@ def test_migration_map_valid():
     for entry in data["legacy_sources"]:
         assert "path" in entry and "destination" in entry and "status" in entry
         assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
-        actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
-        assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
+        legacy_name = entry["path"].split("/")[0]
+        assert (REFS / f"legacy-{legacy_name}.md").is_file(), f"legacy content missing: {legacy_name}"
 
 
 def test_content_preservation():
-    assert (BASE / "exploiting-prototype-pollution-in-javascript").is_dir(), "missing legacy dir"
+    assert (REFS / "legacy-exploiting-prototype-pollution-in-javascript.md").is_file(), "missing legacy content"
 
 
 if __name__ == "__main__":

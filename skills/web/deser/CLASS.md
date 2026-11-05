@@ -714,6 +714,36 @@ HackTricks reference: Deserialization (pentesting-web/deserialization/README.md)
 
 *Disproof:* Refuted if type name handling is disabled end to end and no resolver honours an attacker-supplied type name, since then no dangerous gadget type can be selected however risky its properties are.
 
+**CVE-2020-8165 is a deserialization of untrusted data flaw in Rails before 5.2.4.3 and before 6.0.3.1; an attacker can unmarshal user-provided objects in MemCacheStore or RedisCacheStore, potentially achieving remote code execution.**
+
+The vulnerable surface is a Rails application using a cache store that deserializes cached values. NVD states that user-provided objects can be unmarshalled in MemCacheStore and RedisCacheStore and that RCE is possible. CWE-502 frames the issue as deserializing untrusted data without validating the result. The test should identify the Rails version, the configured cache store, and a path where user input reaches the cache; a Rails version banner without that path is only a lead.
+
+*Disproof:* The finding fails when the Rails version is fixed, the application does not use MemCacheStore or RedisCacheStore, or user input never reaches a cached object that is deserialized.
+
+**Pickle-based model poisoning can evade state-of-the-art scanners using Exception-Oriented Programming — hiding malicious opcode sequences behind exception-handling paths — with 9 EOP instances found in 2025 research, 7 bypassing all tested scanners, alongside 19 of 22 model-loading paths missed entirely.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 5.1 Exception-Oriented Programming (EOP) bypasses pickle model scanners (2025)
+
+*Disproof:* ** If a scanner flags the EOP payload (or loading the model in a restricted unpickler raises an allowlist error before any exception path executes) and a plain pickle RCE control is also blocked, EOP evasion is not effective against that scanner/configuration.
+
+**Pickle payloads can execute malicious behaviour during deserialization by abusing the Pickle VM's external module import mechanism, evading SOTA ML model scanners that only inspect conventional gadget/import patterns (ShadowPickle, 2026).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 5.2 ShadowPickle: malicious behaviour via the Pickle VM's external module import mechanism (2026)
+
+*Disproof:* ** If a ShadowPickle-style payload naming an external module is rejected by a restricted unpickler or scanner with no import side effect, while a conventional pickle RCE control executes, the import-mechanism path is blocked on that loader.
+
+**The Gleipner benchmark (2025) shows Java deserialization gadget-chain detection has systematic false negatives, so a ysoserial-style gadget listed for a framework version is not evidence of exploitability until a probe through the real sink shows chained execution on that classpath.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 5.3 Java gadget-chain detection gaps are benchmarkable — classpath presence alone does not prove reachability
+
+*Disproof:* ** If a gadget-chain probe through the actual sink produces a chained-execution marker (OOB/filesystem) while a truncated-chain control does not, the chain is reachable; if both produce identical no-execution responses, the gadget list was a false positive for that target.
+
+**Treat it as possible gadget execution from a Java deserialization or injection path, and check whether that JVM is a log-event receiver.\n\n## Hunting for Java deserialization attacks\nHunting queries could return high signals or false positives.**
+
+github.com/elastic/protections-artifacts/blob/main/behavior/rules/linux/execution_shell_execution_via_java_parent_process.toml) \n* [Unusual File Creation by Web Server](https://github.com/elastic/detection-rules/blob/main/rules_building_block/persistence_web_server_sus_file_creation.toml)\n\nIf you see `java` spawn `bash`/`sh` without an LDAP/RMI/DNS precursor, do not pin it as a Log4Shell miss. Treat it as possible gadget execution from a Java deserialization or injection path, and check whether that JVM is a log-event receiver.\n\n## Hunting for Java deserialization attacks\nHunting queries could return high signals or false positives. These queries identify potentially suspicious behavior, but an investigation is required to validate the findings.\n\n### Hunting for leftover serialized LogEvent collectors\nGoal: find JVMs that *accept* TCP connections, especially on hosts that are not supposed to be log-event hubs.\n\n[Persistence Through Reverse/Bind Shells](https://github.com/elastic/detection-rules/blob/main/hunting/linux/d
+
+*Disproof:* Refuted when a JVM that deserializes LogEvents without a known gadget library does not execute attacker-controlled code, or when no suspicious Java process spawning shell occurs. Settle it by inventorying the JVM classpath for gadget libraries and observing whether deserialization of a LogEvent reaches command execution; if no gadget executes despite the deserialization path, the execution claim fails.
+
 ## Variations
 
 **Deserialization can be driven to denial of service by constructing recursive object graphs that never terminate, or by requesting arrays of Integer.MAX_VALUE size, which can exhaust CPU or memory before elements are even read.**
@@ -722,6 +752,12 @@ OWASP community shows a HashSet whose members are recursively linked; deserializ
 
 *Disproof:* A JVM or framework hardened with array-length caps, object-cache limits, and refusal to deserialize circular references mitigates memory exhaustion, and a final readObject() that throws prevents any deserialization at all. Yet non-hardened implementations remain exposed because backward compatibility with deployed code constrains these fixes.
 
+**A deserialization variant deserializes untrusted data without ensuring the result is valid, because the rebuilt object can carry malicious properties.**
+
+Test procedure: record the object result for trusted serialized data as the baseline, then submit untrusted serialized data and compare the object result against the baseline and against a signed payload as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An invalid object result from untrusted data that differs from the baseline proves unsafe deserialization.
+
+*Disproof:* Refuted when untrusted data is rejected and the result matches the signed control, so deserialization did not rebuild an invalid object. The distinguishing check is the untrusted result versus the baseline.
+
 **A model that is safe under the current model-file deserialization can still execute through the legacy Lambda layer, because that path reconstructs marshaled function bytecode as a separate deserialization risk and needs its own check.**
 
 A model that is safe under the current model-file deserialization can still execute through the legacy Lambda layer, because that path reconstructs marshaled function bytecode as a separate deserialization risk and needs its own check.
@@ -729,6 +765,24 @@ A model that is safe under the current model-file deserialization can still exec
 HackTricks reference: Keras Model Deserialization Rce And Gadget Hunting (generic-methodologies-and-resources/python/keras-model-deserialization-rce-and-gadget-hunting.md)
 
 *Disproof:* Refuted if a model carrying the Lambda layer is rejected outright, or the marshaled bytecode is never reconstructed, or the target version no longer loads the legacy deserialization path at all.
+
+**A deserialization variant chains gadget objects so that deserialization itself invokes a sequence of methods ending in remote code execution, even though the application never calls the malicious method directly.**
+
+Gadget chaining is a distinct sub-form because the attack completes before deserialization finishes, so no application-level check can intervene. Test procedure: submit a legitimate serialized object and record the baseline response, then submit a serialized gadget chain whose methods invoke each other during deserialization. Compare the response and any execution marker against the baseline and against a chain with the final gadget removed as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the gadget chain is rejected before any chained method executes and the response matches the truncated-chain control, so deserialization cannot drive method invocation The distinguishing check is the execution marker for the full gadget chain versus the execution marker for the truncated-chain control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A deserialization variant uses Python pickle unpickling of untrusted data to execute arbitrary code, because unpickling can be directed to call a subprocess with attacker-chosen commands.**
+
+Pickle unpickling is a distinct sub-form because the code execution primitive is built into the format itself rather than a gadget chain. Test procedure: submit a legitimate pickled object and record the baseline response, then submit a crafted pickled object that invokes a harmless marker command during unpickling. Compare the response and any marker output against the baseline and against a malformed pickle blob as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the crafted pickle is rejected before unpickling and no marker command executes, so untrusted pickle data is not unpickled The distinguishing check is the presence of marker command output for the crafted pickle versus its absence for the malformed-blob control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A deserialization variant exposes sensitive fields that were supposed to stay private, because serialized data retains all object attributes including fields the developer intended to be transient.**
+
+Transient-field handling is a distinct sub-form because the flaw is data exposure rather than code execution, but it shares the deserialization root cause. Test procedure: serialize an object containing a sensitive field and record the serialized form, then deserialize it in a fresh request and compare the restored object state against the original. Check whether the sensitive field survived the round trip or was nulled as a transient field should be. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the sensitive field is nulled after the round trip, so transient marking works and the field is not retained in serialized data The distinguishing check is the restored object state for the sensitive field after the round trip versus the original object state before serialization If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Technology / Framework Considerations
 
@@ -759,6 +813,21 @@ Reachability is the whole test. Elastic's Log4j 2 research is the model: reprodu
 Discard the report when your tampered payload was rejected at the integrity or signature layer, since a deserializer never saw the attacker-controlled bytes and the gadget chain was never reached. The finding survives only when an edited blob with a changed type field, a changed field value, or an added object was accepted and produced an attacker-chosen effect, which means the check that should have bound the bytes to their origin is missing or bypassable.
 
 *Disproof:* If the type field is resolved against a server-side allowlist so that your substituted class never instantiates, the report is a false positive about a class you cannot reach even though the blob parses, and the acceptance of the blob proves nothing.
+**Hypothesis:** A deserialization gadget list for the framework version means the app is exploitable
+- Invalidated by: both behaved identically with no chained method execution, so the gadget chain was not reachable through this parameter
+- **Rejection rule:** a gadget list for the framework is not a finding until a probe through the real sink shows chained execution
+
+**Hypothesis:** A serialized object in a request parameter that the app accepts means untrusted deserialization
+- Invalidated by: both were rejected with the same invalid-object error and no object was instantiated, so the parameter is schema-validated before parsing
+- **Rejection rule:** an accepted serialized blob is not a finding until an unexpected-class object is shown to be instantiated
+
+**Hypothesis:** A deserialization error page proves unsafe deserialization is exploitable
+- Invalidated by: the server rejected the payload with a type error and never decoded the marker, so no object was deserialized from attacker data
+- **Rejection rule:** a framework error is not reachability; require the attacker payload to actually be decoded before reporting deserialization
+
+**Hypothesis:** An endpoint that accepts a serialised payload is not an insecure-deserialization RCE finding until a gadget chain reachable in the target's own classpath is proven: deserialization without an available gadget is a parse of attacker data, not code execution.
+- Invalidated by: It IS a finding when a real gadget is present and demonstrably executes - a gadget library on the classpath (commons-collections, spring, ysoserial-style chains), a PHPGGC gadget reachable from a phar stream wrapper, or a typed deserializer that instantiates the attacker-named class. Prove execution with an out-of-band or filesystem marker, not with a successful parse.
+- **Rejection rule:** An endpoint that accepts a serialised payload is not an insecure-deserialization RCE finding until a gadget chain reachable in the target's own classpath is proven: deserialization without an available gadget is a parse of attacker data, not code execution.
 
 ## Validation
 
@@ -773,6 +842,12 @@ OWASP Deserialization Cheat Sheet prescribes: use a safe data interchange format
 Previous primitive hands over: reachability of an endpoint that deserializes caller-supplied bytes. Tenable's analysis of the VMware Aria Operations for Logs flaw states that an unauthenticated, remote attacker capable of accessing the instance could exploit the vulnerability to gain arbitrary code execution with root privileges, and separately notes that an attacker already holding a foothold could use such a flaw as part of post-compromise activity, which is the chaining case. The precondition the next link needs is a gadget or side-effect primitive in the deserialized graph rather than data alone, and Microsoft's position is blunt: the BinaryFormatter type is dangerous and is not recommended for data processing, and BinaryFormatter is insecure and can't be made secure. Observation that proves the segment: an unauthenticated request carrying a serialized object graph produces a process-level side effect (file write, child process) that a control payload without the graph does not.
 
 *Disproof:* If the endpoint authenticates before deserializing, or rejects the crafted graph with an integrity error before any object is constructed, or if the runtime has removed the formatter entirely, no side effect is observable and the deserialization segment does not hold.
+
+**An insecure deserialization flaw is supported when a post-deserialization check fails to prevent the attack, because the malicious object already executed during the deserialization process itself.**
+
+Post-deserialization checks are the classic false defence, and the test is whether code ran before the check could stop it. Test procedure: submit a serialized object that triggers observable behaviour during deserialization and record the baseline response, then submit the same object with the application's post-deserialization check disabled or bypassed by collating the check order in code review. Compare whether the deserialization-time behaviour occurred in both cases. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when no deserialization-time behaviour occurs for the malicious object in either configuration, so the check runs before any attacker code can execute The distinguishing check is the presence of deserialization-time behaviour for the malicious object with the check present versus with the check absent If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 **To decide this case, observe: Discard the report when your tampered payload was rejected at the integrity or signature layer, since a deserializer never saw the attacker-controlled bytes and the gadget chain was never reached.**
 
@@ -794,6 +869,12 @@ HackTricks reference: 1098/1099/1050 - Pentesting Java RMI - RMI-IIOP (network-s
 
 *Disproof:* Refuted if the canary produces deserialization-related behaviour identical to a filtered payload, or if a filter rejects the payload class before any gadget resolves.
 
+**An insecure deserialization flaw is proven when user-controlled serialized data causes the application to instantiate an object of an unexpected class during deserialization.**
+
+Instantiating an unexpected class is the defining test because the application must deserialize before it can check what it received. Test procedure: submit a legitimate serialized object for a test account and record the baseline response and object state, then submit a serialized object of a different class available to the application in the same parameter. Compare the response and the resulting object state against the baseline and against a malformed serialized blob as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the unexpected-class object is rejected before instantiation and the response matches the malformed-blob control, so deserialization is restricted to expected types The distinguishing check is the response and object state for the unexpected-class payload versus the malformed-blob control response If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
 ## Impact
 
 **Insecure deserialization allows remote code execution, denial of service, and access-control bypass; the CWE/OWASP description states malformed or unexpected data can be used to abuse application logic, deny service, or execute arbitrary code, and observed examples include Java deserialization RCE and Python pickle command execution.**
@@ -808,6 +889,9 @@ Not yet researched.
 
 ## References
 
+- **arxiv.org** (research)
+  - <https://arxiv.org/html/2508.19774v1>
+  - <https://arxiv.org/html/2607.17503>
 - **bishopfox.com** (research)
   - <https://bishopfox.com/blog/gwt-unpatched-unauthenticated-java-deserialization-vulnerability>
 - **cheatsheetseries.owasp.org** (taxonomy)
@@ -819,8 +903,11 @@ Not yet researched.
   - <https://cwe.mitre.org/data/definitions/502.html>
 - **docs.python.org** (research)
   - <https://docs.python.org/3/library/pickle.html>
-- **elastic.co** (writeup)
+- **elastic.co** (research)
+  - <https://www.elastic.co/security-labs/blog/axios-supply-chain-compromise-detections>
   - <https://www.elastic.co/security-labs/threat-command/java-deserialization-vulnerability-log4j-2>
+- **hal.science** (research)
+  - <https://hal.science/hal-04890074v1/file/FSE_2025__Gleipner_-6.pdf>
 - **httpwg.org** (docs)
   - <https://httpwg.org/specs/rfc9530.html>
 - **learn.microsoft.com** (docs)
@@ -844,11 +931,17 @@ Not yet researched.
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/deserialization/README.md>
 - **rfc-editor.org** (writeup)
   - <https://www.rfc-editor.org/rfc/rfc8259.html>
+- **securelist.com** (research)
+  - <https://securelist.com/vulnerabilities-and-exploits-in-q2-2026/121091/>
+- **services.nvd.nist.gov** (research)
+  - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-8165>
 - **snyk.io** (writeup)
   - <https://snyk.io/blog/java-json-deserialization-problems-jackson-objectmapper/>
-- **sonarsource.com** (writeup)
+- **sonarsource.com** (docs)
   - <https://www.sonarsource.com/blog/phpbb3-phar-deserialization-to-remote-code-execution/>
 - **tenable.com** (research)
   - <https://www.tenable.com/blog/cve-2023-20864-vmware-aria-operations-for-logs-deserialization-vulnerability>
+- **web3.arxiv.org** (research)
+  - <https://web3.arxiv.org/abs/2508.19774>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

@@ -73,14 +73,6 @@ tampering. A vulnerability was published in 2019 revealing a flaw that allowed a
 
 *Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Exploiting CVE-2019-1040 Once again, let’s imagine we have gained a foothold in the target".
 
-**Domain Takeover If we have two domain controllers, and at least one domain controller can be coerced to authenticate to our attacker machine, we can expand upon this attack by relaying credentials from one domain controller to another and creating a computer object with delegation rights to a domain controller.**
-
-effectively escalated from network access to domain account access. We can test our computer account credentials using CrackMapExec 6 and query the ms-ds-machineaccountquota . crackmapexec ldap DC01.foobar.com -u snowmachine2$ -p REDACTED -M MAQ Authenticate as Snowmachine2$ and Get MAQ We can use these domain credentials to enumerate domain information and explore paths of privilege escalation. Domain Takeover If we have two domain controllers, and at least one domain controller can be coerced to authenticate to our attacker machine, we can expand upon this attack by relaying credentials from one domain controller to another and creating a computer object with delegation rights to a domain controller. Scenario Details: 
- Domain Controller 1: DC01.foobar.com (10.10.10.1) Domain Controller 2: DC02.foobar.com (10.10.10.22) Attacker Machine: 10.10.10.200 Owned User: snowmachine2$ (can use any domain user account) Known Domain Administrator Account: DA_Dan 
- We can elevate privileges from a standard domain computer account (snowmachine2$) to a domain administrator account by following the procedure
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Domain Takeover If we have two domain controllers, and at least one domain controller can ".
-
 **Using the domain credentials obtained from our new computer account snowmachine2$, we can use Coercer to force the victim machine (DC02) to authenticate to the attacker host (10.10.10.200). **Side Note: In some cases, a relay attack may not require domain credentials.**
 
 relayx.py command, we can tell ntlmrelayx to create a computer object with delegation access to the relayed account.: ntlmrelayx.py
@@ -108,25 +100,55 @@ Describe the test, do not run it: an application whose auth path binds to AD ove
 
 *Disproof:* Show that the application's LDAPS bind presents a channel binding token and that the target DC enforces validation, so a relayed bind is rejected at the TLS layer. Then the bind is not relayable and the post-injection step does not exist.
 
+**Some LDAP servers treat a bind with a DN but empty password as a successful unauthenticated bind, so an application that checks only bind success (not verified identity) authenticates an attacker supplying any username with an empty password — the pattern behind Gladinet CentreStack CVE-2024-37782, where LDAP injection via the username field combined with this logic yielded unauthorised access and RCE.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 7.1 LDAP Bind Confusion: empty password as unauthenticated bind treated as authenticated
+
+*Disproof:* ** If an empty-password bind for a valid DN is rejected (or the application verifies the bound identity / requires a non-empty password before bind) while a correct password succeeds and a wrong password fails, bind confusion does not authenticate the attacker on that stack.
+
+**The Mendix LDAP module (< V1.1.2, disclosed Jan 2025) allowed an unauthenticated remote attacker to bypass username verification via LDAP injection in the module's search construction — injection in a vendor authentication module, not in application-written filter strings.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 7.2 LDAP injection in low-code LDAP modules bypasses username verification (Mendix, CVE-2024-56841)
+
+*Disproof:* ** If metacharacter-bearing usernames return the same no-match control as escaped forms on a patched module (>= V1.1.2) and no widened result set or bypass occurs, the module is not injectable on that version.
+
+**LDAP query manipulation in Windows Active Directory Domain Services (CVE-2025-29810, CVSS 7.5) allows privilege escalation to SYSTEM, showing LDAP injection impact beyond directory read/auth bypass when the query runs with directory-service privileges.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 7.3 LDAP query manipulation for privilege escalation to SYSTEM (Windows AD DS, CVE-2025-29810)
+
+*Disproof:* ** If crafted filter metacharacters produce no widened result set and no privilege change on a patched DC, while a benign search does, the query-manipulation primitive is not present on that deployment.
+
 ## Variations
-
-**An unauthenticated bind carrying a name but no password resolves to an anonymous authorization association, so it is an authentication bypass exactly when the application treats an anonymous-but-successful bind as an authenticated user.**
-
-Mechanism: An unauthenticated bind carrying a name but no password resolves to an anonymous authorization association, so it is an authentication bypass exactly when the application treats an anonymous-but-successful bind as an authenticated user. How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It is NOT a bypass when the application checks the bind DN it obtained back and rejects the empty or anonymous case, or when the directory is configured to require authentication; it IS a bypass when the application only inspects the bind result code and proceeds, because the connection is then authorised as anonymous.
-
-*Disproof:* It is NOT a bypass when the application checks the bind DN it obtained back and rejects the empty or anonymous case, or when the directory is configured to require authentication; it IS a bypass when the application only inspects the bind result code and proceeds, because the connection is then authorised as anonymous.
-
-**A domain controller left at the default channel binding policy accepts a bind that carries no channel binding token at all, so relay protection is off unless the policy has been explicitly raised - and only the Always setting actually blocks the bind.**
-
-The bypass is configuration, not technique. TrustedSec lists the three domain controller options for LDAP server channel binding token requirements and marks the shipped default as Never, with When Supported as audit-only and Always as the value that actually rejects. The When Supported setting is the trap: it permits event generation but does not enforce validation, so systems that do not comply continue to communicate with AD, and an assessor reading the policy sees a non-default value and assumes protection is active. The audit-first design is deliberate and is why the guidance says a 30-day period of audit activity should be sufficient, with Event IDs 3074 and 3075 used to find the offenders before enforcement. Detection side of the same bypass: 3075 is specifically the client that performed an LDAP bind over SSL/TLS and did not provide Channel Binding Information, and these events include a source IP address that can be used to track down the offending application - so the bypass is detectable by log review alone. Validating the claim on a target: read the DC policy value, and confirm whether a token-less bind is rejected or merely logged.
-
-*Disproof:* Show the domain controllers have channel binding token requirements set to Always with logging enabled, and that a bind carrying no channel binding token is rejected by the DC rather than merely logged. Then relay protection is active and the bypass does not exist on that target.
 
 **An escaping routine that only replaces the printable metacharacters ( * ) \ will leave non-UTF-8 octets above 0x7F unencoded, so a payload containing a stray high byte is a practical way to test whether the implementation covers the full assertion-value encoding rather than a denylist.**
 
 RFC 4515 places the obligation on the generator of the string representation: octets greater than 0x7F that are not part of a valid UTF-8 sequence must be escaped, and invalid UTF-8 must not be smuggled into the filter at all. A hunter who only tests printable metacharacters is testing the denylist that is easiest to write and the one the OWASP mitigation guidance explicitly warns against. The field technique is to send a term containing a lone continuation byte or a truncated multi-byte sequence alongside the ordinary asterisk payload: if the application returns a malformed or generic error that differs from its response to a clean value, the input reached the parser unencoded and the escaping is incomplete rather than absent.
 
 *Disproof:* It is a false alarm if the application normalises input to valid UTF-8 before escaping, or if the differing response is the application's own input-validation layer rejecting the string before any LDAP call is made. Show that the request never produced a bind or search operation - no LDAP session in the capture or logs - and the high-byte test proved nothing about escaping.
+
+**An LDAP injection variant exploits applications that construct LDAP statements based on user input, because the input is inserted into the statement and changes its meaning.**
+
+Test procedure: record the directory entries for a benign search as the baseline, then submit injection characters in the input and compare the entries against the baseline and against a literal search as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Entries returned by the injection search that exceed the baseline show the statement was modified by user input.
+
+*Disproof:* Refuted when the injection search returns only literal matches matching the control, so user input did not modify the statement. The distinguishing check is the injection entries versus the literal control.
+
+**An unsanitized input variant modifies LDAP statements when an application fails to sanitize user input, because the unsanitized characters are interpreted as query syntax.**
+
+Test procedure: record the search result for sanitized input as the baseline, then submit unsanitized input with query syntax and compare the result against the baseline and against escaped input as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A modified search result from unsanitized input that differs from the escaped baseline shows the variant.
+
+*Disproof:* Refuted when unsanitized input returns the same result as the escaped baseline, so it did not modify the statement. The distinguishing check is the unsanitized result versus the escaped control.
+
+**An LDAP injection variant applies distinguished-name escaping to a search filter, so filter metacharacters such as asterisks and parentheses survive into the LDAP query and widen the directory search.**
+
+The sub-form is an escaping-context mismatch: the proper escaping depends on whether input is sanitized for a search filter or used as a distinguished name, and applying DN escaping to a filter leaves * ( ) and backslash unescaped. The probe sends a wildcard in the search parameter and compares the entries returned with an escaped control, verifying the variant when the wildcard form returns more entries than the control. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the wildcard and escaped forms return the same entries, showing the filter metacharacters were neutralized in the search context.
+
+**An LDAP injection variant uses boolean logic in a search filter to widen a directory query, so a crafted parameter containing parentheses and operators returns users matching an arbitrary constraint rather than the intended single entry.**
+
+The sub-form is boolean filter widening: a search filter can use standard boolean logic to list users matching an arbitrary constraint, so injecting an operator into the parameter changes the query's logical structure. The probe sends a boolean payload in the search parameter and compares the returned entries with a benign single-value baseline, verifying the variant when the payload returns entries outside the baseline set. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the boolean payload returns the same single entry as the benign baseline, showing the operators were treated as literal data in the filter.
 
 ## Technology / Framework Considerations
 
@@ -193,6 +215,45 @@ The OWASP cheat sheet enumerates two disjoint sets: for distinguished names the 
 RFC 4515 defines the wire form of a search filter: an assertion value may only contain UTF-8 characters outside a small exclusion set, and an asterisk must therefore be encoded as the escape sequence \2a. The trap for a hunter is that the browser, the framework, and the LDAP client library each perform a different layer of transformation, so a payload that visibly reads '(cn=*' on the wire may already be inert. In the field this means you cannot conclude anything from the HTTP request body; you have to observe the filter string the directory actually received, either from an LDAP debug log, a packet capture of the LDAP session, or an application trace. If the metacharacter you injected is present as structure in the parsed filter, the filter was concatenated. If it is present as an escape sequence in the assertion value, it is data.
 
 *Disproof:* It IS injection if the directory evaluated the payload as filter structure rather than as an assertion value - for example the filter parsed as a SubstringFilter with an 'any' component, or the result set differs between '(cn=x)' and '(cn=*\2a*)' in a way that reveals the * was honoured as a wildcard. Showing only that the client's HTTP parameter contained an asterisk proves nothing either way.
+**Hypothesis:** A search filter that errors or returns an identical failure for EVERY input, including well-formed values the application has matched before, is an application type-confusion or bind-failure bug and not LDAP injection.
+- Invalidated by: Show a known-good value and a random non-matching value produce the SAME error, status, and timing as a metacharacter-bearing value, with no differential in any response field. Then there is no filter-structure control and the injection claim is unsupported.
+- **Rejection rule:** A search filter that errors or returns an identical failure for EVERY input, including well-formed values the application has matched before, is an application type-confusion or bind-failure bug and not LDAP injection.
+
+**Hypothesis:** A directory server bound only to a loopback interface is not thereby inaccessible from other hosts, because binding an address controls listening sockets rather than the sources permitted to connect, so an IP firewall is the actual control and its absence is the finding.
+- Invalidated by: It IS protected when a host firewall or network ACL genuinely restricts inbound connections to that port, and the finding is void; it is NOT protected merely because slapd listens on loopback, since interface binding and source restriction are separate mechanisms and the guide recommends a firewall for selective restriction.
+- **Rejection rule:** A directory server bound only to a loopback interface is not thereby inaccessible from other hosts, because binding an address controls listening sockets rather than the sources permitted to connect, so an IP firewall is the actual control and its absence is the finding.
+
+**Hypothesis:** Sending an LDAP filter metacharacter in a username field only proves injection when the response changes in a way the filter grammar explains, such as an attribute-presence filter returning every entry; a response that merely differs in length or error text is not proof.
+- Invalidated by: It IS injection when the crafted value alters which entries match, because the filter grammar contains boolean combinators and a presence test that a string-concatenating implementation would let the attacker supply; it is NOT injection when the library escapes the metacharacters before the query is built, or when the identical change appears for a random nonsense username too, which points at application logic rather than filter control.
+- **Rejection rule:** Sending an LDAP filter metacharacter in a username field only proves injection when the response changes in a way the filter grammar explains, such as an attribute-presence filter returning every entry; a response that merely differs in length or error text is not proof.
+
+**Hypothesis:** A rejected or empty-result response to an LDAP injection payload is the expected outcome of a correctly escaped implementation and must be reported as a negative test rather than as evidence of a partially working attack.
+- Invalidated by: It IS partial success if the response status, timing, or a subtly different error message reveals that the server parsed the metacharacters as filter syntax before rejecting the request; a flat generic rejection with no structural difference gives no signal that the input reached the filter parser at all.
+- **Rejection rule:** A rejected or empty-result response to an LDAP injection payload is the expected outcome of a correctly escaped implementation and must be reported as a negative test rather than as evidence of a partially working attack.
+
+**Hypothesis:** Reporting one shared list of 'LDAP special characters' as the injection surface is a false positive by construction, because the DN metacharacter set and the search-filter metacharacter set do not overlap in the characters they require escaped.
+- Invalidated by: It is a real finding if the application concatenates the value into the DN rather than the filter and the DN metacharacters reach the parser unescaped, since a comma or equals sign in the value then splits or rewrites RDNs. The claim is about the shared-list reasoning being wrong, not that injection is impossible.
+- **Rejection rule:** Reporting one shared list of 'LDAP special characters' as the injection surface is a false positive by construction, because the DN metacharacter set and the search-filter metacharacter set do not overlap in the characters they require escaped.
+
+**Hypothesis:** A search filter in which an attacker-supplied asterisk arrives at the directory as the literal two-character-plus-hex sequence \2a rather than as a wildcard metacharacter proves the value was escaped per the filter string-representation rule, so a widened result set is not evidence of LDAP injection.
+- Invalidated by: It IS injection if the directory evaluated the payload as filter structure rather than as an assertion value - for example the filter parsed as a SubstringFilter with an 'any' component, or the result set differs between '(cn=x)' and '(cn=*\2a*)' in a way that reveals the * was honoured as a wildcard. Showing only that the client's HTTP parameter contained an asterisk proves nothing either way.
+- **Rejection rule:** A search filter in which an attacker-supplied asterisk arrives at the directory as the literal two-character-plus-hex sequence \2a rather than as a wildcard metacharacter proves the value was escaped per the filter string-representation rule, so a widened result set is not evidence of LDAP injection.
+
+**Hypothesis:** A wildcard in a username field proves LDAP filter injection
+- Invalidated by: both requests returned the same single-entry result, so the wildcard reached the directory as a literal and the filter did not widen
+- **Rejection rule:** a metacharacter in input is not LDAP injection until the unescaped form widens the result set against the escaped control; compare the two result sets
+
+**Hypothesis:** An LDAP bind error on every input proves filter injection
+- Invalidated by: the correct password bound successfully and the incorrect one failed, so the error path was ordinary authentication and not a filter fault
+- **Rejection rule:** a uniform bind error is authentication behaviour; injection requires a result-set differential between a metacharacter form and its escaped control
+
+**Hypothesis:** A DN with a comma in it proves DN injection
+- Invalidated by: both forms resolved to the same entry, so the comma was parsed as part of the value rather than as a DN separator
+- **Rejection rule:** a comma in a DN is not injection until the unescaped form resolves a different entry than the escaped control; compare the resolved entries
+
+**Hypothesis:** Directory attributes in a response prove the search filter was widened
+- Invalidated by: the no-match search returned no entries and the known-good search returned only the expected attributes, so no widening occurred
+- **Rejection rule:** directory attributes in a legitimate result are not widening; require a no-match control that returns entries only in the unescaped form
 
 ## Validation
 
@@ -213,6 +274,12 @@ Mechanism: The convincing LDAP injection proof is a request/response pair where 
 A single payload that returns many entries is weak evidence because an attacker-controlled term may simply be matching broadly on a well-populated attribute. The controlled test pairs two requests whose bytes differ only in the escaping of the metacharacters: '(&(uid=*)(objectClass=person))' style widening versus the escaped form where every asterisk has become \2a. Because RFC 4515 requires the escaped form to be a literal-character assertion, any difference in the returned entries, entry count, or which attributes are rendered can only be attributed to the server interpreting the metacharacters as filter structure. That is the difference between a hypothesis and a proof, and it is the form a report should present.
 
 *Disproof:* If the escaped and unescaped forms return identical result sets, the application escaped the value and there is no injection to report, however many entries the plain wildcard form returned. Equally, if the two forms are not actually byte-identical apart from the escaping - different attribute, different base DN, different HTTP method, or a different session - the comparison is void and any observed difference is unattributable.
+
+**LDAP injection from inadequate input sanitization lets a malicious user glean restricted information, because unsanitized input becomes directory query syntax.**
+
+Test procedure: record the directory entries for a benign search as the baseline, then submit input with directory metacharacters and compare the entries against the baseline and against a never-matching filter as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Restricted entries that appear only with metacharacter input show injection.
+
+*Disproof:* Refuted when metacharacter input returns only the baseline entries and matches the never-matching control, so input was treated as data. The distinguishing check is the entries with metacharacters versus the baseline.
 
 **When the directory connection uses bind authentication the credential check is performed before the filter is evaluated, so a wildcard payload that returns an authentication error rather than a widened result set is the expected outcome and must be logged as a negative control, not as a blocked attack.**
 
@@ -238,6 +305,12 @@ Derived from ldap.bypass.blank_password_bind_is_an_auth_bypass_only_if_the_direc
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (ldap.bypass.blank_password_bind_is_an_auth_bypass_only_if_the_directory_accepts_it) states the full boundary.
 
+**LDAP filter injection is proved by adding LDAP filter syntax to a search parameter and observing the search return all entries instead of one.**
+
+Mechanism: LDAP filter injection adds filter operators to the search input, so a wildcard filter returns all directory entries. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the filter syntax is escaped and the search returns only the expected entry, identical to the baseline.
+
 **To decide this case, observe: How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
 Derived from ldap.fp_rule.a_login_bypass_needs_proved_filter_semantics_not_just_a_wildcard_response, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -258,12 +331,6 @@ CWE-90 describes improper neutralization of special elements in an LDAP query. I
 
 *Disproof:* LDAP injection is not confined to reading directory content: the same filter manipulation can alter or insert objects and, in some configurations, be abused to cause denial of service through expensive or repeated searches. Treating it as a read-only data-leakage issue underestimates its impact.
 
-**Where LDAP signing is not required and channel binding is at its default, a network position between an application and its domain controller can obtain usable bind credential material, making the impact credential theft rather than enumeration.**
-
-State the impact precisely, because it is what justifies the severity. TrustedSec is explicit on the defaults: by default AD does not require LDAP communication to be signed, which makes it vulnerable to hacking, and the channel binding option that would stop the relay sits at its default value. They describe the attacker position directly - placing themselves between the system or application performing an authentication request and AD in an attempt to intercept, modify, and forward the request to obtain a valid authentication ticket - and note these attacks occur under the guise of a normal, legitimate user, which is what makes them hard to spot. Two operational corollaries for the report. First, channel binding is only effective when used with LDAPS, as standard LDAP on port 389 does not operate over SSL/TLS, so a plaintext-port path is unmitigated by design rather than by oversight. Second, the defender's observable is specific and named: monitor Event ID 2889 on domain controllers for signing requests after enabling LDAP diagnostics, and Event IDs 3074 and 3075 for channel binding, with 3075 identifying a client that did not provide Channel Binding Information. Those events include a source IP address that can be used to track down the offending system, which is what turns the impact claim into an actionable detection.
-
-*Disproof:* Show the domain controllers enforce LDAP signing and channel binding at their enforcing settings with auditing in place, so an intercepted bind is rejected at the DC rather than yielding credential material. Then the impact is bounded and the critical severity rating is wrong.
-
 ## Related Bug Classes
 
 Not yet researched.
@@ -274,6 +341,8 @@ Not yet researched.
   - <https://www.blackhillsinfosec.com/abusing-active-directory-certificate-services-part-3>
   - <https://www.blackhillsinfosec.com/bypass-ntlm-message-integrity-check-drop-the-mic>
   - <https://www.blackhillsinfosec.com/one-active-directory-account-can-be-your-best-early-warning>
+- **cert-portal.siemens.com** (research)
+  - <https://cert-portal.siemens.com/productcert/html/ssa-314390.html>
 - **cheatsheetseries.owasp.org** (reference)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Injection_Prevention_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html>
@@ -284,6 +353,10 @@ Not yet researched.
   - <https://cwe.mitre.org/data/definitions/90.html>
 - **db.gcve.eu** (reference)
   - <https://db.gcve.eu/cwe/CWE-90>
+- **github.com** (research)
+  - <https://github.com/dmbs335/the-map/blob/main/02-auth/authentication-bypass-and-sso.md>
+- **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax>
 - **mathworks.com** (reference)
   - <https://www.mathworks.com/help/bugfinder/ref/cwe90.html>
 - **openldap.org** (writeup)

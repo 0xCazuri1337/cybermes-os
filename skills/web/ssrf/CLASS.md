@@ -376,6 +376,12 @@ Write-up provenance: zweilosec/htb-writeups :: linux-machines/hard/oouch-write-u
 
 *Disproof:* Refuted when the server performs the fetch but returns no attacker-observable signal (status, timing, or body difference), in which case no request forgery is provable.
 
+**CVE-2021-21311 is a server-side request forgery in Adminer 4.0.0 through 4.7.8; the bundled single-file adminer.php can make the server request an attacker-chosen URL, and the issue is fixed in 4.7.9.**
+
+Adminer's single-file deployment bundles database drivers that can initiate outbound requests. NVD states that versions 4.0.0 through before 4.7.9 are vulnerable to SSRF and that the bundled adminer.php is affected. CWE-918 describes the primitive: the server retrieves a URL from an upstream component without ensuring the destination is expected. The test should confirm the Adminer version and the reachable request path, then use a controlled callback; the presence of adminer.php alone is not proof.
+
+*Disproof:* The finding fails when Adminer is 4.7.9 or later, the vulnerable driver is not bundled, or the request path does not let the attacker choose the outbound URL.
+
 **Cloud instance metadata services are reachable at 169.254.169.254 and by vendor DNS name, unauthenticated by default, making them the primary SSRF target.**
 
 From the server, request the link-local metadata address and the cloud vendor DNS name for the metadata service, including IPv6 forms for IPv6-capable instances. Metadata keys commonly expose instance identity, network config, and user-supplied data or credentials written there. Report metadata reachability as a finding with the exact endpoint that answered and the key names visible; do not retrieve or exfiltrate secret values.
@@ -450,6 +456,30 @@ Probe parser differentials: userinfo tricks such as https://expected-host:pass@e
 
 *Disproof:* If every one of these variants is rejected identically by both validator and fetcher, no parser differential exists on this endpoint.
 
+**** An endpoint that renders attacker-supplied HTML/CSS in a headless browser (wkhtmltopdf, Puppeteer/Playwright, Prince, PhantomJS) allows the renderer to fetch attacker-chosen internal URLs via `<link>`, `@import`, `<img>`, or `<script src>` even when the application’s own URL fetcher would block them — classic “HTML→PDF SSRF” / LFI via `file://`.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: S1 — SSRF inside HTML→PDF / screenshot / headless-browser renderers
+
+*Disproof:* ** If the same HTML embedded in a render job never triggers an outbound request to an attacker-controlled collaborator token (no DNS/HTTP hit) and `file:///etc/passwd` renders as an error and not as page content / extracted text, the renderer is sandboxed from attacker markup.
+
+**** A filter that blocks only IPv4 private ranges (`127.0.0.1`, `169.254.169.254`, `10.0.0.0/8`) but lets `[::1]` or `[::ffff:169.254.169.254]` through is bypassable by re-pointing the SSRF URL at the IPv6 loopback or the IPv4-mapped-IPv6 form of the cloud metadata address.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: S2 — IPv6-mapped / IPv6 loopback bypass of IPv4-only allow/block lists
+
+*Disproof:* ** If both `[::1]` and `[::ffff:169.254.169.254]` are rejected at the same layer as their IPv4 equivalents (connection never attempted, same error) and only genuinely public IPv6 literals resolve, there is no IPv6 bypass on that host.
+
+**** A URL validator that only checks the string before `?` or that rejects `@` inconsistently can be bypassed with `http://expected.example@169.254.169.254/` or `http://allowed@evil/` where the allowlist check sees the wrong host while the HTTP client fetches the host after the last `@`.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: S3 — Userinfo (`@`) parser differential between validator and fetcher
+
+*Disproof:* ** If `http://allowed@169.254.169.254/` is rejected (no DNS hit for the metadata IP) and every `@`-containing URL either fails identically at validator and fetcher or resolves strictly to the left-of-`@` host that the validator approved, there is no `@` differential.
+
+**In serious cases, attackers can commit a server-side request forgery , which lets them impersonate a server on their target’s network and may enable them to execute code remotely.**
+
+ML external entity (XXE) injection . In this post, we’re going to take a close look at XXE and explore ways to prevent it. Why XXE represents a security risk XXE injection attacks let attackers take advantage of external entity declarations to gain access to files or infrastructure on their target server or network. This can include sensitive personal information, business logic, and credentials. In serious cases, attackers can commit a server-side request forgery , which lets them impersonate a server on their target’s network and may enable them to execute code remotely. This enables them to escalate their privileges to traverse their target’s infrastructure and attack other unprotected components — or propagate attacks appearing to originate from their target to other networks downstream. Data retrieval The most common XXE injection vulnerability lets attackers prompt a server to disclose sensitive data or files in an HTTP response. In isolation, this gives an a
+
+*Disproof:* Refuted when external entity declarations are disabled or rejected so the parser does not fetch the attacker-supplied URL or impersonate the server. Settle it by submitting an XXE payload that references an internal URL and checking whether the server makes the request; if no outbound request occurs and no file is returned, the SSRF via XXE does not occur.
+
 ## Variations
 
 **SSRF filters are routinely bypassed using alternative IP representations of loopback, URL-encoding or case variation, open-redirect chains, credential embedding, URL fragments, and fully-qualified DNS hierarchy tricks.**
@@ -463,6 +493,12 @@ PortSwigger documents that blacklist defenses against SSRF are commonly circumve
 The Private Network Access explainer states the design requirement in the negative form: the mitigation operates upon the IP address which the user agent actually connects to when loading a particular resource, and this check MUST be performed for each new connection made, as DNS rebinding attacks may otherwise trick the user agent into revealing information it shouldn't. That 'for each new connection' is the whole bypass. A server-side analogue is a filter that validates the resolved address at request time and then performs a separate connect by hostname, giving the attacker two resolutions to win - a public address for the check and a private address for the connection, with a TTL low enough that the second answer differs. The hunter's technique is a low-TTL record alternating between a public address and 127.0.0.1 or a link-local address, and the pass condition is a callback or a response that only a private service could have produced.
 
 *Disproof:* The claim is false when the filter pins the address: a client that connects to the validated IP with a Host header set separately, or one that resolves once and hands the socket to the request, has no second resolution to attack, and the check and the connection agree by construction. It also fails where the environment re-resolves or re-validates on every connection at a layer below the application - a proxy or egress gateway that performs its own resolution and address-space check, which is the architecture the Private Network Access document is describing on the browser side. And the attack requires an attacker-controlled DNS name that alternates, which many managed environments defeat by resolving once per process or by refusing low-TTL answers from untrusted resolvers.
+
+**DNS rebinding SSRF is a variant where a hostname first resolves to a public IP for validation and then to an internal IP for the actual fetch.**
+
+Mechanism: DNS rebinding SSRF exploits a time-of-check to time-of-use gap where a hostname resolves publicly for validation and internally for the fetch. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the hostname is pinned to the validated IP for the fetch and internal IPs are rejected at fetch time.
 
 **Where a request parameter takes an arbitrary URL, feeding it a loopback admin address and observing the server act on the fetched content is the test that turns that parameter into an SSRF sink and the entry point for escalation to code execution.**
 
@@ -480,6 +516,12 @@ HackTricks reference: SSRF (Server Side Request Forgery) (pentesting-web/ssrf-se
 
 *Disproof:* Refuted if enumerating the registry returns only read-only handlers and no create/write entry point exists anywhere in the callback registration.
 
+**SSRF to localhost is a variant where a URL parameter pointing to localhost reaches an internal service that is not exposed externally.**
+
+Mechanism: SSRF to localhost makes the server connect to a service on its own loopback interface, returning internal service data to the user. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when localhost URLs return an error and external URLs fetch normally, so localhost SSRF is blocked.
+
 ## Technology / Framework Considerations
 
 Not yet researched.
@@ -491,6 +533,7 @@ Not yet researched.
 ## Attack Chains
 
 - `ssrf-to-cloud-metadata-credential-theft` — ssrf-to-cloud-metadata-credential-theft (goal: `cloud_credential_theft`)
+- `ssrf.internal-fetch-to-credential-theft` — SSRF internal fetch to cloud metadata credential theft (goal: `account_compromise`)
 
 ## Real-World Examples
 
@@ -569,6 +612,14 @@ A blind SSRF test produces silence in three different situations: the payload wa
 - Invalidated by: The webhook destination must be configured by an authenticated administrator, the delivered payload contained only non-sensitive event metadata, and no internal network was reachable through it
 - **Rejection rule:** A webhook is not SSRF when only an authenticated owner can set the destination and the delivered data is non-sensitive; the capability is the feature
 
+**Hypothesis:** An SSRF filter that restricts the scheme on the initial URL is not a control on the transfer if the client follows redirects, because the protocol allow-list applies to the follow-up request and is a separate setting from the initial one.
+- Invalidated by: The claim is false when CURLOPT_REDIR_PROTOCOLS_STR is set to match the initial list, since the documentation is explicit that protocols denied by CURLOPT_PROTOCOLS_STR are not overridden by it, so a correctly configured pair holds for both the first request and every redirect. It is also false where the client does not follow redirects at all, or follows them with the scheme re-validated against the same allow-list by application code on each hop. And in runtimes other than libcurl the equivalent controls differ - Go's http.Client delegates redirect policy to a CheckRedirect hook that the caller must supply, so the gap here is specific to clients whose redirect scheme policy has a permissive default.
+- **Rejection rule:** An SSRF filter that restricts the scheme on the initial URL is not a control on the transfer if the client follows redirects, because the protocol allow-list applies to the follow-up request and is a separate setting from the initial one.
+
+**Hypothesis:** A payload that a URL parser accepts with the host you intended does not prove the component that performs the fetch will use that host, because parsing and fetching are separate steps and are frequently performed by different code.
+- Invalidated by: The claim is false when the same component performs both the parse and the fetch and there is no intervening layer - a single library that validates the parsed URL and then dials the same URL object has no differential by construction, and a payload that appears in the outbound request at the intended host is the end of the question. It also fails when the evidence is an actual callback from a server only the attacker controls: that proves the fetch happened, whatever the validator thought. And a parser that rejects the payload outright with an error the application propagates is a genuine block, which is the case the rule is warning you not to mistake for one.
+- **Rejection rule:** A payload that a URL parser accepts with the host you intended does not prove the component that performs the fetch will use that host, because parsing and fetching are separate steps and are frequently performed by different code.
+
 **Hypothesis:** A confirmed blind SSRF callback proves request initiation only; it is not by itself evidence of internal data read or exfiltration.
 - Invalidated by: If you can also read internal response content or observe internal state change, the blind callback was an incomplete description of a proven data-access SSRF.
 - **Rejection rule:** A confirmed blind SSRF callback proves request initiation only; it is not by itself evidence of internal data read or exfiltration.
@@ -593,6 +644,12 @@ The OWASP Server-Side Request Forgery Prevention Cheat Sheet states "Deny-lists 
 
 *Disproof:* A claim that validating a domain against an allowlist is sufficient because the resolved IP is checked before connecting is refuted by OWASP's own statement: "Domain allowlisting alone does not prevent DNS rebinding" and the instruction to validate the resolved destination IP against permitted networks and ensure the HTTP client connects only to validated addresses, with the warning that a second unchecked DNS lookup between validation and connection can bypass these checks.
 
+**An SSRF validation is proven when the web server retrieves the contents of a supplied URL without ensuring the request goes to the expected destination, because the supplied URL is fetched server-side. **
+
+Test procedure: record the fetched content for an expected destination URL as the baseline, then supply an unexpected internal URL and compare the fetched content against the baseline and against a nonexistent URL as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Content from the unexpected internal URL returned server-side proves the destination was not checked.
+
+*Disproof:* Refuted when the unexpected URL is rejected and the result matches the nonexistent-URL control, so the server did not fetch it. The distinguishing check is the unexpected fetch result versus the control.
+
 **A filter that rejects a named set of internal addresses is weaker than an address-space check, because every address belongs to one of three spaces and the classification is defined by what the address means rather than by its literal value.**
 
 The Private Network Access framework defines the classification that a real filter needs: every IP address belongs to an IP address space which can be one of three values - local, containing the local host only, so addresses whose target differs for every device; private, containing addresses that have meaning only within the current network, so addresses whose target differs based on network position; and public, containing all other addresses, whose target is the same for all devices globally. The value of this framing for a hunter is that it turns an unbounded deny-list into a closed test. Loopback, link-local, RFC1918, unique-local, carrier-grade NAT, and the cloud metadata address are instances, not the category - so a blocklist that misses one of them, or that misses a range in a network the target is deployed into, is incomplete in a way a space check is not. Testing should therefore cover at least one address from each space, and the report should state which space the target fell into.
@@ -611,6 +668,12 @@ For each candidate bypass, reconstruct the fetch: which library or client made t
 
 *Disproof:* If the fetch connects to the allowlisted host for every variant, the allowlist held and no bypass occurred.
 
+**An SSRF test is proven when a request to the admin URL from the local machine bypasses normal access controls, because the server-side request is treated as local and the admin content is returned to the attacker.**
+
+Test procedure: record the response for the admin URL requested directly by an unauthenticated user as the baseline, then submit the same URL through the server-side fetch and compare the returned content against the baseline and against a public URL as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Admin content returned through the server-side fetch that was denied in the baseline proves SSRF bypassed access controls.
+
+*Disproof:* Refuted when the server-side fetch returns the same denial as the direct baseline and matches the public control, so SSRF did not reach the admin URL. The distinguishing check is the fetched admin content versus the baseline denial.
+
 **To decide this case, observe: A payload rejected by a strict allowlist comparison is not a bypass even if a client would have parsed it differently.**
 
 Derived from ssrf.validation.identify_which_component_parsed, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -628,6 +691,12 @@ Derived from ssrf.fp_rule.oast_callback_is_not_exfil, which states the false-pos
 Derived from ssrf.fp_rule.rejected_payload_without_egress, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (ssrf.fp_rule.rejected_payload_without_egress) states the full boundary.
+
+**SSRF to cloud metadata is proved by supplying a metadata IP URL to a URL-fetching parameter and observing metadata service data in the response.**
+
+Mechanism: SSRF lets a server fetch a URL supplied by the user, so a request to the cloud metadata IP returns instance metadata in the server response. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the metadata URL request returns a 403 or timeout and a legitimate external URL still fetches normally, so internal SSRF is blocked.
 
 ## Impact
 
@@ -691,6 +760,10 @@ Not yet researched.
 
 ## References
 
+- **allowed@169.254.169.254** (research)
+  - <http://allowed@169.254.169.254/`>
+- **allowed@evil** (research)
+  - <http://allowed@evil/`>
 - **attack.mitre.org** (primary)
   - <https://attack.mitre.org/campaigns/C0029/>
   - <https://attack.mitre.org/techniques/T1190/>
@@ -703,14 +776,25 @@ Not yet researched.
 - **cwe.mitre.org** (research)
   - <https://cwe.mitre.org/data/definitions/441.html>
   - <https://cwe.mitre.org/data/definitions/918.html>
+- **cybersecpentesting.com** (research)
+  - <https://cybersecpentesting.com/blog/ssrf-cloud-metadata-exploitation.html>
 - **datatracker.ietf.org** (standard)
   - <https://datatracker.ietf.org/doc/html/rfc9110>
+- **dev.to** (research)
+  - <https://dev.to/ironsoftware/puppeteer-security-risks-running-headless-chrome-on-production-servers-542p>
 - **docs.aws.amazon.com** (writeup)
   - <https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-metadata.html>
+- **expected.example@169.254.169.254** (research)
+  - <http://expected.example@169.254.169.254/`>
 - **feed.craftedsignal.io** (writeup)
   - <https://feed.craftedsignal.io/briefs/2026-07-web-server-cloud-metadata-ssrf/>
+- **github.com** (research)
+  - <https://github.com/sickn33/agentic-awesome-skills/blob/main/skills/hunt-ssrf/references/details.md>
+  - <https://github.com/uphiago/recon-skills/blob/main/redteam/hunt-file-upload/SKILL.md>
 - **go.dev** (writeup)
   - <https://go.dev/src/net/url/url.go>
+- **hafiq.dev** (research)
+  - <https://hafiq.dev/blog/the-backend-engineers-ssrf-playbook-attack-vectors-and-fixes-that-hold-9097684ea612>
 - **httpd.apache.org** (writeup)
   - <https://httpd.apache.org/docs/2.4/mod/mod_proxy.html>
 - **ietf.org** (standards_body)
@@ -738,11 +822,19 @@ Not yet researched.
 - **rfc-editor.org** (standard)
   - <https://www.rfc-editor.org/rfc/rfc3986.html>
   - <https://www.rfc-editor.org/rfc/rfc5737.txt>
+- **services.nvd.nist.gov** (research)
+  - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-21311>
+- **snyk.io** (writeup)
+  - <https://snyk.io/blog/find-and-fix-xml-entity-vulnerabilities/>
 - **unit42.paloaltonetworks.com** (advisory)
   - <https://unit42.paloaltonetworks.com/threat-brief-owassrf/>
+- **w3.org** (docs)
+  - <https://www.w3.org/TR/2008/REC-xml-20081126/>
 - **wicg.github.io** (writeup)
   - <https://wicg.github.io/private-network-access/>
 - **wiz.io** (research)
   - <https://www.wiz.io/blog/red-agent-pov-ssrf>
+- **www.masaaki.tech** (research)
+  - <https://www.masaaki.tech/blog/cybersec/ethical-hacking/ssrf-attacks/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

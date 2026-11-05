@@ -56,6 +56,12 @@ Mechanism: sandboxed iframes and local file documents send Origin: null; if the 
 
 *Disproof:* The claim is wrong when the response never carries ACAO with the null origin, when no attacker-controlled document can be made to run in a null origin (no upload-and-render path, PDF or HTML preview, or sandboxed viewer), or when the endpoint varies its response on something other than Origin so the null response is a generic error page.
 
+**A cross-origin write shaped like an HTML form submission is delivered by the browser with no CORS preflight and no Access-Control-Allow-Origin opt-in from the target, so a 200 on that request is a same-origin action taken on the victim's behalf, not a read the browser blocked.**
+
+The distinction that makes CSRF easy to miss is that CORS governs whether the attacker's script may READ the response, not whether the request is SENT. A form-shaped submission - one of the CORS-allowed methods with an allow-listed Content-Type and no custom header - never triggers the OPTIONS preflight, and the server is not required to opt in before receiving it, because from the browser's point of view the threat is no worse than an ordinary form submission. So a hunter cannot use the browser console as a verdict: a blocked read and a refused write look identical in the UI while meaning opposite things. The artifact is the request log or proxy record of the simple request arriving and being executed, paired with the durable effect; a page that never even emitted the request because of preflight is a negative finding, not a positive one.
+
+*Disproof:* The claim is false when the request is in fact preflighted - a custom header, a non-simple Content-Type such as application/json, or a DELETE - and the server's OPTIONS response withholds the Access-Control-Allow-Origin value, in which case the browser never sends the write and no state change is reachable cross-origin. It is also false when the endpoint validates an anti-CSRF token, a custom header or the Origin value, and false when the durable effect is not attacker-meaningful.
+
 ## Exploitation
 
 **CORS, or Cross Origin Resource Sharing is a mechanism that allows the sharing of restricted resources between websites in a manner that would normally be disallowed by the Same-Origin Policy (SOP).**
@@ -75,12 +81,6 @@ Lately, we have received a lot of questions from our clients about CORS becoming
  Fir
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“CORS, or Cross Origin Resource Sharing is a mechanism that allows the sharing of”) does not occur under a test that isolates that control.
-
-**Plus, overly permissive configurations can allow unauthorized access to user data and sensitive information between origins, potentially causing data breaches or exposing vulnerabilities for bad actors to exploit.**
-
-OP. Typical use cases for CORS include loading resources from content delivery networks (CDNs), requesting APIs across multiple domains, and facilitating third-party integration. However, improperly implementing CORS in your application poses security risks. You may open your app to a cross-site request forgery (CSRF) attack, which tricks users into performing unwanted actions on the application. Plus, overly permissive configurations can allow unauthorized access to user data and sensitive information between origins, potentially causing data breaches or exposing vulnerabilities for bad actors to exploit. For instance, you may be tempted to use the allow all wildcard, denoted by an asterisk ( * ), for the Access-Control-Allow-Origin HTTP header value. This CORS configuration permits any origin to interact with your application, opening the door to potential vulnerability. So, instead, opt for specific, restrictive configurations. For dynamic settings of allowed origins, consider leveraging environ
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Plus, overly permissive configurations can allow unauthorized access to user data and sens".
 
 **This CORS configuration permits any origin to interact with your application, opening the door to potential vulnerability.**
 
@@ -151,12 +151,6 @@ in-height: 1em;
  corsOptions . exposedHeaders = [ 'X-Custom-Header' ] ; Configure preflight requests and caching Finally, you can enable preflight requests ( OPTIONS ) caching by setting the cache duration via the maxAge setting. This approach allows the client to cache the server’s CORS policy information for a specified time. When clients make subsequent requests, they can use cached CORS policy data without fetching it again from the server. Setting an appropriate maxAge value reduces response time and network overhead, optimizing performance while ensuring that CORS policies remain current. The example below sets maxA
 
 *Disproof:* Refuted when: the response is byte-identical to the baseline when the same request is made without the crafted input. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“corsOptions . exposedHeaders = [ 'X-Custom-Header' ] ; Configure preflight reque”) does not occur under a test that isolates that control.
-
-**Specifically, we could expose sensitive data to unintended origins, allow unauthorized actions by malicious websites (CSRF attacks), and even enable attackers to bypass SOP protections through techniques such as cross-site scripting (XSS) .**
-
-other dependencies we pull into the project are secure, without known vulnerabilities. Snyk Open Source , for example, helps check packages for security concerns during development or in continuous integration/continuous delivery (CI/CD) pipelines. CORS security implications and best practices If we don't configure CORS correctly, we risk triggering the security vulnerabilities mentioned earlier. Specifically, we could expose sensitive data to unintended origins, allow unauthorized actions by malicious websites (CSRF attacks), and even enable attackers to bypass SOP protections through techniques such as cross-site scripting (XSS) . To avoid such scenarios, always follow best practices when implementing CORS configurations. You can also take further security steps, like implementing headers outside of CORS, which we'll cover later in this section. Best practices Best practices like restricting allowed origins, using secure cookies and tokens, and limiting exposed headers are essential to keep your applications and users secu
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Specifically, we could expose sensitive data to unintended origins, allow unauthorized act".
 
 **CORS lets web applications bypass SOP limitations, enabling communication between various web services and allowing cross-origin requests.**
 
@@ -301,6 +295,24 @@ HackTricks reference: cors (https://kathan19.gitbook.io/howtohunt/cors/cors.md)
 
 *Disproof:* gf cors returns no candidates from the collected data and manual review finds no endpoint reflecting an arbitrary Origin in access-control-allow-origin.
 
+**CORS/PNA now requires a preflight (`Access-Control-Request-Private-Network: true` / `Access-Control-Allow-Private-Network: true`) before a public origin may reach private/local endpoints, including same-origin requests to a *more private* address space. A server that answers the PNA preflight permissively (or a public page that can reach a local server via a local→private lateral hop) re-opens CSRF/LAN attacks that plain CORS reflection checks miss. DIGEST covers standard preflight but not PNA address-space preflights.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-1. Private Network Access (PNA) preflight bypass — localhost detour & private-network CORS extension
+
+*Disproof:* ** From a public origin, issue a fetch to a private/local target. If the browser sends a PNA preflight and the target does not return `Access-Control-Allow-Private-Network: true`, and the real request is blocked (no response body / failed fetch), PNA holds and there is no bypass on that target.
+
+**Browsers treated `0.0.0.0` as non-private, so `fetch('http://0.0.0.0:port/')` from a public web page reached localhost services on macOS/Linux, bypassing PNA and Chrome localhost blocking (18-year bug, Oligo Aug 2024; Chrome block from v128/v133, WebKit/Firefox hardening after). Distinct from DIGEST's null-origin/sandboxed-iframe trust.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-2. 0.0.0.0 Day — localhost bypass via non-classified address
+
+*Disproof:* ** On a patched browser (Chrome ≥133 / patched WebKit / Firefox with PNA), load a public page that fetches `http://0.0.0.0:<local-port>/`. If the fetch is blocked as a private-network request and no local service response is received, the bypass does not reproduce on that browser.
+
+**Firefox 141 preflight cache (CVE-2025-8036) did not invalidate on network/IP change, so a cached permissive preflight could be reused after the target's address changed; separately, WebRTC STUN/TURN with SDP munging to `127.0.0.1` on UDP 12580–12585 sent data to localhost without CORS read access (send-only, so CORS never blocked it). Neither is in DIGEST's preflight-caching note (which only covers `Access-Control-Max-Age` reuse).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-3. CORS preflight cache poisoning on network change (CVE-2025-8036) & WebRTC localhost exfiltration
+
+*Disproof:* ** For CVE-2025-8036: on a patched Firefox, obtain a cached preflight, change network/IP, and re-issue the request — if a fresh preflight is sent and the cached permissive decision is not reused, the cache bug does not reproduce. For WebRTC: if the browser blocks STUN/TURN to loopback/private addresses under PNA, no localhost data is exfiltrated.
+
 ## Variations
 
 **Allowlists that use substring, suffix, prefix, or unescaped-regex matching (for example 'example.com' matching 'evil-example.com') let an attacker craft an allowed origin and read responses.**
@@ -344,6 +356,24 @@ When the server reflects Origin into ACAO but omits Vary: Origin, intermediate c
 Browsers refuse to deliver a response to script when ACAO is '*' and ACAC is true simultaneously, so the classic 'wildcard plus credentials' pairing cannot be sent by a browser. However, a wildcard ACAO alone still grants any site read access to public (unauthenticated) endpoint data, and many applications implement a reflected-origin pattern that is functionally equivalent to '*' but also permits credentials, which is strictly worse. A wildcard policy on an API that handles authenticated requests means any origin may read the response of an unauthenticated endpoint in a victim's browser.
 
 *Disproof:* The claim does not hold if ACAC is false and the affected endpoint is genuinely public with no authentication, so no session data is at risk; and if the endpoint is unauthenticated, the wildcard only affects browsers rendering the response, which is the least-privileged scenario.
+
+**Reflecting the request Origin in Access-Control-Allow-Origin without validation, or using prefix or suffix whitelist matching, allows any attacker-controlled origin to read credentials-bearing responses when Access-Control-Allow-Credentials is true.**
+
+CORS is a browser mechanism, and CORS vulnerabilities arise primarily as misconfigurations. Dynamic origin reflection is readily exploitable and should be avoided; wildcard Access-Control-Allow-Origin with credentials is a classic mistake, and the header should never be null. Bypass variants stem from the whitelist implementation: matching URL prefixes or suffixes, or regular expressions, lets an attacker register a domain such as hackersnormal-website.com when normal-website.com is whitelisted, or normal-website.com.evil-user.net when the prefix form is used. The null origin is also a bypass vector when applications whitelist it to support local development. A separate trust abuse occurs when a parent domain trusts a subdomain served over plain HTTP, enabling a downgrade-and-redirect interception attack that steals credentials even when the parent domain is fully HTTPS.
+
+*Disproof:* CORS is never a replacement for server-side protection of sensitive data; the API must still apply authentication and server-side access control. If the API enforces authorization on the resource, a CORS misconfiguration alone does not leak data to an attacker origin. Wildcard origins and Access-Control-Allow-Origin: null should also be avoided.
+
+**CORS regex Origin bypass is a variant where a regex whitelist for Origin can be bypassed by an Origin that matches the pattern but is not a trusted host.**
+
+Mechanism: a regex Origin whitelist that is not anchored allows an attacker Origin containing a trusted string to match, reflecting the attacker Origin in CORS. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when attacker Origins containing a trusted string as a substring receive no reflection and only exact whitelisted Origins are echoed.
+
+**CORS subdomain trust is a variant where a trusted subdomain Origin is reflected, and a subdomain an attacker can obtain is used to read the API response.**
+
+Mechanism: CORS trusts all subdomains of a domain, so an attacker who obtains any subdomain can make a cross-origin request that the API reflects with credentials. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a subdomain Origin that is not explicitly whitelisted receives no reflection and the response carries no allow header for that Origin.
 
 ## Technology / Framework Considerations
 
@@ -398,13 +428,47 @@ Mechanism: A response carrying the literal `Access-Control-Allow-Origin: *` toge
 - Invalidated by: The cited paths returned a byte-identical application shell rather than JSON and appear nowhere in the bundle; the application keys every data call on an Authorization or caller-supplied token, so the browser never attaches a credential cross-origin; zero Set-Cookie on any path, so there is nothing for the attacker's page to read; and the client never uses credentials:'include'
 - **Rejection rule:** Reflection plus ACAC:true is only credential theft when a secret is keyed on something the browser attaches automatically. Prove a cookie-keyed or ambient-credential read exists on the SAME path: a Set-Cookie, a cookie-backed data call, or credentials:'include' actually used in the client. If the data is Authorization-keyed, there is no cross-origin read to perform
 
+**Hypothesis:** Access-Control-Allow-Origin: * with NO Access-Control-Allow-Credentials: true header is not a CORS data-leak finding on an endpoint whose responses are identical for authenticated and anonymous callers: the browser will not attach cookies, TLS client certs or the Authorization header, so the attacker page reads the same public body a logged-out visitor already gets.
+- Invalidated by: The rule is wrong, and the CORS finding is real, if ANY of: (a) Access-Control-Allow-Credentials: true is also present; (b) ACAO is not a literal wildcard but an allowlisted or echoed origin; (c) the endpoint varies on Authorization, Cookie or mTLS state, proven by diffing the anonymous body against the authenticated one; (d) the response is intranet-only or otherwise not retrievable by the attacker without credentials. Any one of those turns the wildcard header into credentialed data exposure.
+- **Rejection rule:** Access-Control-Allow-Origin: * with NO Access-Control-Allow-Credentials: true header is not a CORS data-leak finding on an endpoint whose responses are identical for authenticated and anonymous callers: the browser will not attach cookies, TLS client certs or the Authorization header, so the attacker page reads the same public body a logged-out visitor already gets.
+
+**Hypothesis:** An endpoint whose response is already public without a session is a CORS false positive and must not be reported as cross-origin data theft.
+- Invalidated by: A CORS finding survives only if the unauthenticated body differs from the credentialed cross-origin body; otherwise the exposure is pre-existing public access.
+- **Rejection rule:** An endpoint whose response is already public without a session is a CORS false positive and must not be reported as cross-origin data theft.
+
+**Hypothesis:** An endpoint that answers a foreign-origin request with no `Access-Control-Allow-Origin` header at all is not a CORS finding: the CORS check returns failure immediately when the header is absent, so the attacker script never receives a readable body.
+- Invalidated by: The rule is wrong when the absent header is a symptom of the CORS layer failing only for that one case — for example a framework emits ACAO on the same route for `Origin: https://evil.example` but 500s or falls through to a handler branch that omits it for `Origin: null`, or the header is added by a CDN/proxy layer that only rewrites responses above a size threshold or cache status; the route is then genuinely misconfigured for the affected origins and the omission is the bug, not the policy.
+- **Rejection rule:** An endpoint that answers a foreign-origin request with no `Access-Control-Allow-Origin` header at all is not a CORS finding: the CORS check returns failure immediately when the header is absent, so the attacker script never receives a readable body.
+
+**Hypothesis:** A response carrying the literal `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true` cannot leak credentialed data cross-origin, because the CORS check only short-circuits to success on the wildcard when the request's credentials mode is not "include"; a credentialed request falls through to the exact byte-serialization comparison against `*` and fails.
+- Invalidated by: The rule is wrong and the finding is real when the server does NOT send a literal `*` but instead reflects or allowlists the requesting origin in ACAO (frameworks commonly special-case the `*` + credentials combination and emit the attacker's origin instead), or when the endpoint varies on an unauthenticated-but-per-user identifier such as a session-free profile id; then the credentialed CORS check succeeds and the body crosses origins.
+- **Rejection rule:** A response carrying the literal `Access-Control-Allow-Origin: *` together with `Access-Control-Allow-Credentials: true` cannot leak credentialed data cross-origin, because the CORS check only short-circuits to success on the wildcard when the request's credentials mode is not "include"; a credentialed request falls through to the exact byte-serialization comparison against `*` and fails.
+
 ## Validation
+
+**A CORS validation is proven when an overly permissive policy file lets an attacker bypass the same-origin policy, because the permissive cross-domain policy authorizes requests from any origin.**
+
+Test procedure: record the cross-origin request result for a restrictive policy as the baseline, then request the same resource under the permissive policy and compare the result against the baseline and against a same-origin request as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A cross-origin response allowed under the permissive policy that was denied under the restrictive baseline proves the bypass.
+
+*Disproof:* Refuted when the permissive policy still denies the cross-origin request and matches the restrictive baseline, so the policy did not bypass same-origin protection. The distinguishing check is the cross-origin result versus the baseline.
 
 **Origin reflection becomes a proven CORS data leak only when a controlled foreign origin receives a readable body on a request made with credentials mode "include"; the ACAO header value alone never demonstrates that data crossed origins, because the browser re-runs the CORS check on the response before exposing it.**
 
 Mechanism: Origin reflection becomes a proven CORS data leak only when a controlled foreign origin receives a readable body on a request made with credentials mode "include"; the ACAO header value alone never demonstrates that data crossed origins, because the browser re-runs the CORS check on the response before exposing it. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The claim is false when the endpoint's body is byte-identical for anonymous and credentialed callers, or when the response is blocked by a cross-origin resource policy / CORP check the attacker page cannot satisfy, in either case the header is present but no differing data reached the attacker script.
 
 *Disproof:* The claim is false when the endpoint's body is byte-identical for anonymous and credentialed callers, or when the response is blocked by a cross-origin resource policy / CORP check the attacker page cannot satisfy, in either case the header is present but no differing data reached the attacker script.
+
+**A poorly configured CORS policy enables cross-domain attacks, proven when a cross-origin request from an untrusted site succeeds and returns data, because the policy permits the untrusted origin.**
+
+Test procedure: record the cross-origin response for a trusted site as the baseline, then make the same request from an untrusted site and compare the response against the baseline and against a same-origin request as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Data returned to the untrusted cross-origin request that matches the trusted baseline proves the poor configuration.
+
+*Disproof:* Refuted when the untrusted cross-origin request is denied and differs from the trusted baseline, so the policy did not enable the attack. The distinguishing check is the untrusted response versus the baseline.
+
+**A CORS test is proven when the server reflects a client-specified Origin header into the Access-Control-Allow-Origin response header, because the reflected origin lets a malicious site read cross-origin responses.**
+
+Test procedure: record the CORS headers for a request with a trusted Origin as the baseline, then repeat with a malicious Origin and compare the Access-Control-Allow-Origin value against the baseline and against a null Origin as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A response that reflects the malicious Origin into Access-Control-Allow-Origin proves the server-generated reflection.
+
+*Disproof:* Refuted when the malicious Origin is not reflected and the response matches the baseline trusted-origin value, so CORS did not reflect the origin. The distinguishing check is the reflected header versus the baseline.
 
 **To decide this case, observe: How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
@@ -418,11 +482,23 @@ Derived from cors.fp_rule.missing_allow_origin_header_is_a_block_not_a_misconfig
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (cors.fp_rule.missing_allow_origin_header_is_a_block_not_a_misconfiguration) states the full boundary.
 
+**CORS null Origin trust is proved by sending Origin: null and receiving Access-Control-Allow-Origin: null with credentials allowed.**
+
+Mechanism: a sandboxed iframe sends Origin: null, so trusting null in CORS allows any sandboxed document to read the response cross-origin. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when Origin: null receives no allow header or a whitelisted value different from null, so null is not trusted.
+
 **To decide this case, observe: Mechanism: Origin reflection becomes a proven CORS data leak only when a controlled foreign origin receives a readable body on a request made with credentials mode "include"; the ACAO header value alone never demonstrates that data crossed origins, because the browser re-runs the CORS check on the response before exposi**
 
 Derived from cors.validation.origin_reflection_is_only_provable_by_an_actual_credentialed_read, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (cors.validation.origin_reflection_is_only_provable_by_an_actual_credentialed_read) states the full boundary.
+
+**CORS Origin reflection with credentials is proved by requesting with a non-whitelisted Origin and receiving Access-Control-Allow-Origin echoing that Origin with Allow-Credentials true.**
+
+Mechanism: CORS checks the Origin header against a whitelist, and a reflection that echoes any Origin with credentials allows any site to read the cross-origin response. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a non-whitelisted Origin receives no Access-Control-Allow-Origin header or a fixed whitelisted value, and the response is not readable cross-origin.
 
 **To decide this case, observe: Mechanism: When a cross-origin request carries a non-safelisted method or header, the protective control is the CORS preflight, not the absence of ACAO on the final response: the browser asks permission first, so a server that answers the preflight permissively (or fails to distinguish OPTIONS from other methods) is the bypass point even if the eventual response omits ACAO.**
 
@@ -440,23 +516,40 @@ Not yet researched.
 
 ## References
 
+- **0.0.0.0:<local-port>** (research)
+  - <http://0.0.0.0:<local-port>/`>
+- **0.0.0.0:port** (research)
+  - <http://0.0.0.0:port/'>
+- **accuknox.com** (research)
+  - <https://accuknox.com/blog/fix-18-year-old-security-hole>
 - **bishopfox.com** (research)
   - <https://bishopfox.com/blog/is-cors-obsolete>
 - **blog.yunolay.com** (web)
   - <https://blog.yunolay.com/cors-misconfiguration-and-exploitation/>
-- **cwe.mitre.org** (writeup)
+- **cwe.mitre.org** (research)
+  - <https://cwe.mitre.org/data/definitions/1275.html>
   - <https://cwe.mitre.org/data/definitions/942.html>
 - **developer.chrome.com** (docs)
   - <https://developer.chrome.com/blog/private-network-access-preflight>
+- **developer.mozilla.org** (writeup)
+  - <https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS>
+  - <https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS>
 - **expressjs.com** (docs)
   - <https://expressjs.com/en/resources/middleware/cors.html>
 - **fetch.spec.whatwg.org** (writeup)
   - <https://fetch.spec.whatwg.org/>
+- **github.com** (research)
+  - <https://github.com/dmbs335/the-map/blob/main/05-client-side/browser-security-model.md>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/cors/cors.md>
+- **link.springer.com** (research)
+  - <https://link.springer.com/article/10.1007/s12095-024-00750-x?error=cookies_not_supported&code=d192444f-f1ec-4b48-bd09-5c41ed628b10>
 - **portswigger.net** (web)
   - <https://portswigger.net/kb/issues/00200600_cross-origin-resource-sharing>
+  - <https://portswigger.net/web-security/cors>
   - <https://portswigger.net/web-security/cors/>
+- **shlomishabat.github.io** (research)
+  - <https://shlomishabat.github.io/talks/localhost-tracking.html>
 - **snyk.io** (writeup)
   - <https://snyk.io/blog/security-implications-cors-node-js/>
 - **sonarsource.com** (writeup)
@@ -465,6 +558,8 @@ Not yet researched.
   - <https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/>
 - **w3.org** (docs)
   - <https://www.w3.org/TR/cors/>
+- **wicg.github.io** (writeup)
+  - <https://wicg.github.io/private-network-access/>
 - **zaproxy.org** (docs)
   - <https://www.zaproxy.org/docs/alerts/40040-3/>
 

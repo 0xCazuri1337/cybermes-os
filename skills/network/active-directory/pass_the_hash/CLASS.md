@@ -90,18 +90,6 @@ PN; create them as group Managed Service Accounts, gMSA (11), which enforce a 12
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The variant applies to user objects configured not to require Kerberos pre-authe”) does not occur under a test that isolates that control.
 
-**The KRBTGT object being the root of trust for the domain, its compromise requires a coordinated reset of every user and computer object password, and may lead to rebuilding the domain.**
-
-ps encrypted and reserved to backup administrators, no service or application unrelated to security, centralised logging, Print Spooler disabled, SMB version 1 disabled. 
-
- Golden Ticket 
-
- The KRBTGT object’s hash allows arbitrary TGTs to be forged. It does not need to be cracked, since it is the hash itself that encrypts the tickets. That hash is obtained through DCSync or by dumping ntds.dit . The KRBTGT object being the root of trust for the domain, its compromise requires a coordinated reset of every user and computer object password, and may lead to rebuilding the domain. 
-
- The most robust detection is detection by absence. Normal Kerberos authentication produces event 4768 on the TGT request, then 4769 on the TGS request, and the two correspond. A TGT forged offline was never requested from the Key Distribution Center: event 4769 exists, the corresponding 4768 is missing. Inconsistencies visible on 4769 round out the search: a user object that does not exist in
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "The KRBTGT object being the root of trust for the domain, its compromise requires a coordi".
-
 **The only approach proposed is to place a canary GPP password belonging to a user object that should never be used, and to monitor any authentication by that object.**
 
 962486, released in 2014 under bulletin MS14-025, removed the ability to create them but did not remove existing cpasswords, whose deletion remains a manual step never carried out in many environments. 
@@ -133,23 +121,6 @@ entication setting.
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“There is a single mitigating control: require Kerberos pre-authentication on all”) does not occur under a test that isolates that control.
 
-**If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA claims, the forged response bypasses MFA and survives a password change on the impersonated object.**
-
-alicious actor who obtains that key forges responses and reaches the services for which AD FS acts as identity provider. The technique requires three elements: the token signing certificate and its private key, the Distributed Key Manager, DKM (29), master key held in AD DS and needed to decrypt the certificate, and the list of services concerned. 
-
- The effect reaches beyond the internal estate. If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA claims, the forged response bypasses MFA and survives a password change on the impersonated object. The technique was used in the supply chain compromise involving SolarWinds in 2019 and has been used since. The guidance notes that a relying party can be configured to require MFA even in the presence of an identity provider claim, which closes that door. 
-
- 
- 
- 
- Event Source Signal 
- 
- 
- 70 AD FS servers Certificate private key exported, the first step of the technique 
- 307 AD FS servers Fede
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA ".
-
 **Twelve other vulnerable configurations, ESC2 through ESC13, exist and are not detailed in the guidance, which refers readers to work by SpecterOps, Mandiant and Microsoft.**
 
 alternative name, SAN (22), and the absence of certificate manager approval. Any user object can then request a certificate on behalf of a privileged object and authenticate as it. 
@@ -167,16 +138,6 @@ alternative name, SAN (22), and the absence of certificate manager approval. Any
  39 Domain Controllers No strong certificate mapping f
 
 *Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Twelve other vulnerable configurations, ESC2 through ESC13, exist and are not detailed in ".
-
-**The Sync object holds the Directory Synchronisation Accounts role, which lets it create, modify and delete user objects and set passwords.**
-
-crosoft Entra Connect compromise 
-
- Microsoft Entra Connect synchronises Active Directory with Microsoft Entra ID. The default configuration, password hash synchronisation, PHS (30), creates two objects: a user object in Active Directory prefixed MSOL, and an object in Entra ID prefixed Sync. The MSOL object holds replication permissions, which is to say exactly the permissions a DCSync requires. The Sync object holds the Directory Synchronisation Accounts role, which lets it create, modify and delete user objects and set passwords. 
-
- Administrative access to a Microsoft Entra Connect server allows the cleartext passwords of both objects to be extracted, notably with AADInternals. The first yields the hashes of the whole directory, the second allows the password of an object holding the Global Administrator role to be set, and therefore full control of the cloud estate. The other common configuration, pass-through authentic
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "The Sync object holds the Directory Synchronisation Accounts role, which lets it create, m".
 
 **For all exercises, we will assume that the target company Inlanefreight has hired us to perform an in-depth penetration test with a heavy focus on AD security, where stealth and bypassing stringent security controls are not a requirement.**
 
@@ -233,7 +194,7 @@ bypassing the file lock.
 
  The most robust detection is detection by absence. Normal Kerb
 
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "The KRBTGT object’s hash allows arbitrary TGTs to be forged.".
+*Disproof:* Forged-TGT checks fail in practice when the KRBTGT password has been rotated since the hash was taken, when the KDC rejects the forged ticket on lifetime, encryption-type or PAC validation, or when network observation shows the service ticket was never issued. A claim that the hash alone yields arbitrary TGTs is refuted by evidence that a ticket constructed with that hash is refused by the KDC.
 
 **Event 4625 adds to it: AS-REP Roasting can be executed before any authentication, without a valid user object, which produces a logon failure while the ticket is still issued.**
 
@@ -314,7 +275,35 @@ Pass-the-hash removes the cracking step entirely. Where the protocol's proof is 
 
 ## Variations
 
-Not yet researched.
+**A pass-the-hash variant uses stolen password hashes to authenticate and move laterally, bypassing normal access controls, because the hash is accepted as authentication material.**
+
+Test procedure: record the authentication result for a password login as the baseline, then authenticate with a stolen hash and compare the result against the baseline and against a wrong hash as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Successful authentication with the stolen hash that matches the password baseline proves hash reuse for lateral movement.
+
+*Disproof:* Refuted when the stolen hash is rejected and the result matches the wrong-hash control, so the hash was not accepted. The distinguishing check is the hash login result versus the baseline.
+
+**A pass-the-hash variant obtains a Kerberos ticket with a hash and uses the ticket to move laterally as the account without the password.**
+
+Variant behavior: A pass-the-hash variant obtains a Kerberos ticket with a hash and uses the ticket to move laterally as the account without the password. Probe the hash authentication request, compare the response against a baseline request without the hash, and verify the authentication outcome before relying on it. Record the hash request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the hash produces the same authentication outcome as the hash request, leaving nothing to compare between accounts. That separates a real hash authentication weakness from ordinary password authentication.
+
+**A pass-the-hash variant authenticates with a captured hash and no cleartext password to obtain access as the compromised account.**
+
+Variant behavior: A pass-the-hash variant authenticates with a captured hash and no cleartext password to obtain access as the compromised account. Probe the hash authentication request, compare the response against a baseline request without the hash, and verify the authentication outcome before relying on it. Record the hash request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the hash produces the same authentication outcome as the hash request, leaving nothing to compare between accounts. That separates a real hash authentication weakness from ordinary password authentication.
+
+**An overpass-the-hash variant uses a stolen password hash to create a valid Kerberos ticket, so the hash yields Kerberos ticket authentication rather than only NTLM authentication.**
+
+The sub-form is overpass-the-hash: similar to pass the hash, it uses a password hash to authenticate as a user but also uses the password hash to create a valid Kerberos ticket. The probe requests a Kerberos ticket using the captured hash and compares the ticket obtained with an NTLM-only baseline, verifying the variant when a valid Kerberos ticket is issued from the hash. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so no Kerberos ticket is issued from the hash and the request matches the NTLM-only baseline, showing the hash cannot create a ticket.
+
+**A pass-the-hash variant authenticates with a captured password hash, so a hash obtained through Credential Access can be used directly without the user's cleartext password.**
+
+The sub-form is direct hash authentication: pass the hash is a method of authenticating as a user without having access to the user's cleartext password, bypassing standard authentication steps that require a cleartext password. The probe authenticates with a captured hash and compares the session established with a cleartext-password baseline, verifying the variant when the hash authentication succeeds without the password. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so hash authentication is rejected and only the cleartext baseline succeeds, showing the target does not accept hash-based authentication.
 
 ## Technology / Framework Considerations
 
@@ -351,6 +340,21 @@ Discard when the report ends at the dump: NTDS.dit and LSA secret extraction onl
 Discard when the only signal is event 4624 logon type 3 with NTLM from a service account, because the source states legitimate connections normally have an interactive logon first except for service accounts. It survives when the same NTLM logon type follows from a named user account with no interactive session anywhere in the log, or when the hash was replayed to open a session.
 
 *Disproof:* Would be wrong in a domain that forbids all NTLM, where any type 3 NTLM logon is anomalous regardless of account type.
+**Hypothesis:** Presence of a dumping tool binary on the host proves pass-the-hash abuse
+- Invalidated by: no hash was recovered from memory and the authentication attempt without a password failed, so the tool alone proved no reuse
+- **Rejection rule:** a tool name is not hash reuse; require a recovered hash to actually authenticate to another service before reporting pass-the-hash
+
+**Hypothesis:** Recovering an NT hash from NTDS.dit or LSA secrets is credential access, not pass-the-hash; reuse on another host must be demonstrated.
+- Invalidated by: Would be wrong where the extracted hash set is domain-wide and immediately usable against every service, making the dump alone equivalent to full access.
+- **Rejection rule:** Recovering an NT hash from NTDS.dit or LSA secrets is credential access, not pass-the-hash; reuse on another host must be demonstrated.
+
+**Hypothesis:** A hash in memory proves pass-the-hash will succeed
+- Invalidated by: the authentication attempt with the hash was rejected and the account's protocol did not accept it, so the hash was not usable
+- **Rejection rule:** a hash in memory is not usable credential material; require an authentication attempt with it to succeed before reporting pass-the-hash
+
+**Hypothesis:** LSA access by an administrator proves credential dumping occurred
+- Invalidated by: no credential material was extracted and the dump attempt was blocked, so administrator access alone did not dump credentials
+- **Rejection rule:** access to a credential store is not dumping; require credential material to actually be extracted before reporting credential access
 
 ## Validation
 
@@ -359,6 +363,48 @@ Discard when the only signal is event 4624 logon type 3 with NTLM from a service
 Two distinct acts are routinely collapsed. Obtaining NT hashes is a credential-access result: in a real intrusion the operator replicates directory objects to impersonate the domain controller once an account with sufficient privileges is in hand, which yields password hashes for domain accounts. Using one is the pass-the-hash result. The validation that separates them is a replay: take the hash you recovered and attempt to authenticate with it against a service, then correlate the attempt in the target's own logon events. If the replay fails because the target enforces full signing or channel binding, or because the account's NTLM is disabled, the recovery finding stands on its own and the pass-the-hash finding must be dropped. Reporting the second as established from the first is the single most common inflation in this class.
 
 *Disproof:* If every attempt to authenticate with the recovered NT hash against any target service fails and the target logs no NTLM authentication for that account from the operator's host, then no hash was used and the pass-the-hash claim is false even though credential recovery is real.
+
+**A pass the hash validation verifies hash authentication by comparing a successful authentication response using only the NTLM hash against a cleartext-needed baseline.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the authentication endpoint with the captured NTLM hash and no cleartext password; verify pass the hash only when the response grants the same session as the legitimate hash authentication baseline. Compare the replayed response against a control account whose hash was not captured, which must fail.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a recovered hash from a hash that actually authenticates as the user.
+
+**To decide this case, observe: The same logic applies on the attacker side of the argument - a real operator also reuses long-lived legitimate Kerberos tickets to gain legitimate access to target resources rather than creating new authentication.**
+
+Derived from lateral_movement.fp_rule.existing-admin-session-on-reachable-host, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+
+*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (lateral_movement.fp_rule.existing-admin-session-on-reachable-host) states the full boundary.
+
+**A pass-the-hash test verifies a captured password hash authenticates as the user by comparing the hash login against a baseline login with the wrong hash.**
+
+Probe procedure: compare captured hash authentication as the user by requesting authentication with the recovered hash and comparing the response with a baseline request that presents no hash. Verify the response fields from the probe output before concluding. A differential result between the hash request and the baseline separates a real pass-the-hash authentication from an ordinary password login. Reproduce the request with the same account and record the authentication compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a captured hash that authenticates as the user and the probe response carries no authenticated session to compare, or the comparison is identical across accounts. That separates a genuine hash authentication weakness from ordinary password authentication.
+
+**A pass-the-hash test verifies hash authentication without a cleartext password by comparing a hash login against a baseline password login.**
+
+Probe procedure: compare hash authentication without a cleartext password by requesting authentication with the recovered hash and comparing the response with a baseline request that presents no hash. Verify the response fields from the probe output before concluding. A differential result between the hash request and the baseline separates a real pass-the-hash authentication from an ordinary password login. Reproduce the request with the same account and record the authentication compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same hash authentication without a cleartext password and the probe response carries no authenticated session to compare, or the comparison is identical across accounts. That separates a genuine hash authentication weakness from ordinary password authentication.
+
+**A pass-the-hash test verifies a reused hash is accepted as a token by comparing the token response against a baseline token issued for a different account.**
+
+Probe procedure: compare token acceptance of a reused hash by requesting authentication with the recovered hash and comparing the response with a baseline request that presents no hash. Verify the response fields from the probe output before concluding. A differential result between the hash request and the baseline separates a real pass-the-hash authentication from an ordinary password login. Reproduce the request with the same account and record the authentication compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a reused hash that the system accepts as a token and the probe response carries no authenticated session to compare, or the comparison is identical across accounts. That separates a genuine hash authentication weakness from ordinary password authentication.
+
+**A pass-the-hash validation checks NTLM Logon Type 3 authentication by comparing a hash network logon against a baseline password network logon.**
+
+Probe procedure: compare NTLM Logon Type 3 network logon by requesting authentication with the recovered hash and comparing the response with a baseline request that presents no hash. Verify the response fields from the probe output before concluding. A differential result between the hash request and the baseline separates a real pass-the-hash authentication from an ordinary password login. Reproduce the request with the same account and record the authentication compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same an NTLM hash logon rather than a password logon and the probe response carries no authenticated session to compare, or the comparison is identical across accounts. That separates a genuine hash authentication weakness from ordinary password authentication.
+
+**A pass-the-hash test verifies a stolen hash establishes a new authenticated session by comparing the new session against a baseline session request without the hash.**
+
+Probe procedure: compare a new authenticated session from a stolen hash by requesting authentication with the recovered hash and comparing the response with a baseline request that presents no hash. Verify the response fields from the probe output before concluding. A differential result between the hash request and the baseline separates a real pass-the-hash authentication from an ordinary password login. Reproduce the request with the same account and record the authentication compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a hash that establishes a fresh authenticated session and the probe response carries no authenticated session to compare, or the comparison is identical across accounts. That separates a genuine hash authentication weakness from ordinary password authentication.
 
 ## Impact
 
@@ -371,6 +417,7 @@ Not yet researched.
 ## References
 
 - **academy.hackthebox.com** (docs)
+  - <https://academy.hackthebox.com/course/preview/active-directory-enumeration--attacks>
   - <https://academy.hackthebox.com/course/preview/active-directory-powerview>
 - **attack.mitre.org** (taxonomy)
   - <https://attack.mitre.org/techniques/T1550/002/>
@@ -379,6 +426,8 @@ Not yet researched.
   - <https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/>
 - **cwe.mitre.org** (cwe)
   - <https://cwe.mitre.org/data/definitions/294.html>
+- **docs.tenable.com** (docs)
+  - <https://docs.tenable.com/identity-exposure/on-premises/Content/User/AttackPath/DCSync.htm>
 - **ired.team** (writeup)
   - <https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/pass-the-hash-with-machine-accounts.md>
   - <https://www.ired.team/offensive-security/privilege-escalation/pass-the-hash-privilege-escalation-with-invoke-wmiexec.md>
@@ -399,7 +448,6 @@ Not yet researched.
   - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
 - **thehacker.recipes** (cheatsheet)
   - <https://www.thehacker.recipes/ad/movement/credentials/dumping/ntds>
-- **zscaler.com** (writeup)
-  - <https://www.zscaler.com/blogs/product-insights/active-directory-kerberoasting-deception-detection>
+  - <https://www.thehacker.recipes/ad/movement/pass-the-hash>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

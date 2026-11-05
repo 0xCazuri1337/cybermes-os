@@ -1,6 +1,6 @@
 # Methodology — One-time password endpoints
 
-> Derived from 9 verified items. Regenerate with `python -m wks.methodgen --class otp --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 26 verified items. Regenerate with `python -m wks.methodgen --class otp --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** OTP issuance, verification, and the stubs and nonces that look like issuance without being it.
 
@@ -66,17 +66,69 @@ Real-Time Phishing Using Reverse Proxies ¶ Attackers use reverse-proxy phishing
 - *Disproof:* If the second factor is a phishing-resistant authenticator that binds to the legitimate origin, the relayed request never produces an accepted assertion and no code or session reaches the operator.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html); [pages.nist.gov](https://pages.nist.gov/800-63-3/sp800-63b.html)
 
-## Validation
+**OTP relayed by bot to attacker within validity window → session complete.**
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+2026 web-improve research (A2A/OpenCode cross-checked). Title: AI-voice-cloned OTP bots live relay (2025)
 
+- *Disproof:* Phishing-resistant factor bound to origin required; SMS/voice code alone never advances to authenticated.
+- *Evidence:* supported — [cybelangel.com](https://cybelangel.com/blog/otp-bots-2fa-telegram/); [www.bachao.ai](https://www.bachao.ai/blog/phishing-resistant-mfa-beyond-otp-sms)
 
-## False-positive rejection
+**Helpdesk reset removes victim factor and accepts attacker enrollment, no in-person/verified proof.**
 
-_No verified fp_rule items yet._ Derived from evidence only, so this section is empty rather than plausible.
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Helpdesk MFA reset via voice-clone / breached-data social engineering (2024-2025)
 
+- *Disproof:* Reset requires out-of-band verified identity + callback to registered contact; MFA reset not available by phone alone.
+- *Evidence:* supported — [secportal.io](https://secportal.io/vulnerabilities/mfa-bypass); [www.iproov.com](https://www.iproov.com/blog/account-recovery-process-help-desk-social-engineering)
 
-## 3. Known bypasses
+**SMS recovery code issued on ported SIM yields full account recovery bypassing passkey.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: OTP recovery fallback weaker than primary (2024-2025)
+
+- *Disproof:* Recovery requires passkey/hardware key or device swap/SIM change signals block SMS channel (NIST SP 800-63B).
+- *Evidence:* supported — [workos.com](https://workos.com/blog/what-is-account-takeover); [www.bachao.ai](https://www.bachao.ai/blog/phishing-resistant-mfa-beyond-otp-sms)
+
+## 3. Validation
+
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**An OTP verification endpoint with no strict attempt limit per account allows online guessing of a short numeric one-time code within its validity window.**
+
+A short numeric OTP has a small keyspace, so the attempt limit is the only thing standing between the endpoint and online guessing. Test procedure: issue one OTP code for a test account, then submit a sequence of incorrect codes for that same account in a single validity window and count how many verification attempts the endpoint accepts before it locks or expires the code. Compare the number of accepted attempts against the code space implied by the code length and record the response for each attempt. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when the endpoint stops accepting verification attempts well before the code space is exhausted, or expires the code after a small fixed number of failures The distinguishing check is the count of accepted incorrect-code attempts in one validity window for the same account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html); [pages.nist.gov](https://pages.nist.gov/800-63-3/sp800-63b.html)
+
+## 4. False-positive rejection
+
+_The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**Reject a otp finding until it is distinguished from the adjacent behaviour this class also covers. "A reverse-proxy phishing relay placed between the user and the real login service passes traffic through untouched, so the one-time code and the resulting session are both captured live rather than replayed later." and "An authentication flow whose second factor fails open, or which falls back to a legacy endpoint that does not enforce the same requirement, grants access with a lower-assurance factor than policy assumes." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: A reverse-proxy phishing relay placed between the user and the real login service passes traffic through untouched, so the one-time code and the resulting session are both captured live rather than replayed later.
+
+Adjacent behaviour that produces the same observable result: An authentication flow whose second factor fails open, or which falls back to a legacy endpoint that does not enforce the same requirement, grants access with a lower-assurance factor than policy assumes.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "An authentication flow whose second factor fails open, or which falls " is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1556/006/); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
+
+**Reject a otp finding until it is distinguished from the adjacent behaviour this class also covers. "An authentication flow whose second factor fails open, or which falls back to a legacy endpoint that does not enforce the same requirement, grants access with a lower-assurance factor than policy assumes." and "Time-based one-time passwords derive every code from one shared seed handed to the user's authenticator at enrolment, so obtaining that seed lets an attacker generate acceptable codes indefinitely." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: An authentication flow whose second factor fails open, or which falls back to a legacy endpoint that does not enforce the same requirement, grants access with a lower-assurance factor than policy assumes.
+
+Adjacent behaviour that produces the same observable result: Time-based one-time passwords derive every code from one shared seed handed to the user's authenticator at enrolment, so obtaining that seed lets an attacker generate acceptable codes indefinitely.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "Time-based one-time passwords derive every code from one shared seed h" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1556/006/); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
+
+## 5. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
 
@@ -94,6 +146,13 @@ Adversaries may disable or modify multi-factor authentication (MFA) mechanisms t
 - *Disproof:* Submit the identical code twice for the same login attempt: if the second submission is refused with a used-code or expired-code response, the value is single-use and no replay window exists.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html); [pages.nist.gov](https://pages.nist.gov/800-63-3/sp800-63b.html)
 
+**A verification step that never rate-limits or locks out an account lets an attacker keep guessing the short one-time code until a valid value is accepted.**
+
+5.2.2 Rate Limiting (Throttling) When required by the authenticator type descriptions in Section 5.1 , the verifier SHALL implement controls to protect against online guessing attacks. Unless otherwise specified in the description of a given authenticator, the verifier SHALL limit consecutive failed authentication attempts on a single account to no more than 100.
+
+- *Disproof:* Submitting a large number of distinct code values against one account's verification step and observing that no lockout, delay or rejection response ever appears: the attacker is not being throttled.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [pages.nist.gov](https://pages.nist.gov/800-63-3/sp800-63b.html)
+
 ## Chaining
 
 _No verified chain_link items yet._ Derived from evidence only, so this section is empty rather than plausible.
@@ -106,7 +165,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Preconditions, Validation, False-positive rejection, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Preconditions, Chaining, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

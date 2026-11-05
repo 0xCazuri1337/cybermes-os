@@ -1,6 +1,6 @@
 # Methodology — Cross-Site Request Forgery
 
-> Derived from 33 verified items. Regenerate with `python -m wks.methodgen --class csrf --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 45 verified items. Regenerate with `python -m wks.methodgen --class csrf --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A state-changing request is accepted from another origin because the server never proves the request was intentionally initiated.
 
@@ -80,6 +80,27 @@ HackTricks reference: csrf (https://kathan19.gitbook.io/howtohunt/csrf/csrf.md)
 
 - *Disproof:* Opening the generated auto-submit page from an origin the target does not trust produces no state change in the victim account, so the page proves nothing.
 - *Evidence:* high_confidence — [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/csrf/csrf.md); [portswigger.net](https://portswigger.net/web-security/csrf); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9110.txt)
+
+**When attacker-controlled input (query/fragment/path param) is concatenated into a URL path that the page's own JS passes to `fetch()`, `../` traversal re-points a same-origin, credentialed, token-carrying request to an unintended admin endpoint. Every classic CSRF defence passes it: `SameSite=Strict` (victim navigated to legit origin), `Origin/Referer` allowlist (legit's own origin), Fetch Metadata `Sec-Fetch-Site: same-origin`, and a *valid* anti-CSRF token attached by the front-end. Named/systematised by Maxence Schmitt, OWASP Global AppSec Lisbon 2024; confirmed in Rocket.Chat, Mattermost. **
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CSRF-1. CSPT2CSRF — Client-Side Path Traversal to CSRF (Doyensec, Jul 2024)
+
+- *Disproof:* ** Supply a `../` traversal payload in the suspected source parameter. If the resulting request goes to the intended endpoint only (no path re-pointing), or the re-pointed endpoint rejects the request / enforces per-endpoint authorization + re-auth, CSPT2CSRF does not reproduce on that sink.
+- *Evidence:* high_confidence — [blog.doyensec.com](https://blog.doyensec.com/2024/07/02/cspt2csrf.html); [github.com](https://github.com/armourinfosec/Offensive-Web-Application-Security/blob/main/Client-Side-Attacks/Client-Side-Path-Traversal.md); [www.doyensec.com](https://www.doyensec.com/resources/Doyensec_CSPT2CSRF_Whitepaper.pdf)
+
+**DIGEST treats `Sec-Fetch-Site: cross-site` rejection as a defence, but OWASP's 2024-2025 update warns the *fallback* is the bug: implementations that allow requests when `Sec-Fetch-*` is absent (legacy UA / non-browser client) fail open, and Fetch Metadata is a coarse context signal, not a cryptographic intent proof — it cannot replace per-session tokens. This absent-header fail-open variant is not the same as DIGEST's token-mutation or GraphQL-GET items.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CSRF-3. Fetch Metadata fail-open when Sec-Fetch-* headers are absent
+
+- *Disproof:* ** Send a state-changing request with `Sec-Fetch-*` headers stripped/absent. If the server treats absence as unknown and falls back to `Origin`/token verification (block or 403), the fail-open does not reproduce; only a 200 + state change with no fallback disproves the defence.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF); [github.com](https://github.com/OWASP/CheatSheetSeries/issues/1803)
+
+**Even where the directly reachable sink is a GET (non-state-changing), chaining two CSPT primitives — GET CSPT2CSRF fetching attacker-uploaded JSON with a crafted `id`, feeding a second POST CSPT2CSRF — reaches state-changing POST endpoints. This GET-to-POST chaining (incl. file upload/download gadgets, Jan 2025 follow-up) is a distinct sub-technique from the direct POST sink in CSRF-1 and not in DIGEST.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CSRF-2. CSPT2CSRF GET-sink → file-upload gadget chain to POST sink
+
+- *Disproof:* ** Upload JSON with a traversal-crafted `id` and point the GET sink at the uploaded file's download URL. If the second request is not issued, or the POST endpoint enforces step-up/re-auth/per-endpoint authz independent of the front-end token, the chain does not complete.
+- *Evidence:* high_confidence — [blog.doyensec.com](https://blog.doyensec.com/2024/07/02/cspt2csrf.html); [portswigger.net](https://portswigger.net/web-security/csrf); [www.doyensec.com](https://www.doyensec.com/resources/Doyensec_CSPT2CSRF_Whitepaper.pdf)
 
 **Ensure that the application is free of cross-site scripting issues ( CWE-79 ), because most CSRF defenses can be bypassed using attacker-controlled script.**
 
@@ -426,6 +447,13 @@ Step: replay the victim's state-changing request as a bare form POST from an att
 - *Disproof:* If the replayed cross-site request is rejected with 401 or 403, or if the state change is absent when compared against the same-origin baseline, then no CSRF exists and the observation is a same-origin authorization control doing its job.
 - *Evidence:* high_confidence — [blog.qualys.com](https://blog.qualys.com/product-tech/2017/01/26/cross-site-request-forgery-what-happened-to-the-sleeping-giant); [w3.org](https://www.w3.org/TR/fetch-metadata/)
 
+**A CSRF defense that relies only on Referer header validation is bypassable, because the Referer header can be suppressed or forged and the server then accepts the forged request.**
+
+Referer-only validation is the classic weak defence, and the test is whether omitting the header fails closed or open. Test procedure: perform a state-changing action with a legitimate Referer header and record the baseline success, then resend the identical request with the Referer header removed and again with a forged cross-site Referer value. Compare the resulting state against the baseline and against a request with a valid CSRF token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when requests with a missing or forged Referer header are rejected and the state is unchanged, so the validation fails closed The distinguishing check is the resulting state after the missing-Referer request versus the resulting state after the legitimate-Referer baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [owasp.org](https://owasp.org/www-community/attacks/csrf); [portswigger.net](https://portswigger.net/web-security/csrf)
+
 **CSRF is only reportable on an endpoint whose effect survives being reached without the victim's intent, so the decisive evidence is a state change caused by a cross-site request, not a 200 on a hand-rolled POST.**
 
 RFC 9110's definition of a safe method is the hinge: a method is safe when the client does not request and does not expect any state change on the origin server. That is why almost every CSRF defence exempts GET - and it is also why a GET that does mutate state is the highest-value CSRF target in an application, because the exemption is applied on the method name, not on the behaviour. Django puts the same ordering first in its own guidance: ensure GET and other safe methods are side effect free, then protect the unsafe ones. So the validation sequence is: find a request whose verb is nominally safe but whose effect is not, or an unsafe verb with no token check; then prove the effect with a cross-origin delivery carrying the victim's session; then read the victim's state afterwards and show it changed. A replayed POST in your own client proves nothing about cross-site reachability, and a GET endpoint with no token is only a finding if you can show it mutates.
@@ -443,6 +471,20 @@ Discard the report when the endpoint authenticates from the Authorization header
 
 - *Disproof:* A permissive Access-Control-Allow-Origin with Allow-Credentials makes the credential attachable cross-origin, and an API that mirrors the Authorization value into a cookie, or accepts a token in a query string that a cross-site img or form can carry, restores the vector with no cookie present at all.
 - *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/specs/rfc9110.html); [projectdiscovery.io](https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught)
+
+**An endpoint that answers only safe methods (GET/HEAD) and only reads state is not a CSRF finding for having no anti-CSRF token: the CSRF precondition is that the victim sends a request that triggers a state change, and a GET that changes nothing cannot be ridden.**
+
+The passive scanners that report this alert look at HTML forms for a token, not at whether the form changes anything, so every search box, filter, pagination control, autocomplete and catalogue sorter becomes a hit. Reject on the method and the effect, not on the absence of a hidden field: replay the request cross-site with the victim's cookie and observe whether any server-side state moved. If the response is the same read-only result set, the token protects nothing. ZAP's own remediation language states the boundary - do not use the GET method for any request that triggers a state change - which makes the state change, not the token, the thing being protected. CAPEC-62 names the mechanism CSRF actually rides: the persistent, implicit trust applications place in user session cookies, so every subsequent transaction in that session is authenticated by the cookie alone, which is only dangerous when there is a transaction worth forging.
+
+- *Disproof:* It IS CSRF if the same GET (a) mutates state - deletes, archives, toggles, subscribes, confirms, transfers - (b) triggers a state change through a redirect or JS handler the GET returns, or (c) the endpoint accepts POST as an alias for the same action. Prove it by replaying the cross-site GET with a victim cookie and observing a server-side state delta, not by reading the HTML form for a token.
+- *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/62.html); [zaproxy.org](https://www.zaproxy.org/docs/alerts/10202/)
+
+**A state-changing POST that succeeds from an attacker page is not CSRF when the session cookie is SameSite=Strict or SameSite=Lax, because the browser withholds it on cross-site subresource requests.**
+
+Discard the finding when the auth cookie you captured in the replay carries SameSite=Strict or SameSite=Lax, or the Set-Cookie on login sets it without a SameSite=None; Secure pair, because the browser then has no credential to attach to the forged request and the forged request is anonymous. The finding survives only when the session cookie is SameSite=None, or when the forged request succeeded with a credential the browser attached automatically rather than one your page injected.
+
+- *Disproof:* A SameSite=Lax cookie is still sent on a cross-site top-level GET navigation, so any state change reachable by GET, or any endpoint that also honours a cookie-less cross-site POST because the session is re-established from another channel, is genuinely exploitable despite the attribute.
+- *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html); [projectdiscovery.io](https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught)
 
 **A CSRF validation failure that occurs only after a fresh login is token rotation working as designed, not a control failure - the pre-login form legitimately holds a stale token.**
 
@@ -475,6 +517,13 @@ PortSwigger names validation that depends on the request method as one of the co
 
 - *Disproof:* The endpoint rejects every method other than POST or PUT with 405, or a GET to the path returns 404/405 without performing the state change, or the token is validated on all methods regardless of verb.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/352.html); [portswigger.net](https://portswigger.net/web-security/csrf/bypassing-token-validation)
+
+**SameSite=Lax still attaches the session cookie to a top-level GET navigation, so a server that accepts a form submission over GET, or honours a framework method-override parameter, reopens CSRF despite SameSite being set.**
+
+SameSite=Lax permits the cookie on cross-site top-level navigations, which is enough when the endpoint does not enforce a method. PortSwigger: in practice servers aren't always fussy about whether they receive a GET or a POST request to a given endpoint, even those expecting a form submission, so with Lax session cookies, either explicit or from the browser default, an attacker may still perform a CSRF attack by eliciting a GET from the victim's browser, and as long as the request involves a top-level navigation the browser will still include the victim's session cookie. The worked example is a one-line document.location assignment to /account/transfer-payment?recipient=hacker&amount=1000000. The same page adds the escalation: even if an ordinary GET is not allowed, some frameworks let the method in the request line be overridden, and Symfony's _method form parameter takes precedence over the normal method for routing purposes. So the test is the pair, not the cookie attribute: identify method-override support, then drive the POST endpoint through it over GET.
+
+- *Disproof:* The endpoint refuses GET with 405 regardless of any override parameter, honours no framework method override, or the session cookie is SameSite=Strict so a top-level cross-site navigation does not carry it.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/352.html); [portswigger.net](https://portswigger.net/web-security/csrf/bypassing-samesite-restrictions)
 
 **A CSRF check written as validate-if-present is bypassed by deleting the whole token parameter, because an absent parameter is never compared against the expected value.**
 

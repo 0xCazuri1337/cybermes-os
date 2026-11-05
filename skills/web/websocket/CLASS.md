@@ -141,6 +141,24 @@ Mechanism: the socket.io handshake and transport negotiation reveal a version st
 
 *Disproof:* Falsified if the handshake does not expose a version that can be matched, or if the deployed version corresponds to a patched release whose advisory has been updated to exclude the observed flaw.
 
+**** A server that completes `101 Switching Protocols` without validating `Sec-WebSocket-Key` (16-byte nonce, base64) or `Sec-WebSocket-Version: 13` accepts handshakes that no compliant browser would produce, opening the socket to crafted clients that bypass browser-side controls and complicate forensic attribution.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: W1 — Missing `Sec-WebSocket-Key` / `Sec-WebSocket-Version` validation allows non-browser smuggled upgrade
+
+*Disproof:* ** If upgrades with missing, non-base64, or wrong-length `Sec-WebSocket-Key` or with `Sec-WebSocket-Version != 13` are rejected (not 101) and only the compliant handshake completes, there is no handshake-validation gap.
+
+**** A server that echoes an unvalidated subprotocol (or dispatches on it without allowlisting) lets the client select a privileged subprotocol namespace (e.g. `graphql-ws`, `mqtt`, vendor admin) the server enabled for a different origin or role, bypassing per-message auth when only the HTTP upgrade was checked.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: W2 — `Sec-WebSocket-Protocol` (subprotocol) negotiation bypass / unvalidated subprotocol dispatch
+
+*Disproof:* ** If an unlisted subprotocol is rejected or falls back to a non-privileged default and the server never dispatches on `Sec-WebSocket-Protocol` to pick a different handler, there is no subprotocol bypass on that endpoint.
+
+**** Enabling `permessage-deflate` without a server-side expansion / ratio limit lets a single small compressed frame expand to gigabytes of decompressed memory, turning one WebSocket connection into a server-side DoS even under strict per-request rate limits (limits count HTTP requests, not frame bytes).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: W3 — `permessage-deflate` expansion / compression-bomb DoS on WebSocket frames
+
+*Disproof:* ** If a highly compressible small frame is either rejected, truncated, or accepted with bounded decompressed size and server memory / event-loop latency stays flat across increasing ratios, there is no compression-bomb on that server.
+
 ## Variations
 
 **When handshake or transport authentication is present but individual WebSocket frames carry no second authorization check, a connected client can submit privileged frames such as deleteUser or getSecretConfig that the server would reject if sent over HTTP.**
@@ -172,6 +190,12 @@ Mechanism: the proxy terminates TLS and forwards the upgrade to the backend. If 
 Mechanism: socket.io routes messages by namespace and room. If the authenticating middleware only runs at connection time, a socket that connects as a guest can still call server-side callbacks for a privileged namespace or subscribe to a room belonging to another user. How to apply it: enumerate namespaces, attempt to join each room, and send a privileged event as a low-privilege socket. Boundary: not exploitable when authorization is checked on every callback, when rooms are scoped to the session or project, and when namespace access is itself role-gated.
 
 *Disproof:* Refuted when join and leave handlers enforce per-namespace/per-room permission checks, and when privileged namespaces require a role that the handshake does not grant.
+
+**A cross-site WebSocket hijacking variant exploits a CSRF weakness on the WebSocket handshake, so a handshake sent from an attacker-controlled site is processed with the victim's session context.**
+
+The sub-form is CSWSH: session context for WebSocket messages is determined by the handshake, and a cross-domain handshake from an attacker site that lacks an origin check is processed as the victim. The probe sends a handshake with an attacker Origin header and compares the session data in the response with a same-origin handshake baseline, verifying the variant when the attacker-origin handshake receives the victim's session data. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the attacker-origin handshake is rejected or receives no session data, matching the denial baseline, showing the handshake enforces origin.
 
 ## Technology / Framework Considerations
 
@@ -220,8 +244,41 @@ Mechanism: A WebSocket handshake is a normal HTTP upgrade request that still car
 Mechanism: A page or config string containing wss:// is not by itself evidence that the WebSocket channel is protected, because confidentiality and integrity come from actually running the handshake over TLS end to end rather than from the scheme label appearing in source. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS protected when the handshake reaches wss:// and the transport negotiates TLS with a certificate the client validates; it is not protected when a wss:// literal is present but a proxy terminates or downgrades the upgrade, or when the code builds the URL from an attacker-controlled scheme value so the same code path can be handed a ws:// target.
 
 *Disproof:* It IS protected when the handshake reaches wss:// and the transport negotiates TLS with a certificate the client validates; it is not protected when a wss:// literal is present but a proxy terminates or downgrades the upgrade, or when the code builds the URL from an attacker-controlled scheme value so the same code path can be handed a ws:// target.
+**Hypothesis:** Receiving messages injected into a WebSocket channel by a malicious page is not XSS unless the handler reflects or evaluates the payload in an HTML context, so an attacker-controlled frame that is merely parsed as JSON is a data-integrity finding, not a script-execution one.
+- Invalidated by: It IS XSS when the frame content is concatenated into a response body, written into innerHTML, or evaluated by the client; it is not when the payload stays inside JSON.parse or a typed schema field and no HTML sink receives it, in which case the correct class is injection into a data consumer rather than script execution.
+- **Rejection rule:** Receiving messages injected into a WebSocket channel by a malicious page is not XSS unless the handler reflects or evaluates the payload in an HTML context, so an attacker-controlled frame that is merely parsed as JSON is a data-integrity finding, not a script-execution one.
+
+**Hypothesis:** A WebSocket endpoint that only accepts a connection, echoes the caller's own frames back, and serves no other user's data is not cross-site WebSocket hijacking unless the handshake ALSO lacks Origin validation and the connection carries ambient credentials: hijack is the combination of cross-site connectability and session-authorised state.
+- Invalidated by: It IS CSWSH if Origin is unvalidated AND the connection carries a session cookie or bearer token that lets the attacker read or mutate state belonging to the victim: another user's message, a private channel, an account action. Prove impact with a second identity, not with the attacker's own frame.
+- **Rejection rule:** A WebSocket endpoint that only accepts a connection, echoes the caller's own frames back, and serves no other user's data is not cross-site WebSocket hijacking unless the handshake ALSO lacks Origin validation and the connection carries ambient credentials: hijack is the combination of cross-site connectability and session-authorised state.
+
+**Hypothesis:** A page or config string containing wss:// is not by itself evidence that the WebSocket channel is protected, because confidentiality and integrity come from actually running the handshake over TLS end to end rather than from the scheme label appearing in source.
+- Invalidated by: It IS protected when the handshake reaches wss:// and the transport negotiates TLS with a certificate the client validates; it is not protected when a wss:// literal is present but a proxy terminates or downgrades the upgrade, or when the code builds the URL from an attacker-controlled scheme value so the same code path can be handed a ws:// target.
+- **Rejection rule:** A page or config string containing wss:// is not by itself evidence that the WebSocket channel is protected, because confidentiality and integrity come from actually running the handshake over TLS end to end rather than from the scheme label appearing in source.
+
+**Hypothesis:** A WebSocket handshake accepted from any origin proves cross-site WebSocket hijacking
+- Invalidated by: the attacker-origin handshake was rejected and the own-origin handshake received the session data, so the origin check held
+- **Rejection rule:** an accepted handshake from one origin is not hijacking; require an attacker origin to receive another user session data before reporting CSWSH
+
+**Hypothesis:** A WebSocket message that changes state proves the channel lacks authorization
+- Invalidated by: the WebSocket message was rejected for the low-privilege user while the same action over HTTP was also rejected, so both channels enforced the same check
+- **Rejection rule:** a state change over a WebSocket is not missing authorization until a low-privilege identity can perform it; compare the same action across both channels
+
+**Hypothesis:** An unencrypted WebSocket connection proves session data is exposed
+- Invalidated by: the plaintext endpoint refused the upgrade and redirected to the encrypted endpoint, so no session data travelled in clear
+- **Rejection rule:** an available plaintext endpoint is not exposure; require session data to actually be sent over the unencrypted channel before reporting
+
+**Hypothesis:** A WebSocket echo of a script string proves stored XSS over the socket
+- Invalidated by: the fresh page load rendered the string as inert text and no script executed, so the socket echoed data without an execution sink
+- **Rejection rule:** echo over a socket is not XSS; require the string to reach an execution context in a fresh load before claiming script injection
 
 ## Validation
+
+**A WebSocket validation is proven when browser cookies included in the handshake let a malicious site hijack the authenticated connection, because the handshake carries the session cookie cross-site.**
+
+Test procedure: record the authenticated WebSocket message result for a trusted site as the baseline, then open the same connection from a malicious site and compare the message result against the baseline and against an unauthenticated connection as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Authenticated messages returned from the malicious site that match the baseline prove cross-site hijacking.
+
+*Disproof:* Refuted when the malicious-site connection returns no authenticated messages and matches the unauthenticated control, so the handshake did not hijack the session. The distinguishing check is the malicious-site messages versus the baseline.
 
 **A WebSocket that only pushes object identifiers has no data exposure to demonstrate, so a CSWSH or unauthenticated-socket report on such a channel is not substantiated until a test shows the frame itself carrying a field the reader could not otherwise obtain.**
 
@@ -234,6 +291,12 @@ Capture several frames from the socket while authenticated, then repeat from an 
 Mechanism: The convincing evidence for cross-site WebSocket reach is a raw upgrade request carrying an attacker-controlled Origin that still completes with HTTP 101 and then exchanges frames with the victim's authenticated session, which proves the handshake has no origin gate. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: If the same request with a foreign Origin receives 403 or 401 the handshake is gated and the finding fails; a 101 alone is not enough if the follow-on frames are unauthenticated, since an anonymous channel proves missing origin control but not victim-session impact.
 
 *Disproof:* If the same request with a foreign Origin receives 403 or 401 the handshake is gated and the finding fails; a 101 alone is not enough if the follow-on frames are unauthenticated, since an anonymous channel proves missing origin control but not victim-session impact.
+
+**A WebSocket test is proven when the server accepts a handshake without verifying the source, because the missing origin validation lets any site open the connection.**
+
+Test procedure: record the handshake result for a trusted Origin as the baseline, then repeat the handshake with an untrusted Origin and compare the result against the baseline and against a missing Origin as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A successful handshake with the untrusted Origin that matches the trusted baseline proves origin was not verified.
+
+*Disproof:* Refuted when the untrusted Origin handshake is rejected and differs from the trusted baseline, so origin validation blocked it. The distinguishing check is the untrusted handshake result versus the baseline.
 
 **To decide this case, observe: How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
@@ -265,6 +328,18 @@ Derived from websocket.validation.prove_cross_site_reach_with_a_foreign_origin_u
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (websocket.validation.prove_cross_site_reach_with_a_foreign_origin_upgrade) states the full boundary.
 
+**WebSocket authentication is proved by opening a WebSocket without a session cookie and observing whether the server serves authenticated data over that connection.**
+
+Mechanism: a WebSocket that authenticates only at upgrade time serves data to any connection after upgrade, so an unauthenticated WebSocket that returns authenticated data shows missing authentication. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when an unauthenticated WebSocket handshake is rejected or the connection returns only public data identical to the anonymous HTTP baseline.
+
+**WebSocket Origin check is proved by opening a WebSocket connection with a cross-site Origin and observing whether the server accepts the handshake.**
+
+Mechanism: WebSocket handshakes carry an Origin header, and a missing Origin check allows a cross-site page to open a WebSocket to the target as the victim. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a cross-site Origin handshake is rejected with 403 and only same-site Origins receive a 101 upgrade.
+
 ## Impact
 
 Not yet researched.
@@ -278,8 +353,16 @@ Not yet researched.
 - **auth0.com** (blog)
   - <https://auth0.com/blog/confused-deputy-the-old-bug-that-ai-agents-keep-reintroducing/>
   - <https://auth0.com/blog/cross-site-request-forgery-csrf/>
-- **cwe.mitre.org** (writeup)
+- **blog.includesecurity.com** (research)
+  - <https://blog.includesecurity.com/2025/04/cross-site-websocket-hijacking-exploitation-in-2025/>
+- **cheatsheetseries.owasp.org** (cwe)
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html>
+- **cwe.mitre.org** (cwe)
+  - <https://cwe.mitre.org/data/definitions/1385.html>
   - <https://cwe.mitre.org/data/definitions/940.html>
+- **deepstrike.io** (research)
+  - <https://deepstrike.io/blog/mastering-websockets-vulnerabilities>
 - **developer.mozilla.org** (writeup)
   - <https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent>
   - <https://developer.mozilla.org/en-US/docs/Web/API/WebSocket>
@@ -288,13 +371,13 @@ Not yet researched.
   - <https://developer.okta.com/blog/2018/09/25/spring-webflux-websockets-react>
   - <https://developer.okta.com/blog/2020/10/28/secure-web-apps-websockets-nodejs>
   - <https://developer.okta.com/blog/2022/07/08/spa-web-security-csrf-xss>
-  - <https://developer.okta.com/docs/concepts/session/>
 - **nginx.org** (docs)
   - <https://nginx.org/en/docs/http/ngx_http_proxy_module.html>
 - **nvd.nist.gov** (reference)
   - <https://nvd.nist.gov/vuln/search/results?form_type=CMP&results_type=overview&query_text=CVE-2020-7662>
 - **portswigger.net** (practitioner_guide)
   - <https://portswigger.net/web-security/cross-site-websocket-hijacking>
+  - <https://portswigger.net/web-security/websockets>
 - **rfc-editor.org** (writeup)
   - <https://www.rfc-editor.org/rfc/rfc6455.txt>
   - <https://www.rfc-editor.org/rfc/rfc8441.html>
@@ -308,6 +391,9 @@ Not yet researched.
   - <https://tomcat.apache.org/tomcat-9.0-doc/web-socket-howto.html>
 - **w3.org** (writeup)
   - <https://www.w3.org/TR/websockets/>
+- **websocket.org** (research)
+  - <https://websocket.org/guides/security/>
+  - <https://websocket.org/reference/headers/>
 - **zaproxy.org** (docs)
   - <https://www.zaproxy.org/docs/alerts/100025/>
 

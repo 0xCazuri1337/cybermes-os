@@ -60,12 +60,6 @@ d_sharad reported that the CSRF token validation system was disabled in the Stri
 
 *Disproof:* Retain CSRF middleware globally, restrict the disabled actions to non-sensitive operations requiring step-up authentication, or ensure no state-changing action is reachable cross-origin.
 
-**A cross-origin write shaped like an HTML form submission is delivered by the browser with no CORS preflight and no Access-Control-Allow-Origin opt-in from the target, so a 200 on that request is a same-origin action taken on the victim's behalf, not a read the browser blocked.**
-
-The distinction that makes CSRF easy to miss is that CORS governs whether the attacker's script may READ the response, not whether the request is SENT. A form-shaped submission - one of the CORS-allowed methods with an allow-listed Content-Type and no custom header - never triggers the OPTIONS preflight, and the server is not required to opt in before receiving it, because from the browser's point of view the threat is no worse than an ordinary form submission. So a hunter cannot use the browser console as a verdict: a blocked read and a refused write look identical in the UI while meaning opposite things. The artifact is the request log or proxy record of the simple request arriving and being executed, paired with the durable effect; a page that never even emitted the request because of preflight is a negative finding, not a positive one.
-
-*Disproof:* The claim is false when the request is in fact preflighted - a custom header, a non-simple Content-Type such as application/json, or a DELETE - and the server's OPTIONS response withholds the Access-Control-Allow-Origin value, in which case the browser never sends the write and no state change is reachable cross-origin. It is also false when the endpoint validates an anti-CSRF token, a custom header or the Origin value, and false when the durable effect is not attacker-meaningful.
-
 **An endpoint that derives its CSRF decision from the Origin header it receives proves nothing when the header can be made to carry the victim's own origin, because the check and the forgery then agree by construction and the forged request is accepted with a 200 and the state change applied.**
 
 Origin was introduced precisely to carry the scope of authority a user agent assigns to a request, so a server that compares it against its own host is making a structurally sound check - one that fails only when the check is fed attacker-chosen input. The concrete failure is reflection: a permissive CORS policy, an open redirect, or a proxy that lets a request override the header lets the hostile page cause the browser to present the victim's origin, and the server's allow-list then passes a request that is in fact cross-origin. A hunter confirms this by replaying the state change with a forged Origin equal to the target and observing acceptance, then repeating with an unrelated origin and observing the rejection - the pair is the artifact, because a single accepted request does not distinguish a real defence from a bypassable one. Note also that Origin is absent on some legitimate same-origin deliveries, so a server that fails open when the header is missing reintroduces the same hole.
@@ -83,6 +77,12 @@ This is the piece that makes forgery possible at all, and it is checkable in a s
 The artifact a reviewer re-runs is a two-request pair, not a status code: first the legitimate authenticated call establishes the baseline, then the identical body is replayed from a page on a foreign origin carrying the same session cookie. The proving observation is convergence - the forged request is not merely accepted, it produces byte-identical server state, so the reviewer can re-read the affected object over the victim's own authenticated session and see the attacker's value there. The absence of a token is a precondition rather than the finding: CWE-1275 makes explicit that a CSRF attack requires several conditions together, including the lack of CSRF tokens and a 'simple' Content-Type header, so a request that is refused on any one of them is not a finding. Keep the two requests identical in method, body and headers apart from Origin, because a divergence means some other control fired and the endpoint is not demonstrably exposed.
 
 *Disproof:* The claim is false if the replayed cross-origin request is refused with 401, 403 or 405, if it is answered with a challenge, a one-time code or any interactive confirmation, if the response body differs from the same-origin baseline, or if re-reading the affected object shows no attacker-supplied value persisted. It is also false where no cross-origin delivery is achievable at all - an endpoint that requires a preflighted custom header or a non-simple Content-Type never leaves the attacker page - and false where the state change is not attacker-meaningful, such as a counter nobody can read.
+
+**A convincing observation for this class is: The captured data is whatever followed the injection point in the response: CSRF tokens, email content, financial data.**
+
+Derived from xss.technique.dangling_markup.exfiltrates_without_script_execution, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.
+
+*Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (xss.technique.dangling_markup.exfiltrates_without_script_execution) states the full boundary.
 
 ## Exploitation
 
@@ -473,6 +473,24 @@ Authenticate with a test account, capture a state-changing POST with its cookies
 
 *Disproof:* If the browser withholds the session cookie cross-site, or the server rejects the tokenless replay with 4xx and no state change, the CSRF replay does not reproduce.
 
+**When attacker-controlled input (query/fragment/path param) is concatenated into a URL path that the page's own JS passes to `fetch()`, `../` traversal re-points a same-origin, credentialed, token-carrying request to an unintended admin endpoint. Every classic CSRF defence passes it: `SameSite=Strict` (victim navigated to legit origin), `Origin/Referer` allowlist (legit's own origin), Fetch Metadata `Sec-Fetch-Site: same-origin`, and a *valid* anti-CSRF token attached by the front-end. Named/systematised by Maxence Schmitt, OWASP Global AppSec Lisbon 2024; confirmed in Rocket.Chat, Mattermost. **
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CSRF-1. CSPT2CSRF — Client-Side Path Traversal to CSRF (Doyensec, Jul 2024)
+
+*Disproof:* ** Supply a `../` traversal payload in the suspected source parameter. If the resulting request goes to the intended endpoint only (no path re-pointing), or the re-pointed endpoint rejects the request / enforces per-endpoint authorization + re-auth, CSPT2CSRF does not reproduce on that sink.
+
+**Even where the directly reachable sink is a GET (non-state-changing), chaining two CSPT primitives — GET CSPT2CSRF fetching attacker-uploaded JSON with a crafted `id`, feeding a second POST CSPT2CSRF — reaches state-changing POST endpoints. This GET-to-POST chaining (incl. file upload/download gadgets, Jan 2025 follow-up) is a distinct sub-technique from the direct POST sink in CSRF-1 and not in DIGEST.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CSRF-2. CSPT2CSRF GET-sink → file-upload gadget chain to POST sink
+
+*Disproof:* ** Upload JSON with a traversal-crafted `id` and point the GET sink at the uploaded file's download URL. If the second request is not issued, or the POST endpoint enforces step-up/re-auth/per-endpoint authz independent of the front-end token, the chain does not complete.
+
+**DIGEST treats `Sec-Fetch-Site: cross-site` rejection as a defence, but OWASP's 2024-2025 update warns the *fallback* is the bug: implementations that allow requests when `Sec-Fetch-*` is absent (legacy UA / non-browser client) fail open, and Fetch Metadata is a coarse context signal, not a cryptographic intent proof — it cannot replace per-session tokens. This absent-header fail-open variant is not the same as DIGEST's token-mutation or GraphQL-GET items.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CSRF-3. Fetch Metadata fail-open when Sec-Fetch-* headers are absent
+
+*Disproof:* ** Send a state-changing request with `Sec-Fetch-*` headers stripped/absent. If the server treats absence as unknown and falls back to `Origin`/token verification (block or 403), the fail-open does not reproduce; only a 200 + state change with no fallback disproves the defence.
+
 ## Variations
 
 **SameSite=Lax does not fully mitigate CSRF: browsers treat sibling subdomains as same-site, and Chrome applies Lax by default when no SameSite attribute is set and does not enforce it for top-level POSTs for roughly two minutes, so an attacker-controlled subdomain can drive a cross-site POST that carries the same-parent session cookie.**
@@ -480,12 +498,6 @@ Authenticate with a test account, capture a state-changing POST with its cookies
 PortSwigger explains that a cross-origin request can still be same-site and that Chrome applies Lax by default when no attribute is set, without enforcing the restriction for the first 120 seconds on top-level POST requests. An attacker who controls a sibling subdomain can host a form that POSTs to the target; the browser treats the sibling as same-site and attaches the session cookie, bypassing the Lax protections. PortSwigger advises auditing sibling domains and WebSockets (CSWSH) as part of the same defenses. GitHub's advisory GHSA-92mw-q256-5vwg documents a real-world sibling-subdomain SameSite/Lax misconfiguration combined with missing Content-Type enforcement in Argo CD.
 
 *Disproof:* Set SameSite=Strict on the session cookie, isolate the API on a domain with no sibling subdomains sharing the parent, or otherwise defeat the Lax-by-default window.
-
-**A JSON API that only enforces Content-Type: application/json can be bypassed by posting a text/plain body whose input names are JSON fragments; the browser sends it cross-origin without a CORS preflight, so SameSite session cookies attach and the server parses the form body as valid JSON.**
-
-PortSwigger notes that a JSON endpoint is CSRF-resistant only if it rejects simple request types; if it also accepts a text/plain body (common), a text/plain payload that parses as valid JSON slips through. Because text/plain is a simple request, no CORS preflight is issued and the cross-site POST carries the SameSite session cookie. A server that checks only the Content-Type header, rather than validating JSON through the preflighted application/json path, is exposed.
-
-*Disproof:* Reject application/x-www-form-urlencoded and text/plain for JSON APIs, require a custom header that forces a CORS preflight, or only read JSON through the application/json route.
 
 **A path-traversal routing quirk in the GitHub Enterprise Server management console lets a PUT reach the protected admin endpoint without a valid CSRF token: the router matches the post-traversal path for execution but the pre-traversal path for the CSRF-protection scope.**
 
@@ -498,12 +510,6 @@ CVE-2022-23732: an attacker could submit a crafted form whose action contained p
 Modern frameworks have made the global-token-missing case rare and pushed the vulnerability into the exemption mechanism. Django's default CsrfViewMiddleware refuses unsafe methods without a token, and csrf_exempt marks a single view as being exempt from the protection the middleware ensures; Django also offers csrf_protect to opt a view back in. Rails does the same by default with default_protect_from_forgery, with protect_from_forgery with: :exception as the manual equivalent. So the productive hunting move is to enumerate the exempt surface rather than to look for absent tokens: legacy AJAX endpoints, webhook receivers, endpoints that were exempted to make a failing integration test pass, and views exempted on the assumption that they are safe because they 'only return data'. The tell in the code and the response is a state-changing view that accepts a cross-site POST and returns success while every neighbouring view returns 403.
 
 *Disproof:* The claim fails when the exemption is not reachable as a state change - a GET-only view, a view bound to a machine-to-machine credential, or an endpoint whose response body is inert data. It also fails if the middleware is not actually installed on that URL prefix, since many frameworks scope middleware by path, so a view can be unprotected simply because it sits outside the middleware's route list rather than because it carries an exemption marker. And if the exempt endpoint independently requires a header, a content type, or a token of another kind, the exemption does not translate into a CSRF finding. Conversely, an exemption that is applied broadly to a whole controller rather than one action is a real finding, not an artefact.
-
-**The naive double-submit cookie pattern is bypassable by any actor able to write a cookie on the target domain, which a vulnerable sibling subdomain, a DNS takeover, or plaintext-HTTP injection onto a non-__Host- cookie all provide.**
-
-OWASP now marks the pattern with an explicit warning: the Naive Double-Submit Cookie pattern is bypassable by an attacker who can write cookies on the target domain, e.g. via a vulnerable sibling subdomain, DNS takeover, or plaintext-HTTP cookie injection on a non-__Host- cookie, and for new code the Signed Double-Submit pattern should be used instead. PortSwigger gives the mechanism from the attacker's side: the cookie-setting behaviour does not even need to exist within the same web application as the CSRF vulnerability, since any other application within the same DNS domain can potentially be leveraged to set cookies in the targeted application if the controlled cookie has suitable scope, with the example of a cookie-setting function on staging.demo.normal-website.com placing a cookie submitted to secure.normal-website.com. The naive pattern also validates the cookie value rather than an explicit client submission, which is exactly the property an attacker with cookie-write access can satisfy.
-
-*Disproof:* The double-submit cookie is signed with a server secret and bound to the session id, is prefixed __Host- so it cannot be overwritten from a sibling or over plaintext HTTP, and the server additionally requires the value in a custom header or form parameter rather than trusting the cookie.
 
 **SameSite=Lax still attaches the session cookie to a top-level GET navigation, so a server that accepts a form submission over GET, or honours a framework method-override parameter, reopens CSRF despite SameSite being set.**
 
@@ -550,6 +556,12 @@ Where an endpoint's page is itself clickjacking-vulnerable, the same state chang
 HackTricks reference: cross site request forgery bypass (https://kathan19.gitbook.io/howtohunt/csrf/cross_site_request_forgery_bypass.md)
 
 *Disproof:* A framed load of the endpoint that cannot induce the victim to perform the action shows the framing path does not deliver the cross-site request forgery.
+
+**CSRF SameSite bypass is a variant where a SameSite cookie is sent on a cross-site request because the cookie was set without SameSite or with Lax on a top-level GET.**
+
+Mechanism: SameSite cookies are not sent cross-site, so a CSRF bypass that sends the cookie cross-site shows the cookie lacks SameSite protection. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the cookie is not sent on the cross-site request and the state change is not applied.
 
 ## Technology / Framework Considerations
 
@@ -604,6 +616,29 @@ Discard the report when the endpoint authenticates from the Authorization header
 Discard the finding when the auth cookie you captured in the replay carries SameSite=Strict or SameSite=Lax, or the Set-Cookie on login sets it without a SameSite=None; Secure pair, because the browser then has no credential to attach to the forged request and the forged request is anonymous. The finding survives only when the session cookie is SameSite=None, or when the forged request succeeded with a credential the browser attached automatically rather than one your page injected.
 
 *Disproof:* A SameSite=Lax cookie is still sent on a cross-site top-level GET navigation, so any state change reachable by GET, or any endpoint that also honours a cookie-less cross-site POST because the session is re-established from another channel, is genuinely exploitable despite the attribute.
+**Hypothesis:** A missing CSRF token in the HTML form means the endpoint has no CSRF protection
+- Invalidated by: all requests without a valid token were rejected with 403, so the token is validated server-side
+- **Rejection rule:** a missing token field in the HTML is not a finding until a no-token request is shown to succeed
+
+**Hypothesis:** A state-changing GET request succeeded, so CSRF is possible
+- Invalidated by: both cross-site requests were rejected and the email was unchanged, so the token check runs on the GET handler
+- **Rejection rule:** a state-changing GET is not a finding until the identical request succeeds cross-site with no token
+
+**Hypothesis:** A CSRF validation failure that occurs only after a fresh login is token rotation working as designed, not a control failure - the pre-login form legitimately holds a stale token.
+- Invalidated by: The rule is wrong if the failure persists after the page is reloaded post-login, which means the mismatch is structural rather than temporal - a session-rotation bug, a token stored in the session while the form reads a cookie, a per-request mask the server never unmasks, or a multi-tab token cache serving a value from a different session. It is also wrong if the secret does not actually rotate but the failure still correlates with login, which points at a login handler that rewrites the cookie without updating the stored secret. And rotation at login is a genuine weakness in one specific case: an endpoint that accepts the previous secret as well as the current one, so a token captured before the victim's login still validates afterwards.
+- **Rejection rule:** A CSRF validation failure that occurs only after a fresh login is token rotation working as designed, not a control failure - the pre-login form legitimately holds a stale token.
+
+**Hypothesis:** A CSRF finding against a low-privilege victim is still a real finding; the privileged-role case raises impact but must not be reported as a distinct or additional vulnerability.
+- Invalidated by: The endpoint enforces a server-side proof of intentional user action, such as a synchronizer token validated on every unsafe method, a re-authentication challenge, or a same-origin header check with fallback, in which case the role of the victim changes the impact of a compromise but cannot create the forgery.
+- **Rejection rule:** A CSRF finding against a low-privilege victim is still a real finding; the privileged-role case raises impact but must not be reported as a distinct or additional vulnerability.
+
+**Hypothesis:** An attacker who supplies both halves of a synchroniser-token pair - a CSRF cookie they choose plus a POST field containing the same value - has not demonstrated CSRF, because a cross-origin attacker has no channel to write the victim's cookie.
+- Invalidated by: The rule breaks down in two real situations. First, subdomain or sibling-origin cookie injection: if any attacker-reachable host can set a cookie on the parent domain - via a cookie-tossing endpoint, an open redirect onto the parent, a permissive Domain attribute, or XSS on a subdomain - then the attacker does have a channel to plant the cookie half of the pair and the synchroniser token collapses. Second, if the application accepts the token from a header or query parameter that a simple cross-origin request can set, or compares only a substring or a truncated value, the pair is forgeable without cookie write at all. A finding backed by either of those is genuine CSRF despite the pairing.
+- **Rejection rule:** An attacker who supplies both halves of a synchroniser-token pair - a CSRF cookie they choose plus a POST field containing the same value - has not demonstrated CSRF, because a cross-origin attacker has no channel to write the victim's cookie.
+
+**Hypothesis:** An API endpoint authenticated only by an Authorization header and no ambient cookie is not CSRF-exploitable, because no cross-origin page can make the browser attach the credential.
+- Invalidated by: A permissive Access-Control-Allow-Origin with Allow-Credentials makes the credential attachable cross-origin, and an API that mirrors the Authorization value into a cookie, or accepts a token in a query string that a cross-site img or form can carry, restores the vector with no cookie present at all.
+- **Rejection rule:** An API endpoint authenticated only by an Authorization header and no ambient cookie is not CSRF-exploitable, because no cross-origin page can make the browser attach the credential.
 
 ## Validation
 
@@ -619,11 +654,29 @@ Step: replay the victim's state-changing request as a bare form POST from an att
 
 *Disproof:* If the replayed cross-site request is rejected with 401 or 403, or if the state change is absent when compared against the same-origin baseline, then no CSRF exists and the observation is a same-origin authorization control doing its job.
 
-**To decide this case, observe: Discard the finding when the auth cookie you captured in the replay carries SameSite=Strict or SameSite=Lax, or the Set-Cookie on login sets it without a SameSite=None; Secure pair, because the browser then has no credential to attach to the forged request and the forged request is anonymous.**
+**A CSRF defense that relies only on Referer header validation is bypassable, because the Referer header can be suppressed or forged and the server then accepts the forged request.**
 
-Derived from csrf.fprule.samesite_cookie_blocks_cross_site_credential, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+Referer-only validation is the classic weak defence, and the test is whether omitting the header fails closed or open. Test procedure: perform a state-changing action with a legitimate Referer header and record the baseline success, then resend the identical request with the Referer header removed and again with a forged cross-site Referer value. Compare the resulting state against the baseline and against a request with a valid CSRF token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
 
-*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (csrf.fprule.samesite_cookie_blocks_cross_site_credential) states the full boundary.
+*Disproof:* Refuted when requests with a missing or forged Referer header are rejected and the state is unchanged, so the validation fails closed The distinguishing check is the resulting state after the missing-Referer request versus the resulting state after the legitimate-Referer baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**CSRF without token is proved by performing a state-changing request without a CSRF token from a cross-origin site and observing the change applied.**
+
+Mechanism: CSRF protection uses a token that cross-origin requests cannot read, so a state change without that token proves missing CSRF protection. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a cross-origin state-changing request without a token is rejected and the state remains unchanged.
+
+**A CSRF flaw is supported when session cookies are included in cross-site requests because no SameSite restriction is set, allowing the browser to attach credentials to a forged request.**
+
+Cookie inclusion cross-site is the enabling condition, and the attribute inspection makes it directly measurable rather than inferred. Test procedure: record the Set-Cookie attributes of the session cookie as the baseline, then deliver a state-changing request from a cross-site origin and record whether the cookie was attached and the action performed. Compare the result with a request carrying a restrictive SameSite attribute in a control deployment. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the session cookie is not attached to the cross-site request and the action is not performed, so SameSite or equivalent restrictions prevent the forgery The distinguishing check is whether the session cookie was attached to the cross-site request and the resulting state change versus the same-site baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A CSRF flaw is proven when a state-changing request succeeds with no CSRF token when delivered cross-site, because the server relies only on the automatically included session cookie.**
+
+No-token cross-site success is the defining test because it separates token protection from mere cookie authentication. Test procedure: perform a state-changing action legitimately and record the resulting state as the baseline, then deliver the identical request cross-site with no CSRF token and compare the resulting state against the baseline and against a request with an invalid token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the no-token cross-site request is rejected and the state is unchanged, while the legitimate request with a valid token succeeds, so the token is enforced The distinguishing check is the resulting state after the no-token cross-site request versus the resulting state after the valid-token baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Impact
 
@@ -641,6 +694,9 @@ Not yet researched.
 
 - **bishopfox.com** (writeup)
   - <https://bishopfox.com/blog/the-growing-concern-of-api-security>
+- **blog.doyensec.com** (research)
+  - <https://blog.doyensec.com/2024/07/02/cspt2csrf.html>
+  - <https://blog.doyensec.com/2024/12/03/cspt-with-eval-villain.html>
 - **blog.qualys.com** (writeup)
   - <https://blog.qualys.com/product-tech/2017/01/26/cross-site-request-forgery-what-happened-to-the-sleeping-giant>
 - **capec.mitre.org** (standard)
@@ -650,13 +706,18 @@ Not yet researched.
 - **cwe.mitre.org** (research)
   - <https://cwe.mitre.org/data/definitions/1275.html>
   - <https://cwe.mitre.org/data/definitions/352.html>
+  - <https://cwe.mitre.org/data/definitions/79.html>
 - **developer.mozilla.org** (writeup)
   - <https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS>
   - <https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie>
+  - <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF>
 - **docs.djangoproject.com** (writeup)
   - <https://docs.djangoproject.com/en/5.0/ref/csrf/>
-- **github.com** (primary)
+- **github.com** (research)
+  - <https://github.com/OWASP/CheatSheetSeries/issues/1803>
   - <https://github.com/argoproj/argo-cd/security/advisories/GHSA-92mw-q256-5vwg>
+  - <https://github.com/armourinfosec/Offensive-Web-Application-Security/blob/main/Client-Side-Attacks/Client-Side-Path-Traversal.md>
+  - <https://github.com/jonesemjay/OWASP-CheatSheetSeries/blob/master/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md>
 - **guides.rubyonrails.org** (writeup)
   - <https://guides.rubyonrails.org/security.html>
 - **hackerone.com** (hackerone)
@@ -674,7 +735,8 @@ Not yet researched.
   - <https://nvd.nist.gov/vuln/detail/CVE-2022-23732>
 - **owasp.org** (cheatsheet)
   - <https://owasp.org/www-community/attacks/csrf>
-- **portswigger.net** (cheatsheet)
+- **portswigger.net** (docs)
+  - <https://portswigger.net/web-security/cross-site-scripting/dangling-markup>
   - <https://portswigger.net/web-security/csrf>
   - <https://portswigger.net/web-security/csrf/bypassing-samesite-restrictions>
   - <https://portswigger.net/web-security/csrf/bypassing-token-validation>
@@ -689,6 +751,8 @@ Not yet researched.
   - <https://snyk.io/blog/how-to-protect-node-js-apps-from-csrf-attacks/>
 - **w3.org** (standard)
   - <https://www.w3.org/TR/fetch-metadata/>
+- **www.doyensec.com** (research)
+  - <https://www.doyensec.com/resources/Doyensec_CSPT2CSRF_Whitepaper.pdf>
 - **zaproxy.org** (docs)
   - <https://www.zaproxy.org/docs/alerts/10202/>
 

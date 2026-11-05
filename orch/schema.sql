@@ -635,3 +635,62 @@ CREATE TABLE IF NOT EXISTS recovery_attempt (
   UNIQUE(task_key, attempt)
 );
 CREATE INDEX IF NOT EXISTS ix_recovery_task ON recovery_attempt(task_key, attempt);
+-- Phase 5 feedback loop (orch/feedback). ORCH-owned; see wks/ownership.py.
+-- hunt_feedback: one row per hunt outcome (completed/failed/interrupted);
+-- negatives are never deleted. maturation_*: controlled lifecycle ledger.
+CREATE TABLE IF NOT EXISTS hunt_feedback (
+  id TEXT PRIMARY KEY, hunt_id TEXT NOT NULL, skill_ref TEXT,
+  hunt_outcome TEXT NOT NULL, dataset TEXT NOT NULL DEFAULT 'tuning',
+  plan_source TEXT NOT NULL DEFAULT 'fallback',
+  signals_json TEXT NOT NULL DEFAULT '[]', findings_json TEXT NOT NULL DEFAULT '[]',
+  fps_json TEXT NOT NULL DEFAULT '[]', misses_json TEXT NOT NULL DEFAULT '[]',
+  unresolved_hypotheses_json TEXT NOT NULL DEFAULT '[]',
+  evidence_quality_json TEXT NOT NULL DEFAULT '{}',
+  gate_outcomes_json TEXT NOT NULL DEFAULT '{}',
+  routing_mistakes_json TEXT NOT NULL DEFAULT '[]',
+  missing_deps_json TEXT NOT NULL DEFAULT '[]',
+  failures_json TEXT NOT NULL DEFAULT '[]',
+  knowledge_gaps_json TEXT NOT NULL DEFAULT '[]',
+  ground_truth_json TEXT NOT NULL DEFAULT '{}',
+  classification TEXT NOT NULL DEFAULT 'UNCLASSIFIED',
+  confidence REAL NOT NULL DEFAULT 0.0, status TEXT NOT NULL DEFAULT 'captured',
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hunt_feedback_hunt ON hunt_feedback(hunt_id);
+CREATE INDEX IF NOT EXISTS ix_hunt_feedback_dataset ON hunt_feedback(dataset);
+CREATE TABLE IF NOT EXISTS omh_plan (
+  id TEXT PRIMARY KEY, hunt_id TEXT NOT NULL UNIQUE,
+  plan_source TEXT NOT NULL, fallback_reason TEXT, objective TEXT NOT NULL,
+  todo_json TEXT NOT NULL, active_index INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'active', loadplan_manifest_json TEXT,
+  delegation_json TEXT, execution_order_json TEXT, artifact_path TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS maturation_record (
+  id TEXT PRIMARY KEY, gap_key TEXT NOT NULL UNIQUE, feedback_id TEXT,
+  hunt_id TEXT, skill_ref TEXT, class_id TEXT,
+  stage TEXT NOT NULL DEFAULT 'OBSERVED_GAP', title TEXT NOT NULL, detail TEXT NOT NULL,
+  source_verified INTEGER NOT NULL DEFAULT 0, evidence_provenance TEXT,
+  classification TEXT NOT NULL DEFAULT 'UNCLASSIFIED', confidence REAL NOT NULL DEFAULT 0.0,
+  eligibility TEXT NOT NULL DEFAULT 'INVESTIGATION', baseline_cap_count INTEGER,
+  review_history_json TEXT NOT NULL DEFAULT '[]',
+  promotion_history_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS maturation_ledger (
+  id INTEGER PRIMARY KEY, maturation_id TEXT NOT NULL, from_stage TEXT,
+  to_stage TEXT NOT NULL, before_json TEXT NOT NULL DEFAULT '{}',
+  after_json TEXT NOT NULL DEFAULT '{}', actor TEXT, reason TEXT, at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS promotion_request (
+  id TEXT PRIMARY KEY, maturation_id TEXT NOT NULL, skill_ref TEXT,
+  stage TEXT NOT NULL DEFAULT 'SKILL_UPDATE_PROPOSAL',
+  approval_status TEXT NOT NULL DEFAULT 'PENDING', approved_by TEXT, decided_at TEXT,
+  version_before TEXT, version_after_proposed TEXT,
+  baseline_cap_before INTEGER, baseline_cap_after INTEGER, created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS skill_version_ledger (
+  id INTEGER PRIMARY KEY, skill_ref TEXT NOT NULL, version_before TEXT, version_after TEXT,
+  maturation_id TEXT NOT NULL, baseline_cap_before INTEGER, baseline_cap_after INTEGER,
+  at TEXT NOT NULL, note TEXT
+);

@@ -1,6 +1,6 @@
 # Methodology — Server-Side Template Injection
 
-> Derived from 16 verified items. Regenerate with `python -m wks.methodgen --class ssti --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 32 verified items. Regenerate with `python -m wks.methodgen --class ssti --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Untrusted input is compiled by the template engine rather than treated as data, so the engine's expression language executes.
 
@@ -34,6 +34,13 @@ HackTricks reference: SSTI (Server Side Template Injection) (pentesting-web/ssti
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
 
+**Blind SSTI can be extracted without any computed value in the response by forcing a runtime type/name error whose message incorporates the secret (e.g. concatenating a secret variable with an incompatible type), or by boolean error-based differentials — techniques published in 2025 and integrated into SSTImap, rated a top PortSwigger web-hacking technique of 2025.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 3.1 Error-based and Boolean Error-Based Blind SSTI extraction (2025 research)
+
+- *Disproof:* ** If deliberately error-triggering expressions (valid syntax, invalid type operation on the target variable) return a generic identical error with no secret-derived text and no boolean error differential versus a control variable, error-based extraction is not available on that engine/configuration.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/1336.html); [github.com](https://github.com/vladko312/Research_Successful_Errors); [kitploit.com](https://kitploit.com/en/tools/github/vladko312/research_successful_errors)
+
 **A template sandbox that pre-checks a dangerous keyword followed by a single space is bypassed by sending a tab in place of that space.**
 
 Read the engine's guard as a string filter, not a parser: if the check is a keyword plus one literal space, send new followed by a tab instead of a space. SpEL treats the tab as ordinary whitespace and parses the expression, while the pre-check does not match. The same shape applies to any engine whose blocklist is defined over a restricted character set, so re-test with tab, newline and multiple-space variants before declaring the filter effective. Confirm by observing a type blocklist rejection with the space variant versus an accepted expression with the tab variant.
@@ -53,6 +60,27 @@ Write-up provenance: Ch4os1/WriteUps-HTB :: Medium/Unix/Gobox/writeup.md (738 wo
 
 - *Disproof:* Refuted when the expression is returned verbatim as literal text rather than evaluated, which shows the input is not reaching a template engine.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/server-side-template-injection); [raw.githubusercontent.com](https://raw.githubusercontent.com/Ch4os1/WriteUps-HTB/main/Medium/Unix/Gobox/writeup.md)
+
+**Client-side template injection executes when the framework scans rendered content for template expressions and evaluates any it finds.**
+
+The mechanism is that the value is not treated as text but as template source. A framework that scans the page for expressions and executes them will evaluate an attacker-supplied expression during render, launching script without any HTML breakout. Hunt for it by finding which template engine the app uses and locating any user input that reaches its render path — the AngularJS family is the common case. Check whether a framework sandbox is present, but treat it as a speed bump rather than a boundary.
+
+- *Disproof:* This is wrong if user input never reaches a template render path, if the framework escapes the value before interpolation, or if the value is inserted as a plain data attribute the engine never evaluates.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/DOM_based_XSS_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/cross-site-scripting/contexts/client-side-template-injection)
+
+**A Twig sanitiser that strips dangerous directives with a single-pass regex can be bypassed by nesting `evaluate_twig()` calls so the inner directive is only revealed after the outer one is evaluated (Grav CMS CVE-2024-28116 sandbox bypass; CVE-2025-66294 regex bypass).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 3.2 Nested Twig `evaluate_twig()` calls bypass single-pass regex sanitisation (Grav CMS)
+
+- *Disproof:* ** If a nested `evaluate_twig()` payload is rejected or rendered as literal text with no evaluation of the inner directive, while a direct directive is also blocked, the sanitiser is not single-pass vulnerable on that version.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/1336.html); [github.com](https://github.com/dmbs335/the-map/blob/main/01-injection/ssti.md); [portswigger.net](https://portswigger.net/web-security/server-side-template-injection)
+
+**Engine-specific 2024-2025 escapes — Twig sandbox bypass via runtime config modification whitelisting `system()` (CVE-2024-28116), FreeMarker template injection (CVE-2024-41667, OpenAM), and EJS `outputFunctionName` injection via prototype pollution (CVE-2024-33883) — each reach RCE through a different engine primitive than Jinja/Thymeleaf sandbox traversal.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 3.3 Twig sandbox escape by whitelisting `system()` at runtime, and FreeMarker/EJS engine-specific escapes
+
+- *Disproof:* ** If the engine-specific primitive (e.g. Twig `system` call, FreeMarker `?api`/`new()` built-in, EJS `outputFunctionName` override) renders as literal text or is rejected while a generic `{{7*7}}` arithmetic probe evaluates, that engine-specific escape is not present on the target.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Template_Injection_Prevention_Cheat_Sheet.html); [github.com](https://github.com/dmbs335/the-map/blob/main/01-injection/ssti.md); [portswigger.net](https://portswigger.net/web-security/server-side-template-injection)
 
 **If an attacker can influence input into a template before it is processed, then the attacker can invoke arbitrary expressions, i.e. perform injection attacks.**
 
@@ -182,12 +210,25 @@ g, Java Server Pages, FreeMarker, Velocity, ColdFusion, Smarty, and many others 
 - *Disproof:* Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“For example, in some template languages, an attacker could inject the expression”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/1336.html); [portswigger.net](https://portswigger.net/web-security/server-side-template-injection)
 
-## Validation
+## 4. Validation
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
+**The convincing validation pair sends a template expression whose result is a computed value, and the finding stands only when that computed value appears in the response, because a reflected expression could be produced by any endpoint that echoes input.**
 
-## 4. False-positive rejection
+Mechanism: The convincing validation pair sends a template expression whose result is a computed value, and the finding stands only when that computed value appears in the response, because a reflected expression could be produced by any endpoint that echoes input. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: If the response shows the expression text unchanged or a fixed error mentioning the marker without evaluating it, the proof fails; the pair is convincing only when the returned value is something the server could not have known to echo literally, which is what distinguishes evaluation from reflection.
+
+- *Disproof:* If the response shows the expression text unchanged or a fixed error mentioning the marker without evaluating it, the proof fails; the pair is convincing only when the returned value is something the server could not have known to echo literally, which is what distinguishes evaluation from reflection.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/1336.html); [jinja.palletsprojects.com](https://jinja.palletsprojects.com/en/stable/sandbox/); [twig.symfony.com](https://twig.symfony.com/doc/templates.html)
+
+**A server-side template injection is supported when fuzzing a parameter with template syntax characters raises an application exception, showing the input reaches the template engine as syntax.**
+
+An exception on syntax fuzzing is the detection signal that distinguishes a template context from a plain string context before exploitation. Test procedure: send a baseline request with a benign parameter value and record the response, then send the same request with a sequence of template syntax characters in the parameter. Compare the response status and error content against the baseline and against a parameter value with the same characters outside any template context. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when the syntax fuzzing produces the same response as the baseline with no exception, so the parameter does not reach the template engine as syntax The distinguishing check is the response status and error content for the syntax-fuzzed parameter versus the baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/1336.html); [portswigger.net](https://portswigger.net/web-security/server-side-template-injection)
+
+## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
@@ -197,6 +238,13 @@ Discard the finding when your arithmetic probe comes back verbatim, braces intac
 
 - *Disproof:* If the literal echo only appears in a field the application later renders client-side through a JavaScript template engine, the server did not evaluate it and the report belongs to the client-side class, not to server-side template injection.
 - *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/specs/rfc9110.html); [projectdiscovery.io](https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught)
+
+**A DNS callback received after an SSTI payload is not proof of server-side template evaluation unless the callback type is one your payload alone could have triggered.**
+
+Discard the SSTI report when the only signal is a bare DNS resolution for your OAST domain, because recursive resolvers, prefetchers, mail scanners, and your own tooling generate ordinary lookups that land on the same listener. The finding survives only when the callback is a record type your template expression would have caused, such as an SRV query from an nslookup call embedded in the expression, or when the resolved payload string appears in the response body so you can attribute the lookup to template evaluation.
+
+- *Disproof:* If a plain baseline request with no template payload produces the same callback type and rate against your listener, the listener is the signal and not the target, so the SSTI claim has no surviving evidence.
+- *Evidence:* high_confidence — [blog.qualys.com](https://blog.qualys.com/vulnerabilities-threat-research/2016/08/31/thwarting-sql-injection-defense-in-depth); [portswigger.net](https://portswigger.net/web-security/server-side-template-injection); [projectdiscovery.io](https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught)
 
 **A sandboxed template environment is not a security proof, since the documentation states the sandbox alone is not a solution for perfect security and that resource-exhaustion and side-effecting objects remain outside what it prevents.**
 
@@ -219,7 +267,7 @@ Mechanism: A template engine error message that names the injected payload does 
 - *Disproof:* It becomes proof when the error is specific to evaluation rather than to parsing, for example a division or type error raised by a syntactically valid expression, which shows the engine executed past parsing; a generic parse error on malformed braces indicates only that the string reached the parser, which is weaker but still real evidence that the template boundary was crossed.
 - *Evidence:* high_confidence — [jinja.palletsprojects.com](https://jinja.palletsprojects.com/en/stable/sandbox/); [twig.symfony.com](https://twig.symfony.com/doc/templates.html)
 
-## 5. Known bypasses
+## 6. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
 
@@ -235,7 +283,7 @@ Mechanism: Automatic output escaping is an output-context control, not a templat
 _No verified chain_link items yet._ Derived from evidence only, so this section is empty rather than plausible.
 
 
-## 6. Impact
+## 7. Impact
 
 _What is actually demonstrable, and what to stop claiming._
 
@@ -250,7 +298,7 @@ HackTricks reference: SSTI (Server Side Template Injection) (pentesting-web/ssti
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Validation, Chaining.
+These stages have no verified evidence and are therefore absent above: Chaining.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

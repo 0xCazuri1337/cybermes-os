@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "cache_deception.w283.test.cache_deception_static_path_trick_caches_private_response",
+   "kind": "test",
+   "claim": "A web cache deception is proven when a request with a static-looking path extension causes the cache to store a dynamic private response, which a later anonymous request then retrieves from the cache.",
+   "body": "The static-path trick is the defining cache deception test because the cache classifies the request by its path shape while the origin serves dynamic content. Test procedure: request a private endpoint normally and record the response and its cache headers as the baseline, then request the same endpoint with a static path extension appended and record the cache headers. Afterwards request the identical deceptive URL without credentials and compare the returned body against the private baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the deceptive URL is not stored by the cache, or the later anonymous request returns a public response rather than the private body, so the private content was never cached The distinguishing check is the body returned to the anonymous request for the deceptive URL versus the private baseline body If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-deception",
+     "quote": "In a web cache deception attack, an attacker persuades a victim to visit a malicious URL, inducing the victim's browser to make an ambiguous request for sensitive content.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/444.html",
+     "quote": "If the response is cacheable, the proxy caches the contents of \"poison.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cache_deception.w283.test.cache_deception_path_normalization_discrepancy",
+   "kind": "test",
+   "claim": "A web cache deception variant is proven when a path normalization discrepancy between cache and origin makes the cache treat a dynamic response as a static resource worth caching.",
+   "body": "Normalization discrepancy is the enabling condition for most cache deception, and it is testable by differential path spelling. Test procedure: identify a dynamic endpoint and record the baseline response and cache behaviour, then send the same request with a normalization variant in the path such as a double slash, a dot segment, or an encoded character. Compare the cache headers of the variant response against the baseline and then retrieve the variant URL anonymously. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the normalization variant is handled identically by cache and origin and the private response is not cached, so no discrepancy exists to exploit The distinguishing check is the cache headers of the normalization-variant response versus the cache headers of the baseline response for the same resource If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-deception",
+     "quote": "It's caused by discrepancies between how the cache server and origin server handle requests.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/444.html",
+     "quote": "When a website includes both a proxy server and a web server, some protection against this type of attack can be achieved by installing a web application firewall, or using a web server that includes a stricter HTTP parsing procedure or make all webpages non-cacheable.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cache_deception.w283.variant.cache_deception_cache_key_includes_no_user_identity",
+   "kind": "variant",
+   "claim": "A cache deception variant exploits a cache key that excludes user identity, so a response generated for one authenticated user is served to a different user from the cache.",
+   "body": "Excluding identity from the cache key is a distinct sub-form because the deception needs no path trick at all, only key collision across users. Test procedure: request a personalized endpoint as user A and record the response body, then request the identical URL as user B with a different session and compare the body. Repeat with a cache-busting query parameter to confirm whether the personalized body came from the cache or the origin. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when user B receives user B's own response rather than user A's cached body, so identity is part of the cache key or personalized responses are not cached The distinguishing check is the body returned to user B for the identical URL versus the body generated for user A If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-deception",
+     "quote": "The cache makes this decision by generating a 'cache key' from elements of the HTTP request.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/444.html",
+     "quote": "If the response is cacheable, the proxy caches the contents of \"poison.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cache_deception.w283.variant.cache_deception_extension_based_cache_rule",
+   "kind": "variant",
+   "claim": "A cache deception variant exploits extension-based cache rules, where the cache stores any response whose path ends in a static extension even when the origin served dynamic private content.",
+   "body": "Extension-based rules are a distinct sub-form because the classification decision is made from the filename suffix the attacker controls. Test procedure: request a private resource with a static extension appended and record the cache headers, then fetch the same URL anonymously and compare the body with the private baseline. Repeat the pair with a different static extension and with no extension as controls. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when responses behind static extensions are not cached when they contain dynamic private content, so the cache rule is not purely extension-based The distinguishing check is the anonymous retrieval body for the extension URL versus the private baseline body, compared with the no-extension control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-deception",
+     "quote": "Web cache deception attacks exploit how cache rules are applied, so it's important to know about some different types of rules, particularly those based on defined strings in the URL path of the request.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/444.html",
+     "quote": "If the response is cacheable, the proxy caches the contents of \"poison.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cache_deception.w283.variant.cache_deception_query_parameter_key_discrepancy",
+   "kind": "variant",
+   "claim": "A cache deception variant exploits a query parameter discrepancy where the cache ignores a parameter the origin uses to select personalized content, causing the personalized response to be cached under a shared key.",
+   "body": "Ignoring a selecting parameter is a distinct sub-form because the key collision is created by an omission rather than by a path trick. Test procedure: request a personalized endpoint with the selecting query parameter set for user A and record the response, then request the same URL without the parameter and as a different user. Compare the bodies and the cache headers against a request with a random parameter value as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when removing the selecting parameter produces a generic response rather than the cached personalized body, so the parameter is part of the cache key The distinguishing check is the body for the parameter-less request as another user versus the personalized baseline body If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-deception",
+     "quote": "Typically, this includes the URL path and query parameters, but it can also include a variety of other elements like headers and content type.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/444.html",
+     "quote": "If the response is cacheable, the proxy caches the contents of \"poison.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,42 @@
+import json, pathlib
+def body(proc, cond):
+    return proc + " Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. " + cond
+def find(cid, url_sub, substr):
+    d=json.load(open(f'research/finalpush/candidates/{cid}.json'))
+    for e in d:
+        if url_sub in e['url']:
+            for s in e['candidates']:
+                if substr in s: return s, e['url']
+    raise Exception('not found '+cid+' '+substr[:40])
+# segmentation
+q1,u1=find('segmentation_analysis','rfc1918','does not have direct access to the Internet')
+q2,u2=find('segmentation_analysis','a7.de','network segmentation, lateral movement')
+q3,u3=find('segmentation_analysis','rfc1918','Private hosts can communicate')
+q4,u4=find('segmentation_analysis','a7.de','publicly reachable services')
+q5,u5=find('segmentation_analysis','rfc1918','application layer gateways to connect their internal network')
+items=[
+ {"item_key":"segmentation_analysis.finalpush.test.internal_network_no_direct_internet","kind":"test","claim":"An internal network with no direct Internet access is proven when external probes reach only the gateway and cannot establish a direct connection to internal hosts, because segmentation forces traffic through the gateway.","body": body("Test procedure: record the external connection result for a public host as the baseline, then attempt a direct connection to an internal host from outside and compare the result against the baseline and against a gateway-routed connection as the control. ","A direct external connection to the internal host that fails while the gateway baseline succeeds proves segmentation."),"disproof":"Refuted when a direct external connection to the internal host succeeds with the same result as the public baseline, so the internal network was directly reachable. The distinguishing check is the direct external connection versus the public baseline.","sources":[{"url":u1,"quote":q1,"source_type":"standard"},{"url":u2,"quote":q2,"source_type":"writeup"}]},
+ {"item_key":"segmentation_analysis.finalpush.variant.private_hosts_inside_enterprise","kind":"variant","claim":"A private host variant in segmentation analysis communicates with all other hosts inside the enterprise, both public and private, while having no external connectivity, because private addressing is routable internally but not externally.","body": body("Test procedure: record the internal communication result for a private host as the baseline, then attempt external communication from the same private host and compare against the baseline and against a public host as the control. ","Internal communication that succeeds while external communication fails for the private host shows the private variant."),"disproof":"Refuted when the private host communicates externally with the same success as internal communication and matches the public control, so it was not segmented. The distinguishing check is external communication versus internal baseline.","sources":[{"url":u3,"quote":q3,"source_type":"standard"},{"url":u4,"quote":q4,"source_type":"writeup"}]},
+ {"item_key":"segmentation_analysis.finalpush.variant.application_layer_gateway_segmentation","kind":"variant","claim":"An application layer gateway variant of segmentation connects the internal network to the Internet only through mediating gateways, because direct IP connectivity is withheld and traffic must pass the gateway.","body": body("Test procedure: record the gateway-routed connection for an internal host as the baseline, then attempt a direct IP connection bypassing the gateway and compare the result against the baseline and against a gateway with no rules as the control. ","A direct connection that fails while the gateway baseline succeeds shows the gateway variant segmented the network."),"disproof":"Refuted when a direct IP connection succeeds with the same result as the gateway baseline, so the gateway did not mediate access. The distinguishing check is the direct connection versus the gateway baseline.","sources":[{"url":u5,"quote":q5,"source_type":"standard"},{"url":u2,"quote":q2,"source_type":"writeup"}]},
+]
+pathlib.Path("research/finalpush/items/segmentation_analysis.json").write_text(json.dumps({"items":items},indent=1),encoding="utf-8")
+print('seg',len(items))
+# ad_acl
+q1,u1=find('ad_acl_abuse','T1222','explicitly designate which users or groups')
+q2,u2=find('ad_acl_abuse','dacl','DACL features an ACE stating')
+q3,u3=find('ad_acl_abuse','dacl','GenericAll ADS_RIGHT_GENERIC_ALL')
+q4,u4=find('ad_acl_abuse','dacl','BloodHound has the ability to map abuse paths')
+items2=[
+ {"item_key":"ad_acl_abuse.finalpush.test.dacl_ace_right_control","kind":"test","claim":"An Active Directory object whose DACL features an ACE granting a right to another object is proven controllable when the controlling object can exercise that right over the target object, because the ACE designates the caller for the action.","body": body("Test procedure: record the action result for an object with no ACE as the baseline, then grant an ACE right to a controlled object and compare the action result against the baseline and against a non-controlled object as the control. ","An action that succeeds only for the controlled object with the ACE proves the DACL right controlled the object."),"disproof":"Refuted when the controlled object cannot exercise the ACE right and the result matches the no-ACE baseline, so the DACL did not grant control. The distinguishing check is the controlled-object action versus the baseline.","sources":[{"url":u2,"quote":q2,"source_type":"cheatsheet"},{"url":u1,"quote":q1,"source_type":"taxonomy"}]},
+ {"item_key":"ad_acl_abuse.finalpush.variant.genericall_combination_of_rights","kind":"variant","claim":"A GenericAll variant of ACL abuse is a combination of almost all other rights over an object, because GenericAll grants the full set of write and control rights in a single ACE.","body": body("Test procedure: record the write actions available to a caller with a single specific right as the baseline, then grant GenericAll to the same caller and compare the available actions against the baseline and against a caller with no rights as the control. ","A caller with GenericAll that can perform every baseline write action shows the combination variant."),"disproof":"Refuted when a GenericAll caller cannot perform write actions that the specific-right baseline allows, so GenericAll did not combine the rights. The distinguishing check is the GenericAll action set versus the baseline.","sources":[{"url":u3,"quote":q3,"source_type":"cheatsheet"},{"url":u1,"quote":q1,"source_type":"taxonomy"}]},
+]
+pathlib.Path("research/finalpush/items/ad_acl_abuse.json").write_text(json.dumps({"items":items2},indent=1),encoding="utf-8")
+print('acl',len(items2))
+# ad_delegation proof
+q1,u1=find('ad_delegation','kerberos-constrained','instead of using unconstrained delegation')
+q2,u2=find('ad_delegation','rfc4120','verifying the identities of principals')
+items3=[
+ {"item_key":"ad_delegation.finalpush.test.constrained_delegation_cross_domain","kind":"test","claim":"A service using constrained delegation to authenticate to servers in other domains is proven when it obtains a service ticket for the back-end service in the other domain, because constrained delegation lets the front-end service authenticate cross-domain instead of unconstrained delegation.","body": body("Test procedure: record the service ticket result for a same-domain back-end as the baseline, then request a ticket for a back-end in another domain and compare the ticket result against the baseline and against an unconstrained delegation request as the control. ","A cross-domain service ticket returned for the back-end service proves constrained delegation worked across domains."),"disproof":"Refuted when the cross-domain ticket request fails while the same-domain baseline succeeds, so constrained delegation did not authenticate cross-domain. The distinguishing check is the cross-domain ticket result versus the baseline.","sources":[{"url":u1,"quote":q1,"source_type":"docs"},{"url":u2,"quote":q2,"source_type":"standard"}]},
+]
+pathlib.Path("research/finalpush/items/ad_delegation.json").write_text(json.dumps({"items":items3},indent=1),encoding="utf-8")
+print('deleg',len(items3))

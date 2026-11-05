@@ -89,15 +89,20 @@ def test_migration_map_valid():
     assert len(data["deprecated_aliases"]) >= 3
     for entry in data["legacy_sources"]:
         assert "path" in entry and "destination" in entry and "status" in entry
-        assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
-        actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
-        assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
+        # 2026-11-05 structure: legacy dirs archived out of the skills tree;
+        # content preserved as references/legacy-*.md (see migration_map stage)
+        assert entry["status"] in ("preserved", "archived")
+        legacy_name = entry["path"].split("/")[0]
+        assert (REFS / f"legacy-{legacy_name}.md").is_file(), f"legacy content missing: {legacy_name}"
 
 
 def test_content_preservation():
-    for d in ["hunt-dom", "hunt-xss", "xss-hunter", "testing-for-xss-vulnerabilities", "testing-for-xss-vulnerabilities-with-burpsuite"]:
-        assert (BASE / d).is_dir(), f"missing legacy dir: {d}"
+    # Structure 2026-11-05: only SKILL.md + references/ + tests/ per class.
+    # Legacy subskills live as references/legacy-*.md, not folders.
+    for name in ["hunt-dom", "hunt-xss", "xss-hunter"]:
+        assert (REFS / f"legacy-{name}.md").is_file(), f"missing legacy content: {name}"
+    assert not (BASE / "hunt-xss").exists(), "legacy folder must be gone"
+    assert not (BASE / "hunt-dom").exists(), "legacy folder must be gone"
 
 
 

@@ -119,6 +119,7 @@ if __name__ == "__main__":
     print("  not dead pages -- a 404 is the only unambiguous death, and this corpus")
     print("  has already had a 403 turn out to be a healthy page on this host.")
     out = {"retrieval": r, "freshness": f}
+    os.makedirs(os.path.join(ROOT, "research"), exist_ok=True)
     with open(os.path.join(ROOT, "research", "measured_axes.json"), "w",
               encoding="utf-8") as fh:
         json.dump(out, fh, indent=1)

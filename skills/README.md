@@ -18,7 +18,7 @@ rendered from gated evidence in `db/wks.db` or explicitly marked
 | How to hunt a class (ordered procedure) | `methodology/` |
 | Attack *relationships* between classes | `attack-chains/` |
 | A second copy of a class that exists elsewhere | a pointer stub — see `miscellaneous/` |
-| Raw research output from a subagent | `learning/evidence/` |
+| Raw research output from a subagent | `knowledge/activity/evidence/` |
 | Unverified claims | nowhere — they are rejected, not filed |
 
 ## How children are organised
@@ -86,15 +86,4 @@ distinct weaknesses. They are recorded as Variations of the canonical class.
    parent README's "Added beyond the initial taxonomy" section.
 4. Run `python tools/taxonomy/build_taxonomy.py`. Never hand-write the
    skeleton; the schema is enforced by the generator.
-5. Content arrives only through gated research — see `learning/README.md`.
-
-## Reality check (2026-11-04 one-tree reorg — doc/reality drift fixed)
-
-The layout above describes the older bug-classes map. The live tree on this host is:
-
-- `skills/capabilities/` — 415 SKILL.md (hand-authored canonical capabilities, e.g. `capabilities/xss/SKILL.md`)
-- `skills/web/` — 40 SKILL.md (generated from `db/wks.db`, header `GENERATED from db/wks.db`)
-- `skills/network/` — 30 SKILL.md
-- Total: 485 SKILL.md. Counts are measured by `knowledge/measure_counts.py` — re-run it; do not hand-type totals.
-
-Paths like `web/idor/CLASS.md`, `methodology/`, `attack-chains/` in the prose above are historical descriptions of the map schema, not live file paths. The live canonical home for a class is its `SKILL.md` under `skills/`; `knowledge/materials/playbooks/` holds the ordered procedures (projections to rebuild, not hand-edit). Relocated `hunting-os` stubs and the `security-library` index are reference material under `knowledge/materials/`, not live skills (see `knowledge/README.md` material map).
+5. Content arrives only through gated research — see `knowledge/activity/README.md`.

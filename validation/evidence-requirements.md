@@ -30,5 +30,7 @@ documents and curates knowledge, and it holds no authority to authorize
 target testing. The `orch/` hunt layer performs active testing when an
 authorized hunt is started — explicitly via `python -m orch.cli hunt` or
 implicitly when the operator says "start hunt" / "we are hunting" / "begin
-hunting" (which triggers `AuthorizationContext` registration) — and it holds
+hunting" / "start hacking" / "get the flag" / "capture the flag" / "hack it" /
+"exploit it" / "pen test" / "penetrate the target"
+(which triggers `AuthorizationContext` registration) — and it holds
 that authority separately, through its own `scope_grant` rows.

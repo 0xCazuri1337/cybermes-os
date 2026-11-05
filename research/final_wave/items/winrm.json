@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "winrm.final.test.http_5985_exposure",
+   "kind": "test",
+   "claim": "WinRM over HTTP on port 5985 that accepts Kerberos, NTLM or Basic authentication proves remote management exposure when an authenticated session executes a command remotely.",
+   "body": "Test procedure: record the response for a closed port as the baseline, then probe 5985 and compare the authentication challenge and command execution against the baseline and against 5986 as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A remote command that executes over 5985 after authentication shows WinRM exposure.",
+   "disproof": "Refuted when 5985 refuses connections or rejects all credentials with no remote command execution, so WinRM is not exposed there. The distinguishing check is the command result over 5985 versus the closed-port baseline.",
+   "sources": [
+    {
+     "url": "https://pentestlab.blog/2018/05/15/lateral-movement-winrm/",
+     "quote": "Communication is performed via HTTP (5985) or HTTPS SOAP (5986) and support Kerberos and NTLM authentication by default and Basic authentication.",
+     "source_type": "writeup"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/winrm-security",
+     "quote": "PowerShell Remoting uses Windows Remote Management (WinRM) to allow users to run PowerShell commands on remote computers.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.final.variant.https_5986",
+   "kind": "variant",
+   "claim": "A WinRM variant over HTTPS on 5986 exposes the same remote management service with encrypted transport, because the endpoint accepts SOAP over 5986 with the same authentication methods.",
+   "body": "Test procedure: record the response on 5985 as the baseline, then probe 5986 and compare the transport and authentication challenge against the baseline and against a closed port as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A SOAP response over 5986 that accepts the same credentials shows the HTTPS variant.",
+   "disproof": "Refuted when 5986 is closed or challenges differently with no SOAP endpoint, so the HTTPS variant is not present. The distinguishing check is the 5986 response versus the 5985 baseline.",
+   "sources": [
+    {
+     "url": "https://pentestlab.blog/2018/05/15/lateral-movement-winrm/",
+     "quote": "Communication is performed via HTTP (5985) or HTTPS SOAP (5986) and support Kerberos and NTLM authentication by default and Basic authentication.",
+     "source_type": "writeup"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/winrm-security",
+     "quote": "WinRM is the Microsoft implementation of the Web Services for Management (WS-Management) protocol.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.final.test.remoting_enabled_default",
+   "kind": "test",
+   "claim": "PowerShell Remoting enabled by default on Windows Server shows WinRM exposure from the default configuration, because the service accepts remote commands without additional enablement.",
+   "body": "Test procedure: record the response for PowerShell Remoting on a host where it was never enabled as the baseline, then probe WinRM on a default server and compare the remote command capability against the baseline and against a disabled service as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A remote command that succeeds on a default server but not on a disabled host shows default exposure.",
+   "disproof": "Refuted when a default server refuses remote PowerShell commands the same as a disabled host, so remoting is not enabled by default there. The distinguishing check is the remote command result on the default server versus the disabled baseline.",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/winrm-security",
+     "quote": "PowerShell Remoting is enabled by default in Windows Server 2012 R2 and higher.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://pentestlab.blog/2018/05/15/lateral-movement-winrm/",
+     "quote": "6 Comments on Lateral Movement \u2013 WinRM WinRM stands for Windows Remote Management and is a service that allows administrators to perform management tasks on systems remotely.",
+     "source_type": "writeup"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.final.variant.lateral_via_winrm",
+   "kind": "variant",
+   "claim": "Local administrator credentials reused over WinRM create a lateral movement variant where a compromised host moves to management targets, because WinRM accepts the same credentials remotely to manage servers.",
+   "body": "Test procedure: record lateral reachability with an invalid credential as the baseline, then attempt WinRM with a valid local administrator credential and compare the remote management result against the baseline and against a non-WinRM host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A management command that succeeds on a WinRM target with the credential but fails on a non-WinRM host shows the lateral variant.",
+   "disproof": "Refuted when a valid local administrator credential cannot manage a WinRM target and the result matches the invalid-credential baseline, so no lateral movement occurred. The distinguishing check is the management result with the valid credential versus the invalid baseline.",
+   "sources": [
+    {
+     "url": "https://pentestlab.blog/2018/05/15/lateral-movement-winrm/",
+     "quote": "In a red team scenario if local administrator access has been achieved then these credentials can be used for lateral movement inside the network if WinRM is used for management of servers.",
+     "source_type": "writeup"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/winrm-security",
+     "quote": "PowerShell Remoting uses Windows Remote Management (WinRM) to allow users to run PowerShell commands on remote computers.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

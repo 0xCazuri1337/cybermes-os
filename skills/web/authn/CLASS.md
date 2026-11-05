@@ -141,14 +141,6 @@ t vital aspects of Cybersecurity, as it is essential not only to examine a web a
 
 *Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "We will discuss these attacks in detail, including how to detect, exploit, and prevent the".
 
-**More specifically, if a web application uses the host header for authorization checks or to construct absolute links, an attacker may be able to manipulate the host header to bypass these checks or force the construction of malicious links.**
-
-sed in this module is a Host Header Attack . The HTTP host header contains the domain name of the requested resource and is used to tell the server which domain a user wants to access. This is required when a single server serves multiple domains or subdomains, enabling the server to identify the targeted application. Host header attacks exploit vulnerabilities in the handling of the host header. More specifically, if a web application uses the host header for authorization checks or to construct absolute links, an attacker may be able to manipulate the host header to bypass these checks or force the construction of malicious links. 
- Session Puzzling 
- The third and final attack covered in this module is Session Puzzling . Since HTTP is a stateless protocol, session variables are necessary to keep track of a wide variety of actions commonly performed in web applications, including authentication. Session puzzling is a vulnerability that results from improper handling of session variables and can lead to authentication bypas
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "More specifically, if a web application uses the host header for authorization checks or t".
-
 **Session puzzling is a vulnerability that results from improper handling of session variables and can lead to authentication bypasses or account takeover.**
 
 links, an attacker may be able to manipulate the host header to bypass these checks or force the construction of malicious links. 
@@ -250,29 +242,6 @@ require different authentication stages depending on various environmental and c
  Another option is the opposite approach where an application allows low risk access with just something that identifies the device (e.g., a specific mobile device fingerprint, a persistent cookie and browser fingerprint, etc. from the previous IP address) and then gradually requires stronger authentication for more sensitive operations. An example might be to allow someone to trigger something
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Alternatively, a single sign-on solution may authenticate the user and allow the”) does not occur under a test that isolates that control.
-
-**Indeed, depending on the implementation, the processing time can be significantly different according to the case (success vs failure) allowing an attacker to mount a time-based attack (delta of some seconds for example).**
-
-nsideration, and the same approach of a generic error message can be applied regarding the case in which the user exists. 
- The objective is to prevent the creation of a discrepancy factor , allowing an attacker to mount a user enumeration action against the application. 
- It is interesting to note that the business logic itself can bring a discrepancy factor related to the processing time taken. Indeed, depending on the implementation, the processing time can be significantly different according to the case (success vs failure) allowing an attacker to mount a time-based attack (delta of some seconds for example). 
- Example using pseudo-code for a login feature: 
- 
- First implementation using the "quick exit" approach 
- 
- IF USER_EXISTS(username) THEN
- password_hash=HASH(password)
- IS_VALID=LOOKUP_CREDENTIALS_IN_STORE(username, password_hash)
- IF NOT IS_VALID THEN
- RETURN Error("Invalid Username or Password!")
- ENDIF
-ELSE
- RETURN Error("Invalid Username or Password!")
-ENDIF
- 
- It can be clearly seen that i
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Indeed, depending on the implementation, the processing time can be significantly differen".
 
 **While the program properly exits if authentication fails, it does not ensure that the message is addressed to the user.**
 
@@ -556,6 +525,119 @@ HackTricks reference: 2fa bypasses (https://kathan19.gitbook.io/howtohunt/authen
 
 *Disproof:* Changing or suppressing the status code of the verification response does not change client state, which follows a server-set authenticated session flag instead.
 
+**App token obtained via user consent accepted by M365/Google API after password change.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Consent phishing as authentication bypass (2024-2025)
+
+*Disproof:* Revocation kills refresh token on password/MFA reset; enterprise consent requires admin approval, user cannot grant.
+
+**Attacker registers/links attacker IdP account to victim email; victim later sign-in lands in attacker-controlled account (or vice versa takeover).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: OAuth account-linking / pre-hijacking without email verification (2024-2025)
+
+*Disproof:* Link requires authenticated session on target account + verified-email confirmation, or email-change verification before login allowed.
+
+**Victim granted backup-factor option during login despite passkey enrollment; relayed backup code yields authenticated session.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Passkey/WebAuthn downgrade via weaker backup factor (2024-2025)
+
+*Disproof:* Passkey-only policy: backup factor alone never creates session, or step-up to passkey is mandatory for sensitive actions.
+
+**A production ASP.NET application with the trace viewer reachable without root authentication discloses the physical webroot path, the last 80 requested files and the credentials of recent logins in plaintext.**
+
+Checkmarx's research team reported this against Ericsson's forecast subdomain and walked the reasoning a hunter should replicate. ASP.NET web applications that run with tracing enabled may publicly expose sensitive information; the feature lets any user view diagnostic information about a single request, and when enabled, Trace Viewer (Trace.axd) may be publicly accessible without the server's root authentication. Reconnaissance was trivial: the subdomain redirected to a Login.aspx path, identifying the platform, and among the well-known endpoints for ASP.NET, /Trace.axd is one of them. What it returns is the payload: the physical directory of the web application, printed as E:webrootsSupplyExtranet, the last requested web application files such as Supply/ChangePassword.aspx, and per-request detail including the body of POST requests. For POST requests to Login/Login.aspx the body is the username and password, and Checkmarx confirms observing credentials shown in plaintext. Their judgement is that this is a high severity issue that can lead to compromise of sensitive information and online systems, and their fix is blunt: this feature should not be enabled in production environments. The generalisable hunt is to request the known diagnostic and backup filenames on every ASP.NET host.
+
+*Disproof:* If the trace feature is disabled in the production build or the handler requires the server's root authentication, or request-body logging redacts credential fields, then no other user's plaintext credentials are recoverable.
+
+**If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA claims, the forged response bypasses MFA and survives a password change on the impersonated object.**
+
+alicious actor who obtains that key forges responses and reaches the services for which AD FS acts as identity provider. The technique requires three elements: the token signing certificate and its private key, the Distributed Key Manager, DKM (29), master key held in AD DS and needed to decrypt the certificate, and the list of services concerned. 
+
+ The effect reaches beyond the internal estate. If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA claims, the forged response bypasses MFA and survives a password change on the impersonated object. The technique was used in the supply chain compromise involving SolarWinds in 2019 and has been used since. The guidance notes that a relying party can be configured to require MFA even in the presence of an identity provider claim, which closes that door. 
+
+ 
+ 
+ 
+ Event Source Signal 
+ 
+ 
+ 70 AD FS servers Certificate private key exported, the first step of the technique 
+ 307 AD FS servers Fede
+
+*Disproof:* Refuted when the relying party requires its own MFA step in addition to the identity provider's MFA claim, so the forged response alone does not authenticate. Settle it by presenting a forged MFA-asserting response to the relying party; if it prompts for MFA or denies access despite the trust, the bypass does not hold.
+
+**The msDS-KeyCredentialLink attribute, introduced with the Windows Server 2016 Domain Functional Level to support passwordless authentication including Windows Hello for Business, accepts key credentials.**
+
+uration, removing the Enrollee Supplies Subject flag, restricting standard user object permissions, removing the EDITF_ATTRIBUTESUBJECTALTNAME2 flag on the certificate authority, requiring certificate manager approval, removing EKUs that enable authentication, and the protection of the servers themselves, classified as Tier 0. 
+
+ Shadow Credentials 
+
+ This is the technique added in this revision. The msDS-KeyCredentialLink attribute, introduced with the Windows Server 2016 Domain Functional Level to support passwordless authentication including Windows Hello for Business, accepts key credentials. A malicious actor with sufficient permissions over an object adds their own key credential, authenticates by certificate and obtains a TGT as that object. 
+
+ Two properties make it a persistence technique as much as an escalation one. The key remains valid after the target object’s password changes. Multiple key credentials can coexist on a single object, so a legitimate key and a malicious one s
+
+*Disproof:* Refuted when adding a key credential to msDS-KeyCredentialLink for an object does not allow authentication as that object, or when the attribute is not present on the target object. Settle it by writing a test key credential with proper permissions and attempting certificate authentication; if the logon is rejected, the shadow-credential write is blocked.
+
+**For example, appending a new account at the end of a password file may allow an attacker to bypass authentication.**
+
+e or overwrite critical files that are used to execute code, such as programs or libraries. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ Modify Files or Directories 
+ 
+ 
+ 
+ 
+ 
+ 
+ Scope: Integrity 
+ 
+ 
+ 
+ The attacker may be able to overwrite or create critical files, such as programs, libraries, or important data. If the targeted file is used for a security mechanism, then the attacker may be able to bypass that mechanism. For example, appending a new account at the end of a password file may allow an attacker to bypass authentication. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ Read Files or Directories 
+ 
+ 
+ 
+ 
+ 
+ 
+ Scope: Confidentiality 
+ 
+ 
+ 
+ The attacker may be able read the contents of unexpected files and expose sensitive data. If the targeted file is used for a security mechanism, then the attacker may be able to bypass that mechanism. For example, by reading a password file, the attacker could conduct brute force password guessing attacks in
+
+*Disproof:* Refuted when appending a new account line to the password file does not create a working login or when the file is integrity-protected and appends are rejected. Settle it by appending a test account and attempting authentication with its password; if login fails or the file is unchanged, the bypass is not possible.
+
+**When designing an account lockout system, care must be taken to prevent it from being used to cause a denial of service by locking out other users' accounts.**
+
+he account is locked out for (lockout duration). 
+ 
+ Rather than implementing a fixed lockout duration (e.g., ten minutes), some applications use an exponential lockout, where the lockout duration starts as a very short period (e.g., one second), but doubles after each failed login attempt. 
+ 
+ Amount of time to delay after each account lockout (max 2-3, after that permanent account lockout). 
+ 
+ When designing an account lockout system, care must be taken to prevent it from being used to cause a denial of service by locking out other users' accounts. One way this could be performed is to allow the use of the forgotten password functionality to log in, even if the account is locked out. 
+ CAPTCHA ¶ 
+ The use of an effective CAPTCHA can help to prevent automated login attempts against accounts. However, many CAPTCHA implementations have weaknesses that allow them to be solved using automated techniques or can be outsourced to services that can
+
+*Disproof:* Refuted when the lockout design does not lock out other users' accounts on repeated failures - for example when lockout is keyed to source IP, includes CAPTCHA, or allows forgotten-password login while locked. Settle it by triggering failures against one account from one source and checking whether other accounts are affected; if legitimate users' accounts are not locked, the DoS vector is absent.
+
 ## Variations
 
 **Where several parties are hosted under one canonical root URI and separated only by an HTTP Basic realm, a credential accepted for one path is reusable at every other path on that origin, so the protection boundary is the origin rather than the resource.**
@@ -569,6 +651,30 @@ RFC 7235 states this as a security consideration rather than folklore: schemes r
 The bypass is an endpoint-scope mismatch, not the social engineering. In the device authorization grant flow, an attacker socially engineers someone into logging into an application with legitimate credentials; the service generates a token that is then obtained by the threat actor, giving the attacker control of the account, and the lures typically claim that the device code is a one-time password. Everything up to token issuance is the flow working as designed, and the same flow is available to sanctioned red teams. The failure that constitutes a bypass is downstream, where the authorization is honoured somewhere it does not belong. A documented certificate-authority case is exactly that shape: tokens that specify an ACME provisioner are accepted by non-ACME endpoints, because the ACME-specific endpoints throw an error indicating that token auth is not supported while other endpoints in the service perform token authorization depending on the provisioner used, and it does not seem that those endpoints were intended to work with ACME. The /sign endpoint there uses the provisioners AuthorizeSign method to validate the provided token. So the detection rule is: a device code flow is a phishing signal, an account-takeover signal, or a sanctioned test; it becomes a bypass finding only when a token minted under one authorization context is accepted by an endpoint that declares a different one. Name both the issuing provisioner and the accepting endpoint.
 
 *Disproof:* Every token issued by the device authorization flow is rejected by endpoints configured for a different provisioner, and acceptance is limited to the endpoints that declare that provisioner, showing no endpoint-scope mismatch exists.
+
+**An unauthenticated bind carrying a name but no password resolves to an anonymous authorization association, so it is an authentication bypass exactly when the application treats an anonymous-but-successful bind as an authenticated user.**
+
+Mechanism: An unauthenticated bind carrying a name but no password resolves to an anonymous authorization association, so it is an authentication bypass exactly when the application treats an anonymous-but-successful bind as an authenticated user. How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It is NOT a bypass when the application checks the bind DN it obtained back and rejects the empty or anonymous case, or when the directory is configured to require authentication; it IS a bypass when the application only inspects the bind result code and proceeds, because the connection is then authorised as anonymous.
+
+*Disproof:* It is NOT a bypass when the application checks the bind DN it obtained back and rejects the empty or anonymous case, or when the directory is configured to require authentication; it IS a bypass when the application only inspects the bind result code and proceeds, because the connection is then authorised as anonymous.
+
+**An authentication variant lets attackers gain access to sensitive data and functionality, because the authentication check can be bypassed or weakened.**
+
+Test procedure: record the access for an authenticated user as the baseline, then attempt the same access without authentication and compare the result against the baseline and against a public page as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Sensitive data returned without authentication that matches the authenticated baseline proves the variant.
+
+*Disproof:* Refuted when unauthenticated access is denied and differs from the authenticated baseline, so the variant did not grant access. The distinguishing check is the unauthenticated result versus the baseline.
+
+**A password transmission variant requires passwords only over TLS, because sending passwords over unencrypted transport exposes them.**
+
+Test procedure: record the login result over TLS as the baseline, then attempt login over plain HTTP and compare the result against the baseline and against a blocked plain login as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A login accepted over plain HTTP that matches the TLS baseline proves passwords were not restricted to TLS.
+
+*Disproof:* Refuted when plain HTTP login is blocked and the result matches the blocked control, so passwords required TLS. The distinguishing check is the plain login result versus the baseline.
+
+**An authentication variant guesses passwords at scale, so a login endpoint that does not throttle repeated requests allows an attacker to brute-force a weak password and enter another user's account.**
+
+The sub-form is brute-force authentication: authentication mechanisms are weak when they fail to adequately protect against brute-force attacks, and guessing a large number of common words can succeed. The probe sends a burst of login attempts with candidate passwords and compares the responses with a single-attempt baseline, verifying the variant when a guessed password authenticates and the burst was not throttled. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the burst is throttled or locked out and no guessed password authenticates, showing brute force is prevented.
 
 **A SAML relying party that validates a signature without pinning which element the signature must cover is vulnerable to XML signature wrapping, where a forged unsigned assertion is supplied alongside a legitimately signed one.**
 
@@ -617,6 +723,14 @@ The lookalike: you browse as an anonymous visitor, the server issues a session c
 The distinction that keeps this honest is between what an attacker can read and what an operator can read. The weakness requires the product to fail to prove an identity claim; a timing or message difference that the response body and status do not expose is a hardening observation, not a demonstrable enumeration channel. Hunt it as a channel test rather than a source-code judgement: submit a valid-format unknown identifier and a known-bad password, then a known-valid identifier with the same bad password, and compare status, body length, and time across many samples to separate a real signal from noise. Single-shot timing comparisons on a noisy network produce findings that do not survive a re-test, which is why the class is under-reported as often as over-reported.
 
 *Disproof:* It is a real enumeration channel if the two responses differ observably to the unauthenticated requester - a different status, a distinguishable body, a materially different response time after averaging, or a redirect difference. Note also that some differentials are legitimate: RFC 7235 describes 401 responses that carry a possibly new challenge, and browsers handling cross-origin images no longer trigger authentication dialogs, so a differential that depends on browser behaviour is not a server-side enumeration primitive.
+**Hypothesis:** A 403 returned after credentials are accepted is the specified response for valid-but-insufficient credentials and must not be filed as broken authentication, because authentication succeeded and authorization refused.
+- Invalidated by: It IS an authentication defect if the 403 is returned in place of a 401 when the credentials themselves are wrong or absent, because the client is then never invited to supply them and legitimate users are locked out - or if the application reveals the 403 only after it has already established a session, meaning the session was granted and then the response shape confused the test. Distinguish by whether any correct credential for that user can obtain access, not by the status code alone.
+- **Rejection rule:** A 403 returned after credentials are accepted is the specified response for valid-but-insufficient credentials and must not be filed as broken authentication, because authentication succeeded and authorization refused.
+
+**Hypothesis:** An OAuth device authorization grant that the resource owner completes in person at the verification endpoint the provider printed is the intended flow and is not an authentication bypass, because the grant is authorized by the account holder rather than captured from them.
+- Invalidated by: Refuted when the verification endpoint the grant was completed at is the identity provider's own published URI, and the account that approved is the account whose token was issued; where the approving human is the resource owner acting deliberately, no identity was claimed that the claimant could not already prove.
+- **Rejection rule:** An OAuth device authorization grant that the resource owner completes in person at the verification endpoint the provider printed is the intended flow and is not an authentication bypass, because the grant is authorized by the account holder rather than captured from them.
+
 **Hypothesis:** A session variable set before login and carried into the authenticated session makes the pre-login identity authoritative, so editing it yields an authentication bypass.
 - Invalidated by: The mutated variable is overwritten at the authentication transition rather than merged, so both sessions resolve to the credential just presented and the gated action stays denied; the variable was a locale or theme value with no authority.
 - **Rejection rule:** A pre-auth session variable is an authentication bypass only when it survives the login transition with authority: prove the post-login session resolves to a principal you did not authenticate as, or that an authorization-gated action newly succeeds. Presence and editability are not privilege.
@@ -639,6 +753,12 @@ Run the discriminating test in three steps against a session you control end to 
 
 *Disproof:* Refuted when the post-login session resolves to the principal whose credentials were just presented, the mutated variable is overwritten rather than merged at the authentication transition, and the authorization-gated action denied in the baseline remains denied; a session value that cannot survive authentication cannot produce an authority differential.
 
+**The canonical proof is a login query in which the username predicate is a real record and the password predicate is $ne with an empty value, because a successful login then demonstrates that the server-side filter's boolean logic was attacker-shaped rather than merely loose.**
+
+CWE-943 states the consequence that matters most: if the query expects to return exactly one administrative entity and an attacker changes which entities are returned, the application logic can pick a regular user's record and wrongly conclude the caller is an administrator. The $ne proof attacks exactly that. Because $ne matches all values that are not equal to a specified value, a filter of {username:'admin', password:{$ne:''}} authenticates as long as the admin's password field is non-empty - which it always is, since it is a hash. The evidence in a report is the returned session, the cookies, and the absence of any supplied password, together with the login-status differential between the operator payload and a wrong password. That combination, not the payload string itself, is the finding.
+
+*Disproof:* It is not exploitable if the application performs the credential check outside the database - a fetch-then-compare in application code, or an LDAP/AD bind - so the filter never encodes the password condition. It also fails if the account has no password field at all, in which case $ne matches every user rather than confirming anything about this one, and the returned identity must be verified before the claim is made.
+
 **To decide this case, observe: What refutes the finding is the case where the pre-login variable is cosmetic (a theme, a locale, a cart id that is re-keyed to the authenticated user) and the post-login session resolves solely from the credential that was just presented.**
 
 Derived from authn.fp_rule.preauth_session_variable_is_not_bypass, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -650,6 +770,12 @@ Derived from authn.fp_rule.preauth_session_variable_is_not_bypass, which states 
 Derived from authn.bypass.device_code_grant_accepted_by_a_non_intended_endpoint, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (authn.bypass.device_code_grant_accepted_by_a_non_intended_endpoint) states the full boundary.
+
+**Default password authentication is proved by logging in with a factory default password and receiving an authenticated session.**
+
+Mechanism: default passwords are known factory credentials, so logging in with a default password and receiving a session proves default password authentication. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the default password is rejected and the account requires a changed password before any session.
 
 **A mismatch between the character encoding a browser uses to transmit a credential and the encoding the server uses to compare it is a candidate authentication bypass that must be probed with encoded variants of a known-bad password.**
 
@@ -683,19 +809,34 @@ Not yet researched.
 
 ## References
 
+- **abnormal.ai** (research)
+  - <https://abnormal.ai/blog/how-threat-actors-evade-phish-resistant-security>
 - **academy.hackthebox.com** (docs)
   - <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations>
-- **blog.trailofbits.com** (writeup)
+  - <https://academy.hackthebox.com/course/preview/active-directory-powerview>
+- **blog.marcfredericgomez.com** (writeup)
+  - <https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/>
+- **blog.trailofbits.com** (docs)
   - <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/>
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
-- **cwe.mitre.org** (cwe)
+- **checkmarx.com** (docs)
+  - <https://checkmarx.com/blog/ericsson-sensitive-data-exposure-via-trace-axd/>
+- **claroty.com** (writeup)
+  - <https://claroty.com/blog/a-comprehensive-guide-to-exposure-management-for-cyber-physical-systems>
+- **cwe.mitre.org** (taxonomy)
+  - <https://cwe.mitre.org/data/definitions/22.html>
   - <https://cwe.mitre.org/data/definitions/287.html>
   - <https://cwe.mitre.org/data/definitions/862.html>
+  - <https://cwe.mitre.org/data/definitions/943.html>
 - **developer.mozilla.org** (writeup)
   - <https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication>
+- **developer.okta.com** (docs)
+  - <https://developer.okta.com/docs/concepts/saml/>
 - **docs.oasis-open.org** (standard)
   - <https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf>
+- **github.com** (research)
+  - <https://github.com/dmbs335/the-map/blob/main/02-auth/authentication-bypass-and-sso.md>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/account-takeover-methodology/account_takeovers_methods.md>
   - <https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md>
@@ -705,14 +846,37 @@ Not yet researched.
   - <https://netlas.io/blog/weaponized_rmm/>
 - **nginx.org** (writeup)
   - <https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html>
-- **portswigger.net** (taxonomy)
+- **openldap.org** (writeup)
+  - <https://www.openldap.org/doc/admin24/security.html>
+- **owasp.github.io** (reference)
+  - <https://owasp.github.io/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/07-Injection/06-LDAP_Injection>
+- **portswigger.net** (practitioner)
+  - <https://portswigger.net/kb/issues/00100500_ldap-injection>
   - <https://portswigger.net/web-security/access-control>
+  - <https://portswigger.net/web-security/authentication>
+  - <https://portswigger.net/web-security/file-path-traversal>
+  - <https://portswigger.net/web-security/nosql-injection>
   - <https://portswigger.net/web-security/oauth>
 - **proofpoint.com** (research)
   - <https://www.proofpoint.com/us/blog/threat-insight/access-granted-phishing-device-code-authorization-account-takeover>
-- **rfc-editor.org** (research)
+- **pushsecurity.com** (research)
+  - <https://pushsecurity.com/blog/mfa-downgrade-attacks>
+- **rfc-editor.org** (writeup)
+  - <https://www.rfc-editor.org/rfc/rfc4511.txt>
   - <https://www.rfc-editor.org/rfc/rfc7235.html>
+- **secportal.io** (research)
+  - <https://secportal.io/vulnerabilities/mfa-bypass>
+- **securelist.com** (research)
+  - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
 - **talosintelligence.com** (vendor_advisory)
   - <https://www.talosintelligence.com/vulnerability_reports/TALOS-2025-2242>
+- **workos.com** (research)
+  - <https://workos.com/blog/what-is-account-takeover>
+- **www.bleepingcomputer.com** (research)
+  - <https://www.bleepingcomputer.com/news/security/how-attackers-are-still-phishing-phishing-resistant-authentication/>
+- **xygeni.io** (practitioner)
+  - <https://xygeni.io/iw/sscs-glossary/what-is-ldap-injection/>
+- **zaproxy.org** (docs)
+  - <https://www.zaproxy.org/docs/alerts/10095/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

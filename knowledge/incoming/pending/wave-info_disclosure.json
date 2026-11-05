@@ -1,0 +1,101 @@
+{
+  "class_id": "info_disclosure",
+  "items": [
+    {
+      "item_key": "info_disclosure.test.robots_txt_and_directory_listing_disclosure",
+      "claim": "A robots.txt or directory listing that reveals paths to internal or backup files proves information disclosure when an unauthenticated request retrieves the listed file and its content is not publicly served.",
+      "kind": "test",
+      "body": "Send an unauthenticated request for the file named in robots.txt or the directory listing (for example /backup/ or /admin/) and compare the response against the same path requested without the listing. If the file returns internal content such as source code, configuration, or personal data, the disclosure is proved. Repeat the probe with a decoded or altered path to check whether the endpoint also reveals a file-existence oracle. Record the exact header and body bytes of both the baseline and the retrieval request.",
+      "disproof": "Not a finding if the listed file returns the generic 404 body for both the exact name and a random name, or if the listing is only a decoy honeypot that serves identical public marketing content to anonymous and authenticated callers.",
+      "hunting_value": 5,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "Revealing the names of hidden directories, their structure, and their contents via a `robots.txt` file or directory listing"},
+        {"url": "https://cwe.mitre.org/data/definitions/200.html", "source_type": "standards_body", "host": "cwe.mitre.org", "publisher": "cwe.mitre.org", "quote": "the code manages resources that intentionally contain sensitive information, but the resources are unintentionally made accessible to unauthorized actors"}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.test.error_message_table_or_column_name_leak",
+      "claim": "An error response that names a database table or column proves information disclosure, because it hands the tester schema knowledge that can be fed into an injection payload.",
+      "kind": "test",
+      "body": "Trigger each application error state with a malformed parameter (quote, overlong value, wrong type) and compare the endpoint, status code, and body bytes against the error-state baseline. If the response contains a table or column name, a SQL fragment, or a server path, that output is schema disclosure. Pair it with the injection differential: the same malformed request that echoes a table name should also change the response when a boolean condition is added.",
+      "disproof": "Not a finding if the message names only generic client-side field labels (for example 'invalid email') with no backend identifiers, and the same response is returned for a wrong-type probe as for a missing-field probe.",
+      "hunting_value": 5,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "Explicitly mentioning database table or column names in error messages"},
+        {"url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html", "source_type": "cheatsheet", "host": "cheatsheetseries.owasp.org", "publisher": "cheatsheetseries.owasp.org", "quote": "Below is an example of disclosure of a SQL query error, along with the site installation path, that can be used to identify an injection point"}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.validation.generic_error_message_pair",
+      "claim": "An application that returns distinct responses for different error states confirms information disclosure through observable discrepancy, even when no sensitive field is printed.",
+      "kind": "validation",
+      "body": "Capture a baseline response for a valid request, then replay the identical request with each error state varied one at a time (unknown identifier, invalid format, wrong type) and compare status code, body length, and timing. If two error states produce systematically different responses, the attacker gains an enumeration oracle. Verify the oracle is end-to-end (reproducible across ten replays) before reporting, and confirm it survives session-expiry and cache-busting headers.",
+      "disproof": "Not a finding if every error state returns the same byte-identical generic response from the same endpoint, or if the only difference is a per-request nonce or trace id that does not correlate with the probed state.",
+      "hunting_value": 4,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "if a website returns distinct responses when different error states occur, this can also allow attackers to enumerate sensitive data, such as valid user credentials"},
+        {"url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html", "source_type": "cheatsheet", "host": "cheatsheetseries.owasp.org", "publisher": "cheatsheetseries.owasp.org", "quote": "Using error messages that do not provide implementation details is important to avoid information leakage."}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.test.production_debug_diagnostic_feature_enabled",
+      "claim": "A production endpoint that serves a debugging or diagnostic feature proves information disclosure when the diagnostic output is reachable without an internal-only credential.",
+      "kind": "test",
+      "body": "Probe the conventional diagnostic paths (/debug, /actuator, /server-status, /phpinfo equivalents) with an unauthenticated request and compare the response header and body against a random 404 path. If the diagnostic endpoint returns server internals (stack traces, environment variables, configuration dumps), the finding is proved. Then verify exploitability by checking whether any disclosed credential or endpoint can be replayed from the outside.",
+      "disproof": "Not a finding if the diagnostic path returns 403 to unauthenticated callers and only serves its output over an internal-only interface, or if the response body is a static public status page with no internal data.",
+      "hunting_value": 5,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "Double-check that any debugging or diagnostic features are disabled in the production environment."},
+        {"url": "https://cwe.mitre.org/data/definitions/200.html", "source_type": "standards_body", "host": "cwe.mitre.org", "publisher": "cwe.mitre.org", "quote": "a different weakness or mistake indirectly inserts the sensitive information into resources, such as a web script error revealing the full system path of the program"}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.test.elicited_disclosure_via_malicious_interaction",
+      "claim": "Information disclosure that only appears when the website is interacted with in unexpected ways is proved by replaying the eliciting request and recording the unexpected response bytes.",
+      "kind": "test",
+      "body": "Client-side browsing often looks clean, so replay each discovered behavior with a direct request (crafted header, tampered parameter, unexpected method) and compare the raw response against the normal browsing baseline. If the elicited response contains technical details about the infrastructure or third-party frameworks, the disclosure is proved. Confirm the check with a second host or version of the product: the same eliciting request should produce the same disclosure class.",
+      "disproof": "Not a finding if the unexpected interaction only returns the standard WAF block page, or if the technical details shown are also published in the vendor's public documentation for the tested version.",
+      "hunting_value": 4,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "an attacker needs to elicit the information disclosure by interacting with the website in unexpected or malicious ways"},
+        {"url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html", "source_type": "cheatsheet", "host": "cheatsheetseries.owasp.org", "publisher": "cheatsheetseries.owasp.org", "quote": "Unhandled errors can assist an attacker in this initial phase, which is very important for the rest of the attack."}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.bypass.developer_comments_visible_in_production_markup",
+      "claim": "Developer comments left in production markup bypass the sensitive-data policy, because a comment mentioning an internal endpoint or secret makes the value reachable to any client.",
+      "kind": "bypass",
+      "body": "Retrieve each production page as an unauthenticated client and compare the rendered DOM against the raw response bytes; search the raw payload for comment syntax, TODO markers, and internal hostnames. If a comment names an internal API, a test credential, or a staging host, verify it by replaying that endpoint with the disclosed parameter and observing a differential response. Hash the proof by recording the exact comment text and the endpoint that answered.",
+      "disproof": "Not a finding if the comment contains only generic author credits with no endpoints, credentials, or internal hostnames, and the commented-out route returns 404 to every caller.",
+      "hunting_value": 4,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "developer comments in markup are sometimes visible to users in the production environment"},
+        {"url": "https://cwe.mitre.org/data/definitions/200.html", "source_type": "standards_body", "host": "cwe.mitre.org", "publisher": "cwe.mitre.org", "quote": "the code explicitly inserts sensitive information into resources or messages that are intentionally made accessible to unauthorized actors, but should not contain the information"}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.variant.hard_coded_api_keys_and_credentials_in_source",
+      "claim": "A hard-coded API key, IP address, or database credential in client source is a variant of information disclosure that leads directly to compromise when the secret is replayed.",
+      "kind": "variant",
+      "body": "Fetch the client-side JavaScript and source maps for the tested application and compare every discovered secret string against the production API: replay each candidate key or credential in a request header and compare the response status and body against a request without the header. If the replayed secret authenticates or returns data, the hard-coded disclosure is a live compromise, not a theoretical leak. Record which request header carried the secret and the differing response bytes.",
+      "disproof": "Not a finding if the identified string is a public publishable key scoped to a single demo tenant, and a replay from an unrelated endpoint returns the same unauthenticated response as the baseline.",
+      "hunting_value": 5,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "Hard-coding API keys, IP addresses, database credentials, and so on in the source code"},
+        {"url": "https://cwe.mitre.org/data/definitions/200.html", "source_type": "standards_body", "host": "cwe.mitre.org", "publisher": "cwe.mitre.org", "quote": "There are many different kinds of mistakes that introduce information exposures."}
+      ]
+    },
+    {
+      "item_key": "info_disclosure.variant.framework_version_disclosure_as_weaponisable_lead",
+      "claim": "A disclosed framework version is a variant of information disclosure that becomes a high-severity weapon when an old version with a known vulnerability is confirmed.",
+      "kind": "variant",
+      "body": "Record the disclosed framework and version from the X-Powered-By header, error page, and asset URLs, then compare that build against the vendor's patch records for the same version. If the disclosed version is fully patched, the item is a weak signal only. If the version matches a known-vulnerability advisory, replay the documented exploit against the endpoint in a test environment and compare the response against the fixed-version baseline to prove weaponisability.",
+      "disproof": "Not a finding as a standalone issue if the disclosed version is fully patched and no documented exploit for that build exists; the observation is then a hardening note, not a vulnerability.",
+      "hunting_value": 4,
+      "sources": [
+        {"url": "https://portswigger.net/web-security/information-disclosure", "source_type": "vendor_docs", "host": "portswigger.net", "publisher": "portswigger.net", "quote": "this could be the key information required to construct any number of other exploits"},
+        {"url": "https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html", "source_type": "cheatsheet", "host": "cheatsheetseries.owasp.org", "publisher": "cheatsheetseries.owasp.org", "quote": "Error handling is a part of the overall security of an application."}
+      ]
+    }
+  ]
+}

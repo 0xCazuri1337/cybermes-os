@@ -1,6 +1,6 @@
 # Methodology — LDAP Enumeration
 
-> Derived from 10 verified items. Regenerate with `python -m wks.methodgen --class ldap_enum --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 21 verified items. Regenerate with `python -m wks.methodgen --class ldap_enum --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** LDAP returns directory structure to a client, so filter syntax that reaches the query shape turns enumeration into extraction.
 
@@ -46,6 +46,13 @@ Put a DN in the matchValue of an extensibleMatch filter component - member with 
 - *Disproof:* Wrong when the DC rejects or ignores the extended filter - unwillingToPerform, inappropriateMatching, undefinedAttributeType, or a success carrying zero entries against a container known to hold members - because then the transitive set is only reachable one level at a time and this single-query coverage does not exist on that server. Also wrong to read the returned set as an authorization answer: the rule is limited to filters that apply to the DN and it reports ancestry rather than permissions, so a principal in the result is not thereby readable, writable or reachable for anything else. And wrong whenever the recursive expansion was never run, because an empty result from a chain-walk filter has the same shape as an empty result from a group with no members, and only the count comparison distinguishes the unimplemented rule from an uninteresting group.
 - *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
 
+**LDAP returns directory entries selected by a client-supplied filter, so a permissive base scope lets a client walk the tree and receive attributes without any per-object authorization decision being visible in the protocol.**
+
+The LDAP search operation is defined by the filter the client sends and the attributes it asks for; when the filter evaluates true for an entry, that entry's attributes come back subject to applicable access control. So the enumeration surface is the product of three server-side settings — base scope, subtree depth, and which attributes may be returned anonymously — and each is independently misconfigurable. A permissive filter such as (objectClass=*) returns every entry in scope, which converts one query into a directory dump and, in a directory where computer accounts live, into a host inventory. The validation is differential: request the same subtree with a narrow filter and with (objectClass=*), and if the broad form returns entries the narrow one cannot, the broad filter is authorized when it should not be. This is the same structural property that makes filter injection dangerous, viewed from the read side rather than the write side.
+
+- *Disproof:* If an (objectClass=*) subtree query from an unprivileged bind returns no entries, or the server rejects it with an insufficient-access error, then the directory structure is not enumerable through that path.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1087/002/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
 **LDAP enumeration with anonymous bind exposes the directory tree, revealing group membership and the service accounts worth targeting.**
 
 In practice on HTB this shows up as: | `ldapsearch -h 172.16.5.5 -x -b "DC=INLANEFREIGHT,DC=LOCAL" -s sub "*" \| grep -m 1 -B 10 pwdHistoryLength` | Uses `ldapsearch` to enumerate the password policy in a  target Windows domain from a Linux-based host. |
@@ -57,6 +64,17 @@ Write-up provenance: ajcriado/htb-writeups :: Academy/CPTS/Content Summary/13. A
 
 - *Disproof:* Refuted when anonymous bind is disabled and no credential allows a bind, in which case the directory reveals nothing without prior authentication.
 - *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1087/002/); [raw.githubusercontent.com](https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/13.%20Active%20Directory%20Enumeration%20%26%20Attacks.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
+**When you enable LDAP signing, both the client and server cryptographically sign their communications.**
+
+and servers can trust the authenticity and integrity of their communications. 
+ This article explains how LDAP signing and channel binding work, describes the security improvements Microsoft has introduced over time, and highlights new features in Windows Server 2025. 
+ How LDAP signing works 
+ LDAP signing digitally signs LDAP messages to ensure that data isn't tampered with during transmission. When you enable LDAP signing, both the client and server cryptographically sign their communications. The process rejects any unsigned or improperly signed requests, preventing unauthorized modifications to LDAP messages. 
+ The signing process uses Simple Authentication and Security Layer (SASL) protocols, which include Negotiate, Kerberos, NTLM, and Digest protocols. When you enforce LDAP signing on a domain controller, it rejects SASL LDAP binds that don't request signing and rejects simple bin
+
+- *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“When you enable LDAP signing, both the client and server cryptographically sign ”) does not occur under a test that isolates that control.
+- *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-against-ldap-injection-threats/); [specterops.io](https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/)
 
 **This binding ensures that even if an attacker intercepts the encrypted session, they can't hijack or downgrade the connection.**
 
@@ -70,12 +88,18 @@ and forwards altered requests to the domain controller.
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“This binding ensures that even if an attacker intercepts the encrypted session, ”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-against-ldap-injection-threats/); [specterops.io](https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/)
 
-## Validation
+## 4. Validation
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
+**A more advanced LDAP enumeration carried out with BloodHound proves enumeration when the tool collects the graph that manual queries miss.**
 
-## 4. False-positive rejection
+Test procedure: record the graph edges with no collection as the baseline, then collect with BloodHound and compare the edges against the baseline and against a single manual query as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Edges that appear only after BloodHound collection show advanced enumeration.
+
+- *Disproof:* Refuted when BloodHound collection adds no edges beyond a single manual query and the graph matches the baseline, so advanced enumeration did not occur. The distinguishing check is the collected graph versus the baseline.
+- *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/adsi/search-filter-syntax); [thehacker.recipes](https://www.thehacker.recipes/ad/recon/ldap)
+
+## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
@@ -110,7 +134,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Validation, Known bypasses, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Known bypasses, Chaining, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

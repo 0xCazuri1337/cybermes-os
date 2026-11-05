@@ -1,6 +1,6 @@
 # Methodology — Web Cache Deception
 
-> Derived from 10 verified items. Regenerate with `python -m wks.methodgen --class cache_deception --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class cache_deception --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A cache stores a personalised response under a key that other users can request.
 
@@ -33,9 +33,37 @@ The mechanism has two halves and both must be present. Cache half: the cache key
 - *Disproof:* The claim is wrong, and this is not cache deception, if the origin refuses or strips the unkeyed input rather than reflecting it into the body; the response carries a Vary that includes the reflected header and the cache honours it, so the poisoned response is stored under a different key; the response carries Cache-Control: private or no-store, or the request carried a session the shared cache refuses to store; the canary never reappears on a clean fetch from a second session; or the appended path suffix is routed by the origin to a handler that ignores the dynamic segment entirely. Reproduce the cross-identity read before calling it deception.
 - *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations); [portswigger.net](https://portswigger.net/web-security/host-header/exploiting)
 
+**5.8% of Tranco Top 50k sites have caches that send no `Age`/`X-Cache` headers; paired HTTP/2 multiplexed requests (cache-busted vs not) reveal caching by timing (89.6% accuracy), and 1,020 of those hidden caches are WCD-susceptible. DIGEST validation assumes visible cache headers.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CD-3 Hidden-cache timing detection (2024)
+
+- *Disproof:* ** Paired timing shows no consistent cache-busted vs non-busted delta (statistical test negative), or the deceptive URL is never served from cache to a second identity.
+- *Evidence:* high_confidence — [dl.acm.org](https://dl.acm.org/doi/10.1145/3678890.3678931); [github.com](https://github.com/Golim/hidden-web-caches-discovery)
+
+**A cache rule like `/share/*` (path-prefix, not extension) caches anything under that prefix; the CDN does not decode/normalize `%2F..%2F` but the origin does, so `/share/%2F..%2Fapi/auth/session` is cached under `/share/` yet serves `/api/auth/session` — leaking auth tokens (ChatGPT ATO). Escapes the rule's intended scope, not just a static-extension trick.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CD-1 Wildcard cache deception via encoded traversal (2024)
+
+- *Disproof:* ** CDN and origin both decode/normalize identically, or the cache rule requires a real static extension / the traversal returns 404 and is not cached; a second anonymous request does not return the victim token.
+- *Evidence:* high_confidence — [nokline.github.io](https://nokline.github.io/bugbounty/2024/02/04/ChatGPT-ATO.html); [portswigger.net](https://portswigger.net/research/top-10-web-hacking-techniques-of-2024)
+
+**Delimiters (`$`, `;`, `%23`, `%3f`, `%0a`, `%00`) that are delimiters on the origin but not the cache (or vice-versa) let a static-directory rule (`/assets/`, `/static/`) match while the origin resolves `/assets/..%2fprofile` to the dynamic profile — full confidentiality compromise, incl. Nginx-behind-Cloudflare and Azure cases. Distinct from DIGEST's single `;` variant.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CD-2 Static Path Deception / Cache Key Confusion via delimiters (2024)
+
+- *Disproof:* ** Cache and origin share identical delimiter parsing and dot-segment resolution; the deceptive URL is not stored or the anonymous replay returns a public/login page, not the private body.
+- *Evidence:* high_confidence — [infocondb.org](https://infocondb.org/con/def-con/def-con-32/gotta-cache-em-all-bending-the-rules-of-web-cache-exploitation); [portswigger.net](https://portswigger.net/research/gotta-cache-em-all)
+
 ## 3. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**An unauthenticated probe whose path differs from a user's request only by a decoy suffix, yet returns that user's response body from a shared cache, proves cache deception.**
+
+Step: with a valid session cookie, request the private endpoint and capture the response body as a baseline, then replay the same request with the cookie removed and a path suffix such as /x.css appended, comparing the two responses and the Age or X-Cache headers on both. The claim is proven when the unauthenticated probe returns the baseline body while the origin would have answered 401 for that same path without the suffix, because the cache key is the request method and target URI and many shared caches use only the URI, so a suffix maps to a different stored entry. A missing or cache-bypassing Age header, or an origin that returns 401 for the suffixed path directly, means the probe proved nothing about the cache.
+
+- *Disproof:* If the suffixed unauthenticated probe returns 401, an empty body, or a response with no Age header from a shared cache, then no cache deception is present and the difference was ordinary authorization.
+- *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/specs/rfc9111.html); [portswigger.net](https://portswigger.net/web-security/web-cache-deception); [w3.org](https://www.w3.org/TR/fetch-metadata/)
 
 **Web cache deception is proved by a second request for the same URL, made with a different or absent session, returning the first client's data — the shared cached object is the evidence, not the fact that the URL contains an extension.**
 
@@ -47,6 +75,19 @@ Mechanism: Web cache deception is proved by a second request for the same URL, m
 ## 4. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**Reject a cache_deception finding until it is distinguished from the adjacent behaviour this class also covers. "When a shared cache keys only on method and target URI and the origin varies a personalised page on an unkeyed input, one attacker-requested URI stores the attacker's own rendered session for every later visitor, converting a cache-key..." and "When a cache keys only on method and target URI while the origin varies its response on an unkeyed request header or a path segment below a dynamic one, requesting an attacker-chosen suffix under a victim-visible URI stores the attacker's..." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: When a shared cache keys only on method and target URI and the origin varies a personalised page on an unkeyed input, one attacker-requested URI stores the attacker's own rendered session for every later visitor, converting a cache-key...
+
+Adjacent behaviour that produces the same observable result: When a cache keys only on method and target URI while the origin varies its response on an unkeyed request header or a path segment below a dynamic one, requesting an attacker-chosen suffix under a victim-visible URI stores the attacker's...
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "When a cache keys only on method and target URI while the origin varie" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations); [httpwg.org](https://httpwg.org/specs/rfc9111.html); [portswigger.net](https://portswigger.net/web-security/web-cache-deception)
 
 **A repeat request for a public, unauthenticated, immutable asset returning an Age header and a CDN edge name is the caching layer working as designed, not cache deception: nothing in the response is personalised to the requester.**
 
@@ -62,12 +103,18 @@ Mechanism: Appending a fake static extension to a path and getting a 200 is not 
 - *Disproof:* The rule is wrong when the origin serves the same dynamic content for any path that merely looks static — a single-page app shell, a catch-all rewrite, or a server that ignores unknown extensions — in which case the cached object is the authenticated user's page and the deception is real even though nothing about the path was ever a static file.
 - *Evidence:* high_confidence — [developers.cloudflare.com](https://developers.cloudflare.com/cache/how-to/configure-cache-status-code/); [httpwg.org](https://httpwg.org/specs/rfc9111.html)
 
-## Known bypasses
+## 5. Known bypasses
 
-_No verified bypass items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
 
+**An origin-side rule that refuses to serve responses for paths ending in a static extension closes the naive deception payload but not the same attack through a catch-all route, because a rewrite that maps every unmatched path to the application handler still returns the user's page under a cacheable URL.**
 
-## 5. Chaining
+Mechanism: An origin-side rule that refuses to serve responses for paths ending in a static extension closes the naive deception payload but not the same attack through a catch-all route, because a rewrite that maps every unmatched path to the application handler still returns the user's page under a cacheable URL. How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The rule is false when the application genuinely has no catch-all and returns its own 404 for unknown static-looking paths, or when the cache key itself includes the path in a way that cannot be reused — then the naive payload and its variants both fail and the allowlist holds.
+
+- *Disproof:* The rule is false when the application genuinely has no catch-all and returns its own 404 for unknown static-looking paths, or when the cache key itself includes the path in a way that cannot be reused — then the naive payload and its variants both fail and the allowlist holds.
+- *Evidence:* high_confidence — [developers.cloudflare.com](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/); [httpwg.org](https://httpwg.org/specs/rfc9111.html); [portswigger.net](https://portswigger.net/web-security/web-cache-deception)
+
+## 6. Chaining
 
 _How this class escalates when combined with others. Each step is anchored to a promoted item._
 
@@ -85,7 +132,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Known bypasses, Impact.
+These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

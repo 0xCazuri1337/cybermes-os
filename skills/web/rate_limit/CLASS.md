@@ -107,6 +107,24 @@ This is the availability face of throttling. The defensive control and the attac
 
 *Disproof:* Refuted if the lockout is applied per source address rather than per account, or if the response never confirms that a named account has been locked, or if a working recovery path remains available to the account owner for the whole lockout period.
 
+**** A limiter that keys on `X-Forwarded-For` (or `X-Real-IP`, `Forwarded`, `X-Originating-IP`) without confirming the request arrived from a configured trusted proxy lets the attacker present a fresh address per request and reset the bucket every time.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: L1 — `X-Forwarded-For` / `Forwarded` / `X-Real-IP` trust without trusted-proxy validation
+
+*Disproof:* ** If rotating `X-Forwarded-For` / `Forwarded` / `X-Real-IP` values never resets the counter (same throttle at the same total request count regardless of header) and spoofed headers from an untrusted source are ignored, there is no header-trust bypass.
+
+**** A path-scoped limiter keyed on the raw request path and a router that normalises afterwards (case-folding, `//` collapse, `/.`/`/..`, trailing slash) hands out a fresh bucket per raw variant while routing every variant to the same sensitive handler.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: L2 — URI-normalisation bypass (case, trailing slash, double slash, dot-segments against path-scoped limiters)
+
+*Disproof:* ** If `/api/login`, `/api/Login`, `/api/login/`, `//api/login`, `/api/./login` all draw from the same bucket (aggregate count throttles at the documented ceiling), there is no normalisation bypass.
+
+**** A limiter that keys on `user_id` (or IP) taken from the first occurrence of a parameter while the application logic consumes the last occurrence (or vice versa) lets `?user=victim&user=attacker` straddle two buckets and halve the effective guardrail on sensitive operations.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: L3 — Parameter-pollution / cache-key confusion to split the rate-limit key
+
+*Disproof:* ** If parameter-polluted requests (`?user=a&user=b` in either order) are consistently keyed to the same identity the app acts on and allowlisted total requests across the polluted group still throttles at the normal ceiling, there is no pollution key-split.
+
 ## Variations
 
 **Rate limiting keyed on source IP is bypassable by proxy rotation or spoofed, client-controlled headers so the attacker never trips a single counter.**
@@ -120,6 +138,30 @@ A limiter whose counter is key on the source IP address fails the OWASP 'fail cl
 A single HTTP request carrying N logical operations defeats per-request throttling entirely: GraphQL alias-based batching (N queries in one POST), JSON array endpoints that accept a batch of items instead of one, and HTTP parameter pollution where a rate limiter keys on the first occurrence of a parameter while the backend iterates the duplicate keys. OWASP API4:2023 separates a global request throttle from a per-operation throttle, and batching defeats both by issuing N logical requests in 1 physical request. The 0xHavBay writeup documents alias-based GraphQL batching (100+ operations in one request) and the API Gateway vs Backend precedence variant, where the gateway picks the first id and the backend picks the last.
 
 *Disproof:* The bypass fails when each logical operation carries its own per-operation counter, when the batch endpoint is itself subject to the same global throttle, or when the server detects and rejects oversized batches before applying the per-operation limit.
+
+**A rate limit configured to throttle over-maximum requests while allowing requests at a lower rate creates a variant where a brief spike is tolerated but a sustained burst is mitigated, because the decision follows the current observed rate.**
+
+Test procedure: record the response for a brief spike as the baseline, then sustain a burst past the maximum and compare which requests pass and which are throttled against a slow control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A brief spike that is fully blocked the same as a sustained burst shows the rule blocks rather than throttles.
+
+*Disproof:* Refuted when a brief spike is blocked identically to a sustained burst with no allowance at a lower current rate, so the rule blocks rather than throttles. The distinguishing check is the behaviour for the brief spike versus the sustained burst at the same configured maximum.
+
+**API rate limit bypass via header is a variant where a rate limiting header such as X-Forwarded-For can be spoofed to reset the per-IP rate limit counter.**
+
+Mechanism: rate limiting keyed by a client-supplied header lets an attacker rotate that header value to bypass the rate limit for each new value. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when rotating the client header value does not reset the counter and the rate limit still triggers for the same authenticated account.
+
+**Distributed rate limit bypass is a variant where rate limiting per single IP can be bypassed by distributing requests across many source IPs.**
+
+Mechanism: rate limiting that counts per single IP is bypassed when requests are distributed across many IPs, each staying under the per-IP rate limit. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the rate limit is enforced per account or globally and distributed requests still trigger throttling for that account.
+
+**A rate limiting variant distributes requests across many source addresses, so a per-IP throttle never triggers and a login endpoint can be brute-forced at aggregate speed.**
+
+The sub-form is distributed rate-limit bypass: rate limiting can be based on offending IPs, so limiting by a single source address fails when requests originate from many addresses. The probe sends login attempts from multiple source addresses and compares the throttle response with a single-source baseline, verifying the variant when the distributed attempts remain unthrottled while the single source is throttled. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the distributed attempts are throttled at the account or endpoint level and match the single-source baseline, showing limiting is not per-IP only.
 
 ## Technology / Framework Considerations
 
@@ -162,14 +204,59 @@ Why this is worth checking before reporting: both are recorded in this class as 
 Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
 
 *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "A high volume of failed logon attempts followed by a single success fr" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+**Hypothesis:** A 200 on the 101st login attempt proves there is no rate limiting
+- Invalidated by: the later attempts returned 429 with a retry delay and a progressively slower response, so throttling was in effect despite the early 200s
+- **Rejection rule:** a 200 early in a burst is not the absence of limiting; require the later attempts in the same burst to remain unthrottled before claiming no rate limit
+
+**Hypothesis:** A lockout after 5 failures proves the account can be locked out by anyone
+- Invalidated by: the legitimate owner next correct login succeeded and the lockout applied only to the tester source address, so no account-wide lockout was reachable
+- **Rejection rule:** a lockout signal is not an account lockout until the owner own correct login is denied; test the owner session, not just the attacker
+
+**Hypothesis:** A captcha appearing after a few failures proves brute force is prevented
+- Invalidated by: the captcha was required on every subsequent attempt and submissions without it were rejected, so the control actually gated the login endpoint
+- **Rejection rule:** a captcha appearance is not prevention; require automated attempts without solving it to be rejected before claiming brute force is prevented
+
+**Hypothesis:** Different response times for valid and invalid usernames prove username enumeration
+- Invalidated by: the response times overlapped across repetitions and both paths performed the same password check, so the timing difference was noise not enumeration
+- **Rejection rule:** a single timing sample is not enumeration; require a consistent, repeatable differential between valid and invalid accounts before reporting
 
 ## Validation
+
+**Per-resource request counting that keys limits on a single resource, the whole server, or a set of servers distinguishes a targeted limit from a global throttle, because the key determines which bursts share a bucket.**
+
+Test procedure: record the response for concurrent requests to a single resource as the baseline, then repeat the burst against a second resource and against the whole server and compare which bucket throttles first against a low-rate control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A limit that throttles the second resource when only the first was burst shows the key was global rather than per-resource.
+
+*Disproof:* Refuted when bursts against distinct resources share one bucket and throttle together while the server-wide rate is low, so the limiting key is global rather than per-resource. The distinguishing check is which resource receives the throttled response when only one resource was bursted.
+
+**Exceeding the subscription call rate that returns 429 Too Many Requests proves the API rate limit is enforced, because the caller inside the rate receives success while the caller over the rate receives the throttled status.**
+
+Test procedure: record the response for calls inside the subscription rate as the baseline, then exceed the call rate and compare the status and retry header against the baseline and against a zero-call control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A subscription that exceeds the configured rate without a 429 response shows the policy was not applied to that subscription.
+
+*Disproof:* Refuted when calls past the subscription rate still receive success responses with no 429 or retry interval signal, so the policy was not enforced. The distinguishing check is the status for over-rate calls versus the inside-rate baseline.
+
+**Login throttling that enforces a maximum number of password attempts blocks credential guessing because repeated failures trigger a throttled response instead of another password check.**
+
+Test procedure: record the response for a single failed login as the baseline, then submit repeated failed logins past the stated maximum and compare the status and lockout or throttling response against the baseline and against a successful login as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A throttled login that still returns the same success-path response as the baseline shows the limit was not enforced at that endpoint.
+
+*Disproof:* Refuted when repeated failed logins past the maximum still receive a normal password check response with no throttling or lockout signal, so the attempt cap was not enforced. The distinguishing check is the response status and body for the over-limit attempts versus the baseline single-failure response.
+
+**A 429 Too Many Requests status proves rate limiting is enforced when a client exceeds the configured request rate, because the status changes from success to throttled after the threshold.**
+
+Test procedure: record the response for a request inside the limit as the baseline, then send requests past the configured rate and compare the status code and retry signal against the baseline and against an untouched endpoint as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A burst that never yields 429 while other traffic continues shows the limit is missing at that endpoint.
+
+*Disproof:* Refuted when requests past the configured rate still receive a success status with no 429 or throttling signal, so the endpoint did not enforce a limit. The distinguishing check is the status for the over-rate burst versus the inside-limit baseline.
 
 **A rate limiter built on a fixed-window counter zeroes its tally when the window rolls rather than carrying it forward, so a client that spends its full allowance in the last seconds of one window and again in the first seconds of the next delivers close to twice the documented per-period allowance inside a fraction of the period, and no single window ever exceeds the ceiling.**
 
 The counter is keyed to the period, not to the request: a fixed-window limiter divides time into discrete blocks, increments one counter per block, and zeroes that counter when the next block starts, so nothing carries across the boundary and the control is per-window rather than per-interval. Test it by differential burst, not by a single probe. Read the documented limit N and period P from the endpoint's own documentation or from a remaining-quota or Retry-After response header, then send a baseline burst of N requests placed entirely inside one window and record how many succeed. Repeat the same N-request burst so that it straddles the boundary (N in the last instants of one window, N in the first instants of the next) and compare the totals. A window reset is confirmed when the straddling run returns roughly 2N successes while no individual window's tally exceeded N, and it is confirmed again when a remaining-quota header jumps back to its full value at the boundary instead of decaying continuously across it. Report the ratio of straddling throughput to mid-window throughput rather than the mere presence of a limit: a fixed-window limiter still refuses once its own counter fills, so one unrepeated burst never shows the weakness, and the same ratio is what distinguishes a rolling-window or token-bucket implementation that holds its state across the boundary.
 
 *Disproof:* Refuted if the straddling burst is refused at exactly the count a mid-window burst of the same size is refused, or if a remaining-quota or reset indicator on the endpoint response never returns to full at any boundary and instead decays continuously across it, or if the limiter's state survives the boundary as a token bucket or a sliding-window log. A token bucket whose burst capacity is at least N also passes a 2N burst, so the disproof is the refill behaviour across the boundary, not the refusal count.
+
+**Login rate limiting is proved by submitting repeated failed login attempts and observing whether the server throttles, locks, or delays after a threshold.**
+
+Mechanism: rate limiting on login should throttle repeated failed attempts, so a sequence of failed logins that never throttles shows missing rate limiting. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when repeated failed logins trigger a 429, CAPTCHA, or account lock after a small number of attempts, matching the throttling baseline.
 
 ## Impact
 
@@ -189,16 +276,23 @@ Not yet researched.
   - <https://attack.mitre.org/techniques/T1110/>
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/770.html>
 - **cyber-security.wiki** (writeup)
   - <https://cyber-security.wiki/docs/application-security/Web-Rate-Limiting/>
+- **dev.to** (research)
+  - <https://dev.to/rxkov/rate-limiting-fails-in-production-because-it-counts-the-wrong-dimension-61c>
+  - <https://dev.to/rxkov/working-rate-limiters-key-on-raw-paths-routers-normalize-after-3o1p>
 - **developer.konghq.com** (docs)
   - <https://developer.konghq.com/plugins/rate-limiting>
   - <https://developer.konghq.com/plugins/rate-limiting-advanced>
+- **developers.cloudflare.com** (docs)
+  - <https://developers.cloudflare.com/waf/rate-limiting-rules/>
 - **en.wikipedia.org** (docs)
   - <https://en.wikipedia.org/wiki/Rate_limiting>
-- **github.com** (primary)
+- **github.com** (research)
+  - <https://github.com/Turbootzz/vaultwarden-secrets-api/issues/29>
   - <https://github.com/aj-omanai/1st/blob/main/anthropic-cybersecurity-skills/skills/performing-api-rate-limiting-bypass/SKILL.md>
   - <https://github.com/aw-junaid/bug-bounty/blob/main/resources/cheatsheets/API%20Security.md>
 - **havbay.gitbook.io** (writeup)
@@ -208,9 +302,16 @@ Not yet researched.
   - <https://learn.microsoft.com/en-us/azure/architecture/patterns/throttling>
 - **owasp.org** (taxonomy)
   - <https://owasp.org/API-Security/editions/2023/en/0xa4-unrestricted-resource-consumption/>
+- **payloadplayground.com** (research)
+  - <https://payloadplayground.com/blog/rate-limit-bypass-techniques>
+  - <https://payloadplayground.com/cheatsheets/rate-limit-bypass>
+- **raw.githubusercontent.com** (standard)
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/generic-methodologies-and-resources/pentesting-network/README.md>
+- **red.tymyrddin.eu** (research)
+  - <https://red.tymyrddin.eu/docs/grounds/api/notes/evade>
 - **redis.io** (docs)
   - <https://redis.io/tutorials/howtos/ratelimiting>
-- **rfc-editor.org** (rfc)
+- **rfc-editor.org** (standard)
   - <https://www.rfc-editor.org/rfc/rfc6585>
   - <https://www.rfc-editor.org/rfc/rfc7231>
 - **upstash.com** (docs)

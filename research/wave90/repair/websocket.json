@@ -1,0 +1,64 @@
+{
+ "items": [
+  {
+   "item_key": "websocket.bypass.missing_per_message_authentication",
+   "kind": "bypass",
+   "claim": "When handshake or transport authentication is present but individual WebSocket frames carry no second authorization check, a connected client can submit privileged frames such as deleteUser or getSecretConfig that the server would reject if sent over HTTP.",
+   "body": "Mechanism: a low-privilege socket that passed the handshake can keep the channel open and send write frames the data model reserves for higher roles. The handshake auth is a one-time gate; without per-message auth the server trusts the connection as a proxy for the requester's identity. How to apply it: open a socket as a low-privilege account, then attempt privileged mutations and observe success. Boundary: not a bypass when every message is independently re-authorized against the session, and not exploitable when frames are signed or encrypted per-message so an observer cannot forge them.",
+   "disproof": "Refuted when every message is independently re-authorized against the session, or when the server rejects frames that request privileged actions without proof of entitlement.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/websockets",
+     "quote": "If you choose to clone a connected WebSocket or reconnect to a disconnected WebSocket, then the wizard will show full details of the WebSocket handshake request, which you can edit as required before the handshake is performed.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "websocket.bypass.proxy_reachable_websocket_endpoints_need_the_same_auth_as_http_routes",
+   "kind": "bypass",
+   "claim": "A reverse proxy that routes HTTP endpoints through authentication can leave a WebSocket upgrade path outside that same authentication layer, so the bypass is demonstrated by finding an upgrade path the proxy forwards while the sibling HTTP route returns 401.",
+   "body": "Mechanism: A reverse proxy that routes HTTP endpoints through authentication can leave a WebSocket upgrade path outside that same authentication layer, so the bypass is demonstrated by finding an upgrade path the proxy forwards while the sibling HTTP route returns 401. How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It is not a bypass when the proxy applies the same authentication rule to the upgrade request as to normal routes, or when the application independently authenticates and authorises every message after the handshake rather than trusting the connection to be pre-authorised.",
+   "disproof": "It is not a bypass when the proxy applies the same authentication rule to the upgrade request as to normal routes, or when the application independently authenticates and authorises every message after the handshake rather than trusting the connection to be pre-authorised.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/websockets",
+     "quote": "Intercepting and modifying WebSocket messages You can use Burp Proxy to intercept and modify WebSocket messages, as follows: Open Burp's browser.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "websocket.bypass.query_string_token_survives_log_and_proxy",
+   "kind": "bypass",
+   "claim": "Passing the session credential in the WebSocket URL query string bypasses every header-stripping and referrer-policy control, because URLs are recorded verbatim in proxy, server and browser history even where the same token would never be logged as a header.",
+   "body": "Connect to wss://host/ws?token=<captured access token>, then enumerate the places that copy the request line: the reverse proxy access log, the application log, browser history, and any monitoring or crash reporter that records URLs. Grep each for the token value. A single hit is the bypass, because a credential in a log is a credential a log reader can replay. Contrast it with the header case on the same target: a token sent in a header appears in no URL field, so the difference between the two placements is the finding, not the mere presence of a token.",
+   "disproof": "The bypass is not demonstrated if the token never appears in any log, proxy record, history entry or telemetry field you can reach, or if the server rejects query-string credentials outright at the upgrade. It also does not apply where the credential is single-use, short-lived and audience-bound, because its theft then yields nothing beyond the attacker's own session.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/websockets",
+     "quote": "You can determine that WebSockets are being used by using the application and looking for entries appearing in the WebSockets history tab within Burp Proxy.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "websocket.bypass.socketio_namespace_room_authorization_bypass",
+   "kind": "bypass",
+   "claim": "A socket.io server that only validates the initial handshake but does not enforce per-namespace and per-room permission checks lets a low-privilege socket join a privileged namespace or another user's room.",
+   "body": "Mechanism: socket.io routes messages by namespace and room. If the authenticating middleware only runs at connection time, a socket that connects as a guest can still call server-side callbacks for a privileged namespace or subscribe to a room belonging to another user. How to apply it: enumerate namespaces, attempt to join each room, and send a privileged event as a low-privilege socket. Boundary: not exploitable when authorization is checked on every callback, when rooms are scoped to the session or project, and when namespace access is itself role-gated.",
+   "disproof": "Refuted when join and leave handlers enforce per-namespace/per-room permission checks, and when privileged namespaces require a role that the handshake does not grant.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/websockets",
+     "quote": "WebSockets security vulnerabilities In principle, practically any web security vulnerability might arise in relation to WebSockets: User-supplied input transmitted to the server might be processed in unsafe ways, leading to vulnerabilities such as SQL injection or XML external entity injection.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  }
+ ]
+}

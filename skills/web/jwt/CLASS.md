@@ -66,12 +66,6 @@ Base64url-decode the header of every token the target issues, record the `alg` v
 
 *Disproof:* The `alg:none` token is rejected with 401/403 or an 'invalid signature' response, identical to a token whose payload was tampered with.
 
-**A convincing observation for this class is: Define acceptance before testing: HTTP 200, a redirect into an authenticated area, a Set-Cookie establishing a session, or an API response body containing another user's data.**
-
-Derived from jwt.validation.rejection_is_not_a_finding, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.
-
-*Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (jwt.validation.rejection_is_not_a_finding) states the full boundary.
-
 **A convincing observation for this class is: The first is the exception: a library that raises on an unsupported alg is doing exactly what RFC 8725 requires, and a tester who reads a stack trace in the response body as partial success has inverted the meaning.**
 
 Derived from jwt.fp_rule.a_library_raising_an_error_is_a_reject_not_a_bypass, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.
@@ -98,6 +92,24 @@ Pull the full JWKS and enumerate every `kid` (current, previous, partner-tenant,
 
 *Disproof:* Only keys bound to the validated issuer and current key version verify; retired and foreign `kid` values yield a lookup failure and a rejected token.
 
+**`b64:false` token parsed differently by gateway vs RS (split-brain) or nested JWE inflates to OOM.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: `b64:false` (RFC 7797) + JWE zip decompression bomb (CVE-2024-33664)
+
+*Disproof:* Library rejects b64 in JWT, limits decompressed size/recursion.
+
+**Token with `crit:["exp"]+unknown ext` accepted despite unimplemented extension.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: `crit` must-understand bypass (2025-2026 CVEs)
+
+*Disproof:* Verifier rejects any crit entry not in implemented allowlist, incl. empty/duplicate/spec-name.
+
+**ES256 token downgraded to HS256 signed with EC public key material accepted.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: EC→HS algorithm confusion (CVE-2024-33663, python-jose 3.4.0 fix)
+
+*Disproof:* Verifier pins alg-family per key type; HS256 with EC key rejected.
+
 ## Variations
 
 **When one issuer mints more than one kind of JWT, the validation rules for those kinds must be mutually exclusive; overlapping rule sets let a token of one kind be presented where another kind is expected.**
@@ -112,6 +124,48 @@ Iterate over case variants (`none`, `None`, `NONE`, `nOnE`), encodings (URL-enco
 
 *Disproof:* All case and encoding variants of the `none` header are rejected identically to a well-formed signature error, and no variant authenticates.
 
+**A JWT variant sets the alg parameter to none, so a token with no signature is accepted as authenticated because the server trusts the user-controllable algorithm header instead of verifying a signature.**
+
+The sub-form is the unsigned-token variant: JWTs can be left unsigned with alg set to none, indicating an unsecured JWT, and servers that trust the header accept it. The probe sends a token with alg none and a modified payload, comparing the response with a properly signed token baseline, verifying the variant when the unsigned token is accepted as the modified identity. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the unsigned token is rejected and the signed baseline is the only accepted form, showing the parser requires a signature.
+
+**A JWT variant confuses issuer and audience, so a token signed by one issuer is accepted by another service because the verifier checks only the signature and expiration and never compares iss and aud.**
+
+The sub-form is issuer/audience confusion: where a key speaks for more than one issuer or recipient, a verifier that checks only signature and expiration accepts any token that key signed whatever iss and aud it carries. The probe presents a token issued for a different audience and compares the acceptance response with a correctly scoped token baseline, verifying the variant when the wrong-audience token is accepted. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the wrong-audience token is rejected on iss or aud comparison, showing the verifier binds the token to its intended issuer and audience.
+
+**A JWT variant injects a self-signed key through the jwk header parameter, so the server verifies the forged token with the attacker's embedded public key instead of a trusted key.**
+
+The sub-form is jwk injection: misconfigured servers use any key embedded in the jwk parameter, so the attacker signs a modified token with their own private key and embeds the matching public key. The probe signs a modified payload with a self-generated key, embeds it in the jwk header, and compares the response with a token signed by a trusted key baseline, verifying the variant when the self-signed token is accepted. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the self-signed token is rejected and only trusted-key tokens verify, showing the server uses a fixed trust anchor.
+
+**A JWT variant points the kid parameter at an arbitrary server file through directory traversal, so the server uses that file's contents as the verification key and the attacker signs the token with a matching known secret.**
+
+The sub-form is kid traversal: the kid parameter tells the server which key to use, and if it is vulnerable to directory traversal the attacker forces the server to use an arbitrary file as the verification key, for example signing with an empty string when the file is predictable. The probe sets kid to a traversal path and compares the verification response with a normal kid baseline, verifying the variant when the token signed with the file's expected contents is accepted. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the traversal kid is rejected or verified against the configured key only, matching the baseline, showing kid is treated as a key identifier and not a path.
+
+**A JWT algorithm confusion variant downgrades an asymmetric RS256 token to an HMAC HS256 token, using the server public key as the HMAC secret so the attacker can forge a valid signature without the private key.**
+
+Algorithm confusion is a distinct sub-form because the signature algorithm is taken from attacker-controlled header input instead of server configuration. Test procedure: obtain the server public key, change the algorithm header from RS256 to HS256, and re-sign the modified payload using the public key bytes as the HMAC secret. Present the forged token in an otherwise identical request and compare the response against the original RS256 token and against an HS256 token signed with a random secret. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the downgraded token is rejected because the server pins the expected algorithm and key type, so key type confusion is not possible The distinguishing check is the response to the HS256 token signed with the public key versus the response to an HS256 token signed with a random secret If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A JWT variant injects the verification key through the jwk header parameter, so a token signed with an attacker-generated private key verifies against the attacker-supplied public key embedded in the token itself.**
+
+Header key injection is a distinct sub-form because the verifier is tricked into trusting a key the attacker chose, rather than the server key being weak or skipped. Test procedure: generate a key pair, sign a modified token with the private key, embed the public key in the jwk header parameter, and present it in an otherwise identical request. Compare the response against a token signed with the same key but without the jwk header and against the original server token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the token is rejected unless it is signed by a key the server configured, so embedded header keys are not trusted The distinguishing check is the response to the jwk-embedded token versus the response to the same token presented without the jwk header If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A JWT variant abuses the kid header parameter to select a key file through path traversal, steering the verifier to an attacker-controlled or empty key it can then sign for.**
+
+kid injection is a distinct sub-form because the key selection itself becomes the injection point, separate from the signature algorithm. Test procedure: record the baseline response for a legitimate token, then present tokens whose kid header contains a traversal sequence pointing at a file the tester controls, signed with the corresponding key for that file. Compare the responses against a token with a non-existent kid value and against the original token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when tokens with traversal kid values are rejected and only server-configured key identifiers are accepted, so key selection cannot be steered by the header The distinguishing check is the response to the traversal-kid token versus the response to a token with a random non-existent kid value If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
 ## Technology / Framework Considerations
 
 Not yet researched.
@@ -123,6 +177,7 @@ Not yet researched.
 ## Attack Chains
 
 - `jwt-weak-verification-to-impersonation` — jwt-weak-verification-to-impersonation (goal: `account_takeover`)
+- `jwt.none-alg-to-account-takeover` — Unsigned none-algorithm acceptance to forged-claim account takeover (goal: `account_takeover`)
 
 ## Real-World Examples
 
@@ -171,6 +226,12 @@ Point kid or jku at a host you control and wait for a request. A value appearing
 Audience confusion is a finding only when the relying party fails to check the claim it was supposed to check. Modifying a claim the server never reads yields identical behaviour whether validation is correct or entirely missing, so the observation carries no information. Establish which claims the app demonstrably consumes, mutate one of those, and only then attribute behaviour to claim validation.
 
 *Disproof:* If a mutably-signed token carrying a modified aud claim is accepted by a resource belonging to a different relying party, audience validation is genuinely absent and the finding stands.
+
+**A file-serving helper whose first argument is documented as a trusted path is not a traversal candidate, because nothing in that signature claims the caller controls it - the bug is at the call site, not in the helper.**
+
+Werkzeug states the trust assumption at the point where testers most often misread the API. On send_file the documentation says never to pass file paths provided by a user, that the path is assumed to be trusted so a user could craft a path to access a file you didn't intend, and directs you to send_from_directory to safely serve user-provided paths. That is a two-function distinction with a security boundary in it: one takes a trusted path, one takes a client path and confines it using safe_join so the path coming from the client is not maliciously crafted to point outside the specified directory. A report that says 'send_file is vulnerable to traversal' is reporting the framework's documented contract. The finding only exists when a call site passes request data into the trusted-path function, and that call site is where the evidence has to come from.
+
+*Disproof:* The claim is false when the helper is nonetheless reached with attacker-controlled data - a handler that does new = send_file(request.args['name']) has the vulnerability regardless of what the documentation says, and the report is correct even though the blame is shared. It is also false when the path is trusted but the file it points to is not, which is a distinct and very productive finding: an attacker who can create a symlink or an archive entry inside a trusted directory escapes the directory without any traversal string at all, so no amount of argument validation would have helped. And the rule does not apply to the confined function: send_from_directory's safe_join behaviour and its 404 for a path that does not point to an existing regular file are the control, and an endpoint using it is not a traversal candidate on the argument alone.
 **Hypothesis:** A forged token with alg:none or an RS256-to-HS256 substitution is accepted, therefore the application is vulnerable to JWT algorithm confusion
 - Invalidated by: No forged identity was accepted. Responses were the application shell or 404, and the service never treated the forged subject as authenticated
 - **Rejection rule:** Algorithm confusion requires a forged token to be ACCEPTED as a valid identity. Send alg:none and the RS256-as-HS256 variant against a user endpoint and require the response to treat the forged subject as authenticated; a shell or 404 in reply is the disproof
@@ -247,11 +308,11 @@ Define acceptance before testing: HTTP 200, a redirect into an authenticated are
 
 *Disproof:* The only observed outcomes are error statuses with signature-verification messages; no forged token ever produced an authenticated response.
 
-**To decide this case, observe: Define acceptance before testing: HTTP 200, a redirect into an authenticated area, a Set-Cookie establishing a session, or an API response body containing another user's data.**
+**A JWT implementation that accepts arbitrary signatures proves it decodes the token without verifying the signature, so a tampered payload is trusted as if it were signed by the server.**
 
-Derived from jwt.validation.rejection_is_not_a_finding, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+Accepting an arbitrary signature is the decisive test for the decode-instead-of-verify error, because the attacker controls the signature completely. Test procedure: decode a legitimate token and record the baseline response for its claims, then modify a claim value in the payload, re-encode the token with an arbitrary signature, and replay it. Compare the response and the effective claim values against the baseline and against the original token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
 
-*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (jwt.validation.rejection_is_not_a_finding) states the full boundary.
+*Disproof:* Refuted when the token with the arbitrary signature is rejected while the original token succeeds, so the server verifies the signature before trusting the claims The distinguishing check is the response to the arbitrary-signature token versus the response to the original token with identical claims If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 **To decide this case, observe: Send a matrix: correct token (control), payload-tampered token, RS256->HS256, ES256->HS256, alg:none, alg:NONE/None casing, and a token signed by an unrelated key.**
 
@@ -264,6 +325,18 @@ Derived from jwt.validation.allowlist_algorithm_and_key_binding, which states th
 Derived from jwt.fprule.unread_claims_prove_nothing, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (jwt.fprule.unread_claims_prove_nothing) states the full boundary.
+
+**A JWT signing secret that is a well-known or default value is recoverable by offline brute force against a captured valid token, after which arbitrary forged tokens verify.**
+
+Offline brute force is feasible because the signature is a deterministic function of the header, payload, and secret, so a captured token is a complete oracle. Test procedure: capture a valid token issued by the server and record the baseline response, then run an offline dictionary attack against the token signature using a wordlist of well-known secrets. If a candidate secret is found, forge a token with an elevated claim signed with that secret and compare its response against the original token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when no candidate secret from the wordlist reproduces the signature, so the signing secret is not a well-known value The distinguishing check is reproduction of the captured token signature by a candidate secret, verified by forging a token that the server accepts If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A JWT verifier that accepts a token with alg set to none and no signature proves the signature is not verified at all, because an unsigned token with arbitrary claims is accepted as authentic.**
+
+The none algorithm is the cleanest falsifiable test because no secret is involved: acceptance can only mean the signature check was skipped. Test procedure: take a legitimate token issued by the server and record the baseline authenticated response, then construct an unsigned token with the same claims structure and an elevated claim value and present it in an otherwise identical request. Compare the response status and the effective privileges against the baseline and against a token with a random signature. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the unsigned token is rejected with the same status as a token with a random signature, so the verifier requires a valid signature The distinguishing check is the response to the unsigned token versus the response to a random-signature token in otherwise identical requests If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Impact
 
@@ -299,19 +372,31 @@ Not yet researched.
   - <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html>
 - **clerk.com** (writeup)
   - <https://clerk.com/docs/reference/backend/verify-token>
+- **cve.circl.lu** (research)
+  - <https://cve.circl.lu/vuln/ghsa-752w-5fwx-jx9f>
 - **cwe.mitre.org** (weakness_db)
   - <https://cwe.mitre.org/data/definitions/347.html>
 - **datatracker.ietf.org** (standards_body)
   - <https://datatracker.ietf.org/doc/html/rfc8725>
+- **github.com** (research)
+  - <https://github.com/a-novel-kit/jwt/issues/418>
 - **ietf.org** (standards_body)
   - <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-13.html>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md>
+- **kernel.org** (writeup)
+  - <https://www.kernel.org/doc/html/latest/filesystems/path-lookup.html>
 - **portswigger.net** (vendor_docs)
   - <https://portswigger.net/web-security/jwt>
   - <https://portswigger.net/web-security/jwt/algorithm-confusion>
 - **rfc-editor.org** (standards)
   - <https://www.rfc-editor.org/rfc/rfc8725.html>
   - <https://www.rfc-editor.org/rfc/rfc8725.txt>
+- **rmrf.tips** (research)
+  - <https://rmrf.tips/en/series/jwt/jwt-libraries/>
+- **werkzeug.palletsprojects.com** (writeup)
+  - <https://werkzeug.palletsprojects.com/en/stable/utils/>
+- **www.appsecmaster.net** (research)
+  - <https://www.appsecmaster.net/blog/jwt-attacks/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

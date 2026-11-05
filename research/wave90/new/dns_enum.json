@@ -1,0 +1,88 @@
+{
+ "items": [
+  {
+   "item_key": "dns_enum.test.axfr_zone_transfer_test",
+   "kind": "test",
+   "claim": "DNS zone transfer (AXFR) is proved by requesting a zone transfer from the authoritative nameserver and receiving the full zone records in the response.",
+   "body": "Mechanism: an AXFR query asks the authoritative nameserver to transfer the entire DNS zone, and a server that answers with the zone contents discloses every hostname and record in that zone. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when the AXFR request is refused (REFUSED or connection closed) and a normal A query for a known name still resolves, so no zone transfer was served.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1035.html",
+     "quote": "Note that this use of MINIMUM should occur when the RRs are copied into the response and not when the zone is loaded from a master file or via a zone transfer.",
+     "source_type": "writeup",
+     "host": "www.rfc-editor.org"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/network-services-pentesting/pentesting-dns.md",
+     "quote": "com @<DNS_IP> ``` ### **Zone Transfer** `AXFR` is the DNS mechanism for transferring a complete zone from an authoritative server.",
+     "source_type": "writeup",
+     "host": "raw.githubusercontent.com"
+    }
+   ]
+  },
+  {
+   "item_key": "dns_enum.variant.reverse_lookup_zone_walking_variant",
+   "kind": "variant",
+   "claim": "Reverse lookup and zone walking is a variant where DNS PTR and SOA serial observations enumerate hostnames and reveal zone update patterns.",
+   "body": "Mechanism: reverse lookup PTR records map addresses to hostnames and the SOA serial increments on zone changes, so walking PTR ranges and watching SOA serials enumerates DNS hostnames and zone activity. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when reverse lookup returns no PTR records for the range and the SOA serial is unchanged across repeated queries, so no hostname enumeration is exposed.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1035.html",
+     "quote": "For example, SOA records are always distributed with a zero TTL to prohibit caching.",
+     "source_type": "writeup",
+     "host": "www.rfc-editor.org"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/network-services-pentesting/pentesting-dns.md",
+     "quote": "An `NSEC3` record is a lead for collecting hashes, not a plaintext hostname list.",
+     "source_type": "writeup",
+     "host": "raw.githubusercontent.com"
+    }
+   ]
+  },
+  {
+   "item_key": "dns_enum.variant.wildcard_dns_enumeration_variant",
+   "kind": "variant",
+   "claim": "Wildcard DNS enumeration is a variant where a wildcard record answers for many non-existent subdomains, masking real hostnames behind a single wildcard answer.",
+   "body": "Mechanism: a wildcard DNS record matches any subdomain that does not otherwise exist, so probing random subdomains all resolve to the same wildcard address and hide the real DNS records behind it. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when random non-existent subdomains return NXDOMAIN while a known real subdomain resolves, so no wildcard DNS record is answering for arbitrary names.",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/networking/dns/dns-top",
+     "quote": "When setting up a new Active Directory forest and domain, DNS is automatically installed with Active Directory.",
+     "source_type": "writeup",
+     "host": "learn.microsoft.com"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1035.html",
+     "quote": "From the user's point of view, domain names are useful as arguments to a local agent, called a resolver, which retrieves information associated with the domain name.",
+     "source_type": "writeup",
+     "host": "www.rfc-editor.org"
+    }
+   ]
+  },
+  {
+   "item_key": "dns_enum.variant.srv_record_enumeration_variant",
+   "kind": "variant",
+   "claim": "SRV DNS record enumeration is a variant that discloses service hostnames, ports and priorities through SRV record answers for common services.",
+   "body": "Mechanism: SRV records name the hostname, port and priority of servers for a given service, so enumerating SRV records for Active Directory, Kerberos, LDAP and SIP discloses DNS hostnames that internal naming would otherwise hide. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when SRV queries return no records for the enumerated services and a known A query still resolves, so no SRV record enumeration is exposed.",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/networking/dns/dns-top",
+     "quote": "Using DNS in Windows and Windows Server In Windows Server, DNS is a server role that can be installed using Server Manager or PowerShell commands.",
+     "source_type": "writeup",
+     "host": "learn.microsoft.com"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1035.html",
+     "quote": "Overview The goal of domain names is to provide a mechanism for naming resources in such a way that the names are usable in different hosts, networks, protocol families, internets, and administrative organizations.",
+     "source_type": "writeup",
+     "host": "www.rfc-editor.org"
+    }
+   ]
+  }
+ ]
+}

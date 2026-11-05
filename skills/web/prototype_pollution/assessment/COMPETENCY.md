@@ -1,6 +1,6 @@
 # Methodology — Prototype Pollution
 
-> Derived from 15 verified items. Regenerate with `python -m wks.methodgen --class prototype_pollution --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 39 verified items. Regenerate with `python -m wks.methodgen --class prototype_pollution --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Caller input reaches a property write path that mutates a shared prototype.
 
@@ -60,6 +60,20 @@ Step 1: send {"__proto__":{"pp1":"x"}} and check for cross-request inheritance t
 - *Disproof:* If the constructor spelling is stripped, coerced to a string, or the merge sink copies own properties only into a null-prototype target, then neither payload reaches a prototype and no inherited key appears on a fresh object: the bypass claim is false for that sink.
 - *Evidence:* high_confidence — [blog.sonarsource.com](https://blog.sonarsource.com/blitzjs-prototype-pollution/); [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse)
 
+**Prototype pollution sources include the URL query string and fragment (hash) via keys such as __proto__[prop] or __proto__.prop, JSON input parsed by JSON.parse (whose keys are arbitrary strings), and web messages; any of these can write to a prototype when merged recursively.**
+
+Locating the source is the first step in any prototype-pollution test. In client-side apps, testers inject an arbitrary property via the query string, URL fragment, and any JSON input, then inspect Object.prototype in the browser console: Object.prototype.foo returning 'bar' confirms pollution. URL vectors such as ?__proto__[evilProperty]=payload rely on a URL parser handing the key to a merge routine that treats __proto__ as a prototype accessor; JSON vectors rely on JSON.parse producing an object with a literal '__proto__' key that a deep merge then resolves to the prototype. Web messages (postMessage) are also a documented source when the received message is merged into shared objects. The pollution persists because the target object shares the global prototype with all other objects in the same realm.
+
+- *Disproof:* The claim is false if the merge never uses controller-supplied keys, if keys are strictly allowlisted, if the merge targets an Object.create(null) object, or if the merge validates that '__proto__' and 'constructor' resolve to the object itself rather than the prototype.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution); [portswigger.net](https://portswigger.net/web-security/prototype-pollution)
+
+**Prototype pollution sources include the URL query string and fragment (hash) via keys such as __proto__[prop] or __proto__.prop, JSON input parsed by JSON.parse (whose keys are arbitrary strings), and web messages; any of these can write to a prototype when merged recursively.**
+
+Locating the source is the first step in any prototype-pollution test. In client-side apps, testers inject an arbitrary property via the query string, URL fragment, and any JSON input, then inspect Object.prototype in the browser console: Object.prototype.foo returning 'bar' confirms pollution. URL vectors such as ?__proto__[evilProperty]=payload rely on a URL parser handing the key to a merge routine that treats __proto__ as a prototype accessor; JSON vectors rely on JSON.parse producing an object with a literal '__proto__' key that a deep merge then resolves to the prototype. Web messages (postMessage) are also a documented source when the received message is merged into shared objects. The pollution persists because the target object shares the global prototype with all other objects in the same realm.
+
+- *Disproof:* The claim is false if the merge never uses controller-supplied keys, if keys are strictly allowlisted, if the merge targets an Object.create(null) object, or if the merge validates that '__proto__' and 'constructor' resolve to the object itself rather than the prototype.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution); [portswigger.net](https://portswigger.net/web-security/prototype-pollution)
+
 **Prototype Pollution occurs when attackers can gain control over properties of a prototype.**
 
 it first looks for x in obj itself, then in obj.__proto__ , then in obj.__proto__.__proto__ , and so on. It uses the first one it finds and throws an error if it can't find x in any of obj 's prototypes. As this demonstrates, prototypes can be chained, just like classes can have multiple levels of ancestors. This MDN article explains JavaScript's inheritance in more detail if you are interested. Prototype Pollution occurs when attackers can gain control over properties of a prototype. A vulnerable code pattern where this can happen is, for instance, obj[a][b] = c : if the attacker controls the values of a , b and c , they can set " __proto__ " for a , the property name for b , and the property value for c . This will cause all objects to have a new property, which can significantly influence the target application. A common pattern in JavaScript code is to use plain objects to
@@ -76,9 +90,23 @@ _ , and so on. It uses the first one it finds and throws an error if it can't fi
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“A vulnerable code pattern where this can happen is, for instance, obj[a][b] = c ”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [blog.sonarsource.com](https://blog.sonarsource.com/blitzjs-prototype-pollution/); [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse)
 
+**UOPF uses `undefined` properties as concolic symbols to automatically detect and chain PP gadgets in Node.js template engines to RCE (IEEE S&P 2024), outperforming Silent Spring — the gadget is in the *template engine's* handling of undefined, not a generic merge sink.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: PP-2 Undefined-oriented Programming — template-engine gadget chaining (2024)
+
+- *Disproof:* ** The template engine handles undefined keys safely / the chained gadget does not reach a sink; a fresh object after the payload shows no inherited property.
+- *Evidence:* supported — [link.springer.com](https://link.springer.com/chapter/10.1007/978-3-032-21174-3_26); [www.semanticscholar.org](https://www.semanticscholar.org/paper/Follow-My-Flow:-Unveiling-Client-Side-Prototype-One-Kang-Lyu/6809e9c549c9b361e4d4ea7facb9a76342a3cb1e)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**A prototype pollution report is validated only when a probe sent in one request changes an object built by a different, later request; a change reproduced only within the payload's own request does not demonstrate prototype pollution.**
+
+The validation is a differential test with a clean baseline. Record the response of an unrelated read endpoint before any payload; send the pollution payload; re-run the identical read with no payload and no session change; the finding holds only if the second read differs in a way attributable to an inherited property. This mirrors the property that makes a dynamic finding credible in the first place - a finding is reproduced against a real endpoint rather than inferred from a code path - and it is what separates a hand-verified report from the alerts a static tool emits, whose false-positive rate varies by language, rule set, framework support and tuning. Save both raw responses in the report. If you cannot reproduce the cross-request delta on a second run, the finding is a per-request artefact and belongs in the false-positive queue, not the corpus.
+
+- *Disproof:* Re-run the read-only baseline three times with no payload in between and confirm the response is byte-identical every time; if the suspected inherited property disappears on the second read, or never appears without the payload in the same request, there is no cross-request state change and the pollution claim is not validated.
+- *Evidence:* high_confidence — [blog.sonarsource.com](https://blog.sonarsource.com/blitzjs-prototype-pollution/); [portswigger.net](https://portswigger.net/web-security/prototype-pollution)
 
 **Prototype pollution is proved by a property that is visible on an object the test never sent any payload to — a freshly constructed `({})` in the same process returning the injected key — because a successful assignment to the prototype is by definition visible through the whole prototype chain.**
 
@@ -90,6 +118,20 @@ Mechanism: Prototype pollution is proved by a property that is visible on an obj
 ## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**A JSON body containing __proto__ that round-trips through the attacker's own browser or a client-side merge, with no server-side state change, is NOT server-side prototype pollution and must not be filed as this class.**
+
+This looks like prototype pollution because the payload is textbook and the string __proto__ appears in the request, but the observable effect happens entirely client-side, in the attacker's own session. The separating observation is WHO holds the polluted prototype and WHEN: client-side, the injected key is visible only in that browser's DOM/JS context and vanishes on reload; server-side, the key appears in a later request handled by the server and survives a new session. Concretely: fire {"__proto__":{"polluted":"yes"}} at an endpoint, then read the value with a clean second request from a different client with no cookies. If the value appears only in the first browser's document, the finding is a client-side DOM/merge artefact (real, but a different class and much lower impact). The same separation applies to a static-analysis hit on a merge call with no attacker-controlled path: a tool that floods pull requests with low-confidence findings trains developers to ignore it, so the sink alone is never a finding without a reachable path.
+
+- *Disproof:* Send the identical payload from a fresh HTTP client that never loaded the app's JavaScript, then request an unrelated endpoint; if the inherited key appears in that server response the pollution is server-side after all and this fp_rule does not apply to it.
+- *Evidence:* high_confidence — [blog.sonarsource.com](https://blog.sonarsource.com/etherpad-code-execution-vulnerabilities/); [portswigger.net](https://portswigger.net/web-security/prototype-pollution)
+
+**A payload delivered as a JSON request body and parsed with JSON.parse does not pollute the prototype on its own: the parsed object gets `__proto__` as an ordinary own property, so the absence of inherited state on a fresh object is proof the parser was not the vulnerable step.**
+
+Mechanism: A payload delivered as a JSON request body and parsed with JSON.parse does not pollute the prototype on its own: the parsed object gets `__proto__` as an ordinary own property, so the absence of inherited state on a fresh object is proof the parser was not the vulnerable step. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The rule is wrong when the parsed object is afterwards merged or assigned into another object by a recursive merge or setter-based copy that walks own keys, because at that point the own `__proto__` key is written through the setter and does mutate the prototype; the parser is innocent but the copy is the sink.
+
+- *Disproof:* The rule is wrong when the parsed object is afterwards merged or assigned into another object by a recursive merge or setter-based copy that walks own keys, because at that point the own `__proto__` key is written through the setter and does mutate the prototype; the parser is innocent but the copy is the sink.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/parse); [portswigger.net](https://portswigger.net/web-security/prototype-pollution); [semgrep.dev](https://semgrep.dev/docs/writing-rules/data-flow/taint-mode/)
 
 **An application that explicitly defines `__proto__` as an own property on one object via Object.defineProperty has not polluted anything: the accessor is shadowed for that object only, and the prototype chain of every other object is unchanged.**
 
@@ -108,6 +150,34 @@ Mechanism: A validation control that only checks the top-level keys of a request
 
 - *Disproof:* The rule is false when the check is applied recursively at every depth and the merge refuses to recurse into any key that is not a plain string-keyed object, or when the merge never treats `__proto__`/`constructor`/`prototype` as writable slots; then the nested payload cannot reach the prototype and the shallow-check bypass does not exist.
 - *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/proto); [semgrep.dev](https://semgrep.dev/docs/writing-rules/data-flow/taint-mode/)
+
+**A sanitizer that removes only the first occurrence of the literal '__proto__' substring is bypassable: a key such as '__pro__proto__to__' survives a single strip and resolves to '__proto__' when the merge follows the dotted name, polluting the prototype.**
+
+Defenses often implement a simple denylist: replace('__proto__','') once on the input key. Consider the URL vulnerable-website.com/?__pro__proto__to__.gadget=payload. After one strip the key becomes '__proto__.gadget=payload', which is a potentially valid prototype-pollution source: the URL parser yields the key '__proto__' (via the dotted name) and the merge assigns onto the prototype. The correct defense is a recursive sanitize loop (replace repeatedly until the token is gone) or a schema-based allowlist, plus Object.create(null) targets.
+
+- *Disproof:* The claim is false if the sanitizer loops until all '__proto__' substrings are removed, or if the merge library ignores keys that contain '__proto__' as a substring.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution); [portswigger.net](https://portswigger.net/web-security/prototype-pollution)
+
+**If an application strips the literal '__proto__' key from input, the '__proto__' accessor can be avoided entirely by using 'constructor.prototype': for any object created by a constructor, myObject.constructor.prototype resolves to the same prototype as myObject.__proto__, so keys 'constructor' and 'prototype' provide an alternative route to pollute Object.prototype (or String.prototype/Array.prototype).**
+
+Every JavaScript object has a constructor property referencing the constructor function that created it, unless its prototype is set to null. Because functions are objects too, each constructor has a prototype property pointing to the prototype assigned to objects created by that constructor; therefore myObject.constructor.prototype is equivalent to myObject.__proto__. If the merge sanitizes only the '__proto__' string, input such as {'constructor': {'prototype': {'isAdmin': true}}} still reaches Object.prototype (for plain objects, constructor === Object). The same technique applies to String.prototype and Array.prototype via their constructors. This is the canonical bypass for __proto__-denylist defenses and is why mitigations must block any key that resolves to the prototype, not just the '__proto__' string.
+
+- *Disproof:* The claim is false if the merge validates that the constructor key equals the object's own constructor, if the target has no constructor (Object.create(null)), or if prototypes are frozen after initialization.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution); [portswigger.net](https://portswigger.net/web-security/prototype-pollution)
+
+**A sanitizer that removes only the first occurrence of the literal '__proto__' substring is bypassable: a key such as '__pro__proto__to__' survives a single strip and resolves to '__proto__' when the merge follows the dotted name, polluting the prototype.**
+
+Defenses often implement a simple denylist: replace('__proto__','') once on the input key. Consider the URL vulnerable-website.com/?__pro__proto__to__.gadget=payload. After one strip the key becomes '__proto__.gadget=payload', which is a potentially valid prototype-pollution source: the URL parser yields the key '__proto__' (via the dotted name) and the merge assigns onto the prototype. The correct defense is a recursive sanitize loop (replace repeatedly until the token is gone) or a schema-based allowlist, plus Object.create(null) targets.
+
+- *Disproof:* The claim is false if the sanitizer loops until all '__proto__' substrings are removed, or if the merge library ignores keys that contain '__proto__' as a substring.
+- *Evidence:* high_confidence — [developer.mozilla.org](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution); [portswigger.net](https://portswigger.net/web-security/prototype-pollution/client-side)
+
+**If an application strips the literal '__proto__' key from input, the '__proto__' accessor can be avoided entirely by using 'constructor.prototype': for any object created by a constructor, myObject.constructor.prototype resolves to the same prototype as myObject.__proto__, so keys 'constructor' and 'prototype' provide an alternative route to pollute Object.prototype (or String.prototype/Array.prototype).**
+
+Every JavaScript object has a constructor property referencing the constructor function that created it, unless its prototype is set to null. Because functions are objects too, each constructor has a prototype property pointing to the prototype assigned to objects created by that constructor; therefore myObject.constructor.prototype is equivalent to myObject.__proto__. If the merge sanitizes only the '__proto__' string, input such as {'constructor': {'prototype': {'isAdmin': true}}} still reaches Object.prototype (for plain objects, constructor === Object). The same technique applies to String.prototype and Array.prototype via their constructors. This is the canonical bypass for __proto__-denylist defenses and is why mitigations must block any key that resolves to the prototype, not just the '__proto__' string.
+
+- *Disproof:* The claim is false if the merge validates that the constructor key equals the object's own constructor, if the target has no constructor (Object.create(null)), or if prototypes are frozen after initialization.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/prototype-pollution/client-side)
 
 ## 7. Chaining
 

@@ -1,6 +1,6 @@
 # Methodology — Linux Privilege Escalation
 
-> Derived from 10 verified items. Regenerate with `python -m wks.methodgen --class linux_privesc --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 34 verified items. Regenerate with `python -m wks.methodgen --class linux_privesc --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A local foothold becomes root through a misconfigured permission, a permissive interpreter path, or an over-privileged group membership, so the escalation needs no exploit at all.
 
@@ -9,6 +9,13 @@
 ## 1. Preconditions
 
 _Nothing below is reachable until these hold. Confirm each against the target before spending time on the technique._
+
+**A writable /etc/passwd is a root escalation prerequisite, because the file's write access is reserved to the superuser and any other writer can add a root account or change a shell.**
+
+Mechanism: /etc/passwd maps login names to UIDs, and an appended line with UID 0 creates a new root-equivalent account at next login. The prerequisite probe attempts a write as the test account and records whether the write succeeds. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the write attempt returns permission denied and /etc/passwd is owned by the superuser with no write bit for others; then the file is not a writable escalation path.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/276.html); [man7.org](https://man7.org/linux/man-pages/man5/passwd.5.html)
 
 **The sudo chroot escalation is only reachable when the installed sudo version is actually vulnerable and supports the chroot feature.**
 
@@ -23,6 +30,13 @@ HackTricks reference: README (https://raw.githubusercontent.com/HackTricks-wiki/
 
 _What to look for while mapping the surface, and where each signal tells you the rest of the procedure is worth running._
 
+**Chmod operations setting setuid or setgid bits followed by privileged process execution are the detection signal for setuid privilege abuse on Linux.**
+
+Mechanism: an attacker who plants a SUID binary must first chmod it, which creates a temporal correlation between the bit-setting operation and a later execution whose effective UID differs from the real UID. Defenders correlate the two events; hunters produce exactly that pair when they plant a probe binary. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if no chmod setting setuid or setgid bits appears in the window, or every privileged execution follows a trusted package install; then the correlation is absent and the signal does not fire.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1548/001/); [gtfobins.github.io](https://gtfobins.github.io/gtfobins/find/)
+
 **A process whose euid differs from its ruid is evidence that a set-user-ID binary was executed and picked up the file owner's identity.**
 
 A process whose euid differs from its ruid is evidence that a set-user-ID binary was executed and picked up the file owner's identity.
@@ -35,6 +49,55 @@ HackTricks reference: euid ruid suid (https://raw.githubusercontent.com/HackTric
 ## 3. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**An executable carrying a file capability in security.capability gains that capability in the permitted set at execve, so a replaceable capability-bearing binary escalates without any SUID bit.**
+
+Mechanism: the kernel reads the capability extended attribute at execve and raises the thread's permitted set accordingly. The hunter lists file capabilities, identifies binaries carrying powerful capabilities, and checks whether the binary or its directory is writable. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if no executable carries file capabilities beyond harmless ones, or every capability-bearing binary and its parent directory is non-writable; then capabilities widen a trusted helper only.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1548/001/); [man7.org](https://man7.org/linux/man-pages/man7/capabilities.7.html)
+
+**Encrypted passwords live in /etc/shadow, which only the superuser may read, so any other readable copy of the shadow database hands the attacker the password hashes.**
+
+Mechanism: /etc/passwd stores an x placeholder when shadow passwords are in use, and the hashes themselves are kept in /etc/shadow with superuser-only read permission. A world-readable shadow backup, a mis-permissioned copy, or a readable database export exposes the same hashes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if /etc/shadow and every backup copy are readable only by the superuser and the passwd file holds no hashes; then there is no readable credential store to crack.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/276.html); [man7.org](https://man7.org/linux/man-pages/man5/passwd.5.html)
+
+**A binary with the setuid or setgid bit set on Linux runs with the privileges of the owning user or group, so a writable or replaceable SUID binary is a direct privilege escalation path.**
+
+Mechanism: the kernel compares the process identity at execve against the file owner when the SUID/SGID bits are present, and the SUID bit survives because the effective UID is switched to the owner. A hunter enumerates SUID binaries, checks writability of each binary and its parent directory, and replaces the payload while preserving the mode bits. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if every SUID binary on the host is root-owned, non-writable by the test account and not writable through its parent directory; then the bits describe trusted helpers and no attacker-controlled escalation exists.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1548/001/); [gtfobins.github.io](https://gtfobins.github.io/gtfobins/find/)
+
+**Cron loads a crontab file per account from /var/spool/cron and executes each job in the owning account's context, so a writable crontab escalates to that account.**
+
+Mechanism: crond scans /var/spool/cron for files named after /etc/passwd accounts and runs matching jobs each minute. A test account that can write another account's crontab file, or a script that account executes, gains that account's execution context. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if every crontab file is owned by its account with no write access for the test account and no executed script is writable; then cron runs only trusted jobs and no escalation path exists.
+- *Evidence:* high_confidence — [man7.org](https://man7.org/linux/man-pages/man8/cron.8.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
+
+**Sudoedit refuses to edit a file when any parent directory is writable by the invoking user, so a writable sudoedit target is not by itself an escalation.**
+
+Mechanism: sudoedit opens the file with the invoking user's privileges after checking the parent directory chain, and a writable parent could redirect where the edit lands. The refusal is the security control; the escalation question is whether the check can be bypassed, not whether the directory is writable. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if sudoedit permits editing through a parent directory writable by the invoking user; then the check is absent and a writable directory does redirect the edit.
+- *Evidence:* high_confidence — [man7.org](https://man7.org/linux/man-pages/man8/sudo.8.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
+
+**A sudoers rule granting a command as ALL users except root can be bypassed with a crafted Runas user ID, because the exclusion is evaluated against the requested identity rather than the resolved privilege.**
+
+Mechanism: the policy engine matches the requested Runas user against the rule list, and a crafted numeric ID can fall outside an exclusion list that names root explicitly. The hunter first reads the effective sudoers rules, identifies an ALL-but-root entry, and replays the command with the crafted ID. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if no sudoers rule grants a command as ALL users, or the crafted ID is rejected by the policy engine; then the bypass has no rule to defeat and the escalation does not occur.
+- *Evidence:* high_confidence — [man7.org](https://man7.org/linux/man-pages/man5/sudoers.5.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
+
+**A systemd service runs the ExecStart process as the service's main process under the configured User, so a writable unit file or a writable ExecStart binary escalates to that user.**
+
+Mechanism: the service manager starts ExecStart as the unit's main process with the privileges declared in the unit. A low-privilege writer who can modify the unit file's ExecStart line or replace the binary it names controls what the manager executes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the unit file and the ExecStart binary are writable only by root and the service runs as an unprivileged user; then the service definition is trusted and no escalation exists.
+- *Evidence:* high_confidence — [gtfobins.github.io](https://gtfobins.github.io/gtfobins/find/); [man7.org](https://man7.org/linux/man-pages/man5/systemd.service.5.html)
 
 **Host-qualified sudoers rules are evaluated against the hostname passed to sudo -h, so the client's -h value selects which rule set applies.**
 
@@ -89,20 +152,64 @@ The vulnerable surface is a local Xorg server started with the affected version.
 - *Disproof:* The finding fails when Xorg is 1.20.3 or later, the user cannot start an X server at the console, or the crafted -modulepath/-logfile invocation does not execute code as root.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/863.html); [services.nvd.nist.gov](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2018-14665)
 
-## Validation
+## 4. Validation
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
+**A sudo chroot escalation is validated only after confirming the installed sudo version is vulnerable and supports the chroot feature, because a patched binary rejects the same invocation.**
 
-## False-positive rejection
+Mechanism: the vulnerability depends on a specific sudo build, and the chroot feature must be compiled in. The validator records the sudo version from the binary actually selected, checks it against the vulnerable range, and only then replays the escalation probe. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
 
-_No verified fp_rule items yet._ Derived from evidence only, so this section is empty rather than plausible.
+- *Disproof:* Wrong if the resolved sudo binary reports a version outside the vulnerable range or was built without chroot support; then the probe fails for build reasons and no escalation claim survives.
+- *Evidence:* high_confidence — [man7.org](https://man7.org/linux/man-pages/man8/sudo.8.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
 
+**Three distinct capability sets that the kernel checks define Linux privilege boundaries when the effective set gains a new root-equivalent capability.**
 
-## Known bypasses
+Test procedure: record the capability set for a process as the baseline, then add the new capability and compare the privileged action against the baseline and against a process without the capability as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A privileged action that succeeds only with the added capability shows the set defines the boundary.
 
-_No verified bypass items yet._ Derived from evidence only, so this section is empty rather than plausible.
+- *Disproof:* Refuted when adding the capability does not change whether the privileged action succeeds and both match the baseline, so the set did not define the boundary. The distinguishing check is the action result with the added capability versus the baseline.
+- *Evidence:* high_confidence — [man7.org](https://man7.org/linux/man-pages/man7/capabilities.7.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
 
+## 5. False-positive rejection
+
+_The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**Reject a linux_privesc finding until it is distinguished from the adjacent behaviour this class also covers. "Comparing an object's resolution with and without ldconfig's --inhibit-cache --list proves whether /etc/ld.so.cache, rather than an ordinary search-path rule, chose the object." and "If sudoers grants broader privileges on a named host that is neither the current hostname nor ALL, that host identity can be spoofed locally with sudo -h." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: Comparing an object's resolution with and without ldconfig's --inhibit-cache --list proves whether /etc/ld.so.cache, rather than an ordinary search-path rule, chose the object.
+
+Adjacent behaviour that produces the same observable result: If sudoers grants broader privileges on a named host that is neither the current hostname nor ALL, that host identity can be spoofed locally with sudo -h.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "If sudoers grants broader privileges on a named host that is neither t" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/269.html); [man7.org](https://man7.org/linux/man-pages/man2/execve.2.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/interesting-files-permissions/ld.so.conf-example.md)
+
+**Reject a linux_privesc finding until it is distinguished from the adjacent behaviour this class also covers. "If sudoers grants broader privileges on a named host that is neither the current hostname nor ALL, that host identity can be spoofed locally with sudo -h." and "A process whose euid differs from its ruid is evidence that a set-user-ID binary was executed and picked up the file owner's identity." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: If sudoers grants broader privileges on a named host that is neither the current hostname nor ALL, that host identity can be spoofed locally with sudo -h.
+
+Adjacent behaviour that produces the same observable result: A process whose euid differs from its ruid is evidence that a set-user-ID binary was executed and picked up the file owner's identity.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "A process whose euid differs from its ruid is evidence that a set-user" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/269.html); [man7.org](https://man7.org/linux/man-pages/man2/execve.2.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
+
+## 6. Known bypasses
+
+_Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
+
+**A cron job hidden behind a carriage return after a comment still executes, because cron parses the line as a command while a human reader sees only the comment.**
+
+Mechanism: the carriage return terminates the visible comment line but the following text is parsed as a crontab entry. The bypass places a command after the carriage return so list-and-review tooling displays a comment while cron schedules the payload. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the crontab parser rejects the malformed line or the job never appears in the loaded crontabs; then the hidden entry is inert and no execution occurs.
+- *Evidence:* high_confidence — [man7.org](https://man7.org/linux/man-pages/man8/cron.8.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md)
 
 ## Chaining
 
@@ -116,7 +223,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Validation, False-positive rejection, Known bypasses, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Chaining, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

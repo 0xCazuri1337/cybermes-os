@@ -382,92 +382,6 @@ o the include() function.
 
 *Disproof:* Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Chain: library file sends a redirect if it is directly requested but continues t”) does not occur under a test that isolates that control.
 
-**Notice how this code also contains an error message information leak ( CWE-209 ) if the user parameter does not produce a file that exists: the full pathname is provided.**
-
-(result) 
- 
- 
-  
- 
- 
- 
- 
- 
- /users/cwe/profiles/../../../etc/passwd 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- When the file is opened, the operating system resolves the "../" during path canonicalization and actually accesses this file: 
- 
- 
- 
- 
- 
- 
- 
- 
- (result) 
- 
- 
-  
- 
- 
- 
- 
- 
- /etc/passwd 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- As a result, the attacker could read the entire text of the password file. 
- 
- 
- 
- 
- Notice how this code also contains an error message information leak ( CWE-209 ) if the user parameter does not produce a file that exists: the full pathname is provided. Because of the lack of output encoding of the file that is retrieved, there might also be a cross-site scripting problem ( CWE-79 ) if profile contains any HTML, but other code would need to be examined. 
- 
- 
- 
- 
- 
- 
- Example 2 
- 
- 
- In the example below, the path to a dictionary file is read from a system property and used to initialize a File object. 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- 
- (bad code) 
- 
- 
- Examp
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Notice how this code also contains an error message information leak ( CWE-209 ) if the us".
-
 **If the targeted file is used for a security mechanism, then the attacker may be able to bypass that mechanism.**
 
 ommands 
@@ -1278,33 +1192,6 @@ bypass that mechanism. For example, by reading a password file, the attacker cou
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“This may prevent the product from working at all and in the case of protection m”) does not occur under a test that isolates that control.
 
-**Otherwise, store them in a separate directory and use the web server's access control capabilities to prevent attackers from directly requesting them.**
-
-ndbox or jail being used and might only help to reduce the scope of an attack, such as restricting the attacker to certain system calls or limiting the portion of the file system that can be accessed. 
- 
- 
- 
- 
- 
- 
- 
- 
- Architecture and Design; Operation 
- 
- 
- 
- 
- 
- 
- Strategy: Attack Surface Reduction 
- 
- 
- 
- Store library, include, and utility files outside of the web document root, if possible. Otherwise, store them in a separate directory and use the web server's access control capabilities to prevent attackers from directly requesting them. One common practice is to define a fixed constant in each calling program, then check for the existence of the constant in the library/include file; if the constant does not exist, then the file was directly requested, and it can exit immediately. 
- This significantly reduces the chance of an attacker being able to bypass any protection mechanisms that are in the base program but not in the inclu
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Otherwise, store them in a separate directory and use the web server's access control capa".
-
 **For example, if the current working directory is /home/user/documents, but the user inputs /etc/passwd, os.path.join() will use only /etc/passwd, as it is considered an absolute path.**
 
 .argv[1] 
@@ -1446,52 +1333,6 @@ presents the contents back to the caller.
  e
 
 *Disproof:* Refuted when: the resolved path stays inside the permitted base directory after the platform canonicalises it. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“For example, if an attacker provides ../../../../etc/passwd as input, the script”) does not occur under a test that isolates that control.
-
-**For example, appending a new account at the end of a password file may allow an attacker to bypass authentication.**
-
-e or overwrite critical files that are used to execute code, such as programs or libraries. 
- 
- 
- 
- 
- 
- 
- 
- 
- Modify Files or Directories 
- 
- 
- 
- 
- 
- 
- Scope: Integrity 
- 
- 
- 
- The attacker may be able to overwrite or create critical files, such as programs, libraries, or important data. If the targeted file is used for a security mechanism, then the attacker may be able to bypass that mechanism. For example, appending a new account at the end of a password file may allow an attacker to bypass authentication. 
- 
- 
- 
- 
- 
- 
- 
- 
- Read Files or Directories 
- 
- 
- 
- 
- 
- 
- Scope: Confidentiality 
- 
- 
- 
- The attacker may be able read the contents of unexpected files and expose sensitive data. If the targeted file is used for a security mechanism, then the attacker may be able to bypass that mechanism. For example, by reading a password file, the attacker could conduct brute force password guessing attacks in
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "For example, appending a new account at the end of a password file may allow an attacker t".
 
 **Ideally, the path should be resolved relative to some kind of application or user home directory.**
 
@@ -1664,6 +1505,24 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 
 *Disproof:* Refuted when the wrapper scheme is disabled or the allow-list excludes any path containing a stream wrapper, in which case the request returns no source text.
 
+**Samsung MagicINFO 9's CVE-2024-7399 patch checked paths without normalising them, so CVE-2025-4632 bypasses it with double URL-encoding (`%252e%252e/`), Windows backslash separators (`..\` where only `/` was checked), and null-byte extension tricks — a pattern for any patch that validates before normalisation.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 8.1 Incomplete-patch bypass: Windows backslash mixing and double-encoding after a forward-slash-only check (Samsung MagicINFO)
+
+*Disproof:* ** If double-encoded and backslash-mixed payloads return the same blocked/404 control as plain `../` on a patched build (>= 21.1052), the validator normalises before checking and the bypass does not apply.
+
+**Stackfield (CVE-2026-28373) derives output locations during decryption of an organisation data export from attacker-controlled `filePath`/`fileGuid` values without validation, letting a low-privileged attacker write arbitrary files outside the export directory and reach RCE — traversal via archive/export metadata, not a URL filename parameter.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 8.2 Attacker-controlled metadata fields (`filePath`/`fileGuid`) in an encrypted export drive arbitrary file write → RCE
+
+*Disproof:* ** If a crafted export with traversing `filePath`/`fileGuid` values writes only inside the export directory (or is rejected) on a patched build, the metadata fields are validated/contained and the traversal does not exist.
+
+**A canonicalisation-then-prefix check that does not resolve symlinks/junctions can be escaped by a symlink inside the allowed base directory pointing outside it, because resolving the link replaces the path component — so the prefix assertion passes while the open lands on an unintended file.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 8.3 Symlink/junction following (CWE-59) defeats string-prefix containment even after canonicalisation
+
+*Disproof:* ** If a symlink inside the base directory pointing to an outside file is rejected or resolved to its target and then fails the prefix check (or opens are done with `O_NOFOLLOW`/equivalent), link following is not exploitable on that implementation.
+
 ## Variations
 
 **Path traversal payloads are typically obfuscated to defeat simple filters: URL encoding (%2e%2e%2f), double URL encoding (%252e%252e%252f), partial encoding (..%2f), null-byte termination (%00 on legacy PHP < 5.3.4), and filter bypasses such as '....//' that survive non-recursive replacement.**
@@ -1671,6 +1530,12 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 Filters that naively strip '../' are defeated by: (1) URL-encoding dots and slashes as %2e%2e%2f; (2) double-encoding as %252e%252e%252f so one decode round leaves the payload intact; (3) mixing encoded and raw characters such as ..%2f; (4) null-byte injection (%00) that truncates the string at the OS level, bypassing extension validation such as '../../../etc/passwd%00.jpg'; (5) '....//', which after one pass of '../' removal still yields '../'; and (6) backslashes on Windows ('..\\'), which many naive filters treat as directory separators only on Windows. AVDS web-app pentesting playbooks and HackTricks enumerate these bypass classes as the standard probe progression.
 
 *Disproof:* Canonicalize the path with realpath/getCanonicalPath/Path.resolve to an absolute path that collapses all encoding variants, then assert containment with a separator-aware comparison; reject null bytes, backslashes, and absolute-path markers as a defense-in-depth layer.
+
+**Validator filters that check only the scheme or a fixed denylist are bypassable using protocol-relative URLs (//evil.com), userinfo tricks (https://***@evil.com), backslashes (/\evil.com), URL-encoding, null-byte truncation, and tab/newline injection.**
+
+1) Probe the redirect parameter for scheme/environment validation. 2) Send //evil.com to test protocol-relative bypass. 3) Send https://***@evil.com (userinfo) to test host-parsing normalization differences between the validator and the browser. 4) Send /\evil.com (backslash) or java%0d%0ascript:alert(1) to defeat case- or keyword-sensitive denylists. 5) Use tab (%09) or newline injection to bypass regex anchors. 6) Confirm by following the redirect in a browser and observing navigation to the attacker domain. Document each bypass class: protocol-relative, userinfo, backslash, encoding, and CRLF confusion.
+
+*Disproof:* If the application resolves the target through a strict allowlist, if it URL-decodes and canonicalizes the host before comparison, or if it validates against the fully resolved final URL, the bypass fails.
 
 **A local file inclusion filter that strips '../' is bypassed by re-encoding the traversal (%2e%2e%2f), because the filter matches the decoded form the request never carries.**
 
@@ -1696,11 +1561,29 @@ Step: send the identical traversal payload twice, once with literal ../ sequence
 
 *Disproof:* If the percent-encoded form is rejected identically to the literal form, or if the backend serves neither variant outside the intended directory, no allowlist bypass exists and the payload is simply blocked.
 
+**The application blocks dangerous extensions with a blacklist, but the check is bypassable via parsing discrepancies: null-byte truncation (.php%00.jpg), double extensions (.php.jpg), case manipulation (.pHp), trailing characters (.php.), URL-encoded dots (%2Ephp), semicolons before the extension (.asp;.jpg), multibyte unicode dots, and non-recursive stripping of the prohibited string (exploit.p.phphp).**
+
+1) Probe which extensions are blocked; expect .php to be refused. 2) Send filename.php%00.jpg - the check sees .jpg but the underlying engine (legacy PHP < 5.3.4, C/C++ string handling) truncates at the null byte, leaving the real .php extension. 3) Send filename.php.jpg: the filter matches the final segment while the execution rule maps the first/other segment. 4) Send filename%2Ephp - if validation happens on the raw (encoded) name but the server decodes before mapping the extension, the encoded dot defeats the check. 5) Send filename.p.phphp - a non-recursive strip removes the inner .php but leaves .phphp as the executed extension (zetsu.ninja documents each of these). OWASP documents: double extensions, null bytes, case manipulation, alternative extensions (.phtml/.php5), NTFS ADS (shell.asp:.jpg), and generic bad regex as the canonical bypass set.
+
+*Disproof:* If extension resolution happens after full percent-decoding and Unicode normalization on both sides (no decoding discrepancy), if null-byte handling is identical across validation and execution, if the filter applies the blacklisting recursively (p.phphp -> phphp -> stripped), and if both sides treat extension names case-sensitively, the payload is inert.
+
 **Path traversal has distinct CWE variants: CWE-23 relative path traversal (parent-directory sequences), CWE-36 absolute path traversal (direct absolute paths bypass base directories entirely), and CWE-59 improper link resolution (symlink following).**
 
 CWE-23 covers '../' sequences resolving outside the restricted directory. CWE-36 covers absolute pathnames such as '/etc/passwd' that, when joined to a base directory, discard the base entirely - in Python os.path.join('/home/user/docs', '/etc/passwd') returns '/etc/passwd' because the absolute second argument replaces the joined result. CWE-59 covers symlink following, where a file inside the restricted directory is a symlink pointing to a file outside it. All three variants stem from the same root cause: the application trusts input to name a file rather than validating that the resolved path stays within the intended bounds.
 
 *Disproof:* Reject absolute path prefixes ('/', 'C:\') as a defense-in-depth layer; prefer opaque identifiers mapped server-side; verify every archive entry name before extraction; follow the canonical path chain and resolve symlinks explicitly before asserting containment.
+
+**Path traversal double encoding is a variant where doubly URL-encoded dot segments bypass a filter and reach a parent directory file.**
+
+Mechanism: path traversal filters that decode once miss doubly encoded dot segments, so a double-encoded traversal reaches the parent directory file. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when doubly encoded traversal is decoded twice by the filter and rejected, with no parent directory file returned.
+
+**A path traversal variant uses double-encoded dot-dot sequences to bypass a filter that only decodes the parameter once before checking for traversal patterns.**
+
+Double encoding is a distinct sub-form because the filter and the filesystem decode the input a different number of times. Test procedure: record the baseline response for a normal file request, then send the same request with a double-encoded traversal sequence in the filename parameter. Compare the response body against a single-encoded traversal request and against a double-encoded non-existent filename as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the double-encoded sequence is treated as a literal filename and returns the not-found control response, so decoding happens before or after filtering consistently The distinguishing check is the response body for the double-encoded traversal versus the response body for the double-encoded non-existent filename If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Technology / Framework Considerations
 
@@ -1732,29 +1615,32 @@ The corpus already holds the differential rule that a normalised payload returni
 
 *Disproof:* The claim is false when the normalisation is provably server-side and effective - you can show the request as received by the origin, for example through a request log or a reflected value that only the server could have computed, and the traversal payload in that same form still fails, which is a genuine control. It is also false where the client is not in the picture at all: a request made from a script with a raw socket, a binary body carrying the path, or a file upload field bypasses any browser canonicalisation, so evidence from that channel is not subject to this ambiguity. And a genuinely successful read is a finding regardless of how many stages normalised the string on the way in, because the read happened.
 
-**A file-serving helper whose first argument is documented as a trusted path is not a traversal candidate, because nothing in that signature claims the caller controls it - the bug is at the call site, not in the helper.**
-
-Werkzeug states the trust assumption at the point where testers most often misread the API. On send_file the documentation says never to pass file paths provided by a user, that the path is assumed to be trusted so a user could craft a path to access a file you didn't intend, and directs you to send_from_directory to safely serve user-provided paths. That is a two-function distinction with a security boundary in it: one takes a trusted path, one takes a client path and confines it using safe_join so the path coming from the client is not maliciously crafted to point outside the specified directory. A report that says 'send_file is vulnerable to traversal' is reporting the framework's documented contract. The finding only exists when a call site passes request data into the trusted-path function, and that call site is where the evidence has to come from.
-
-*Disproof:* The claim is false when the helper is nonetheless reached with attacker-controlled data - a handler that does new = send_file(request.args['name']) has the vulnerability regardless of what the documentation says, and the report is correct even though the blame is shared. It is also false when the path is trusted but the file it points to is not, which is a distinct and very productive finding: an attacker who can create a symlink or an archive entry inside a trusted directory escapes the directory without any traversal string at all, so no amount of argument validation would have helped. And the rule does not apply to the confined function: send_from_directory's safe_join behaviour and its 404 for a path that does not point to an existing regular file are the control, and an endpoint using it is not a traversal candidate on the argument alone.
-
 **A filename=../../../etc/passwd payload sent in a URL path segment or a multipart/form-data filename that the front-end web server removes before the application sees it is not path traversal, because the ../ sequence that would escape the base directory is neutralised upstream of the filesystem call and the read resolves inside the intended directory.**
 
 Mechanism: CWE-22 requires the special element to survive into the pathname the product constructs; in the common deployment the HTTP layer (front proxy, servlet container, or the framework's own multipart parser) collapses or strips ../ in the request path and in the uploaded filename before application code builds the file path, so new File(base, userInput) or fopen() receives a name with the traversal already gone and reads a sibling inside the base directory (often a 404). The check that separates the two cases is to observe what the handler received, not what was transmitted: compare the raw request bytes with the value logged/echoed by the application, or re-issue the payload double-encoded (%252e%252e%252f) and through a non-stripped context such as a query parameter. If the payload only changes behaviour when a second decode reintroduces the sequence, the finding is about decoding/normalisation order, not about a reachable ../ in the pathname.
 
 *Disproof:* The rule stops being true when a context exists in which the sequence is not stripped — a query-string or JSON body parameter, a header such as X-Forwarded-Prefix, a filename that arrives base64- or multipart-encoded and is decoded by application code, or a second proxy hop that does not normalise — because then ../ does reach the pathname constructor and the resolved path leaves the restricted directory, which is exactly the CWE-22 condition.
 
-**A filename you supplied appearing in a traversal error page or a session cookie is not a file read; the finding needs file CONTENT returned as the response body.**
-
-Discard the report when the only artefact is your own filename echoed back in an error message, a stack trace, a directory listing of the web root, or a session cookie dropped on a custom 404 page, because none of those read a file outside the intended root. The finding survives when the response body contains data from the targeted file and that content differs from anything served by the same route with a legitimate name.
-
-*Disproof:* If the same route serves a fixed placeholder body for every nonexistent path including your traversal form, the identical-response rule applies and the report is a false positive; if any one form returns real file bytes, the finding is real regardless of what the other forms did.
-
 **A traversal payload that returns the same content as the baseline request is not a traversal; the path was normalized or rejected before the file layer.**
 
 Discard the finding when your encoded or dot-segment payload returns byte-identical content to the same request with a harmless filename, because the response is the normalized path, a redirect, or a fixed error page rather than a different file. The finding survives when the traversal returns content you can only have reached by leaving the intended directory, such as a system file or a config with credentials, and when the same payload works on more than one traversal encoding.
 
 *Disproof:* If the identical response is because a CDN or reverse proxy caches by URL prefix and ignores your dot segments, then a cache-busting query parameter that still returns the outside-directory file means the traversal is real and the cache was the only thing hiding it.
+**Hypothesis:** A filename parameter containing dot-dot sequences returned a different error, so traversal is possible
+- Invalidated by: both returned the identical 400 with a generic invalid-filename message, so the traversal was rejected as a malformed filename
+- **Rejection rule:** a different error on traversal input is not a finding until the traversal request returns file content the control does not
+
+**Hypothesis:** A user-supplied filename joined to a base directory and then canonicalised with a platform API (realpath, Path.getCanonicalPath, GetFullPath, abs_path) whose result still begins with the expected base directory is not path traversal, because canonicalisation resolves the .. segments and symlinks and the read stays inside the restricted directory the check named.
+- Invalidated by: The rule is wrong when canonicalisation happens before validation rather than after (encoding introduced after the check), when the prefix test is a bare string compare so that /var/www/images_evil passes a check against /var/www/images, when the canonical base itself is attacker-influenced (a symlinked upload directory or a user-supplied base), when a TOCTOU swap replaces the validated path component before the open, or when the sink is not the filesystem but a shell, an include statement or an archive extractor that re-interprets the un-canonicalised string.
+- **Rejection rule:** A user-supplied filename joined to a base directory and then canonicalised with a platform API (realpath, Path.getCanonicalPath, GetFullPath, abs_path) whose result still begins with the expected base directory is not path traversal, because canonicalisation resolves the .. segments and symlinks and the read stays inside the restricted directory the check named.
+
+**Hypothesis:** A filename=../../../etc/passwd payload sent in a URL path segment or a multipart/form-data filename that the front-end web server removes before the application sees it is not path traversal, because the ../ sequence that would escape the base directory is neutralised upstream of the filesystem call and the read resolves inside the intended directory.
+- Invalidated by: The rule stops being true when a context exists in which the sequence is not stripped — a query-string or JSON body parameter, a header such as X-Forwarded-Prefix, a filename that arrives base64- or multipart-encoded and is decoded by application code, or a second proxy hop that does not normalise — because then ../ does reach the pathname constructor and the resolved path leaves the restricted directory, which is exactly the CWE-22 condition.
+- **Rejection rule:** A filename=../../../etc/passwd payload sent in a URL path segment or a multipart/form-data filename that the front-end web server removes before the application sees it is not path traversal, because the ../ sequence that would escape the base directory is neutralised upstream of the filesystem call and the read resolves inside the intended directory.
+
+**Hypothesis:** Reading a file with an absolute path returned the file, so absolute path traversal works
+- Invalidated by: the anonymous request was denied and the file was a public asset also served at its normal URL, so no private file was read outside the web root
+- **Rejection rule:** an absolute-path 200 is not a finding until the content is shown to be private and unreachable by its normal public path
 
 ## Validation
 
@@ -1770,11 +1656,23 @@ A bundled asset such as a properties template returns 200 through a classpath fa
 
 *Disproof:* If a file that exists only on disk returns 404 or an error while the bundled asset returns 200, the read comes from the classpath and the finding is not actionable on that host.
 
-**To decide this case, observe: Discard the report when the only artefact is your own filename echoed back in an error message, a stack trace, a directory listing of the web root, or a session cookie dropped on a custom 404 page, because none of those read a file outside the intended root.**
+**A path traversal attempt is supported when error messages disclose filesystem path information, which helps an attacker craft the correct traversal strings for the target hierarchy.**
 
-Derived from path_traversal.fprule.error_page_echo_is_not_a_file_read, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+Path disclosure in errors is the supporting signal because it converts blind traversal into a directed one. Test procedure: send a file request with a deliberately invalid filename and record the error response as the baseline, then send the same request with a traversal sequence and compare the error messages. Note whether either response discloses an absolute filesystem path and use that path to refine a follow-up traversal request. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
 
-*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (path_traversal.fprule.error_page_echo_is_not_a_file_read) states the full boundary.
+*Disproof:* Refuted when error responses contain no filesystem path information and are identical for the invalid and traversal requests, so the errors do not assist traversal The distinguishing check is the error response text for the traversal request versus the error response text for the invalid filename baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**Zip-Slip extraction test: submitting a crafted archive with ../ entries and checking whether any file lands outside the extraction directory proves path traversal on unpack.**
+
+Proof test item from 2026-11-04 audit wave (PROOF axis gap).
+
+*Disproof:* Refuted when no file appears outside the extraction directory in any of 3 trials with distinct ../ payloads.
+
+**A path traversal test is proven when relative path traversal reads files outside the intended directory, because the traversal sequence moves the file path upward.**
+
+Test procedure: record the file content for a normal path as the baseline, then submit a traversal sequence in the path and compare the returned content against the baseline and against a nonexistent file as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Content from a file outside the intended directory returned by the traversal path proves traversal.
+
+*Disproof:* Refuted when the traversal path returns no file content and matches the nonexistent-file control, so no outside file was read. The distinguishing check is the traversal content versus the baseline.
 
 **To decide this case, observe: Step: send the identical traversal payload twice, once with literal ../ sequences and once with percent-encoded octets for the dot and slash, and compare the response body and status against a baseline request for the same file outside the served directory.**
 
@@ -1787,6 +1685,18 @@ Derived from path_traversal.bypass.percent_encoding_normalization_defeats_allowl
 Derived from path_traversal.validation.disk_only_file_probe, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (path_traversal.validation.disk_only_file_probe) states the full boundary.
+
+**A path traversal variant is proven when an absolute pathname in a parameter reads a file outside the intended directory, without any dot-dot sequences.**
+
+Absolute path traversal is a distinct sub-form because it needs no sequence filtering bypass and works wherever the parameter is used as a filesystem path. Test procedure: record the baseline response for a normal file request, then resend the identical request with an absolute pathname in the filename parameter. Compare the response body against the baseline and against an absolute pathname of a file that does not exist as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the absolute pathname request is rejected or returns the not-found control response, so the parameter is not used as an unrestricted filesystem path The distinguishing check is the response body for the absolute pathname versus the response body for the non-existent absolute pathname control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A path traversal flaw is proven when a parameter containing dot-dot-slash sequences reads a file outside the intended web root, such as the system password file.**
+
+Reading a known system file is the defining test because the content is recognisable and cannot be produced by the intended file lookup. Test procedure: request an image or file through the application normally and record the baseline response, then resend the identical request with a filename parameter containing dot-dot-slash sequences pointing outside the web root. Compare the response body against the baseline and against a request with a non-existent traversal filename as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the traversal request returns the same not-found response as the non-existent filename control, so the file lookup is confined to the web root The distinguishing check is the response body for the traversal filename versus the response body for the non-existent filename control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Impact
 
@@ -1814,11 +1724,15 @@ Not yet researched.
   - <https://bishopfox.com/blog/looting-unifi-controllers-detecting-and-weaponizing-cve-2026-22557>
 - **blog.qualys.com** (research)
   - <https://blog.qualys.com/vulnerabilities-threat-research/2021/10/27/apache-http-server-path-traversal-remote-code-execution-cve-2021-41773-cve-2021-42013>
-- **community.owasp.org** (practitioner)
+- **cheatsheetseries.owasp.org** (cheatsheet)
+  - <https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html>
+- **community.owasp.org** (cheatsheet)
   - <https://community.owasp.org/attacks/Path_Traversal>
 - **cwe.mitre.org** (primary)
   - <https://cwe.mitre.org/data/definitions/22>
   - <https://cwe.mitre.org/data/definitions/22.html>
+  - <https://cwe.mitre.org/data/definitions/59.html>
+  - <https://cwe.mitre.org/data/definitions/601.html>
   - <https://cwe.mitre.org/data/published/cwe_latest.pdf>
   - <https://cwe.mitre.org/data/published/cwe_v4.16.pdf>
 - **desecurity.github.io** (practitioner)
@@ -1832,10 +1746,15 @@ Not yet researched.
 - **github.com** (practitioner)
   - <https://github.com/DIPRO31/NullByte-Pentest-Report>
   - <https://github.com/OWASP/ASVS/issues/1136>
+  - <https://github.com/dmbs335/the-map/blob/main/05-client-side/open-redirect.md>
+- **guide.codepure.com** (practitioner)
+  - <https://guide.codepure.com/vulnerabilities/cwe-601>
 - **httpwg.org** (standard)
   - <https://httpwg.org/specs/rfc9110.html>
 - **kernel.org** (writeup)
   - <https://www.kernel.org/doc/html/latest/filesystems/path-lookup.html>
+- **lyrie.ai** (research)
+  - <https://lyrie.ai/research/research/samsung-magicinfo-cve-2024-7399-mirai-digital-signage-rce>
 - **man7.org** (research)
   - <https://man7.org/linux/man-pages/man2/open.2.html>
 - **orbisappsec.com** (practitioner)
@@ -1844,6 +1763,8 @@ Not yet researched.
   - <https://owasp.org/www-community/attacks/Path_Traversal>
 - **portswigger.net** (cheatsheet)
   - <https://portswigger.net/web-security/file-path-traversal>
+  - <https://portswigger.net/web-security/file-upload>
+  - <https://portswigger.net/web-security/path-traversal>
 - **projectdiscovery.io** (writeup)
   - <https://projectdiscovery.io/blog/how-to-research-web-vulnerabilities>
   - <https://projectdiscovery.io/blog/nuclei-templates-april-2026>
@@ -1862,7 +1783,13 @@ Not yet researched.
   - <https://snyk.io/blog/exploring-3-types-of-directory-traversal-vulnerabilities-in-c-c/>
 - **turingpoint.de** (practitioner)
   - <https://turingpoint.de/en/vulnerability-database/CWE-36/>
+- **vulnsy.com** (docs)
+  - <https://www.vulnsy.com/cheat-sheets/open-redirect>
 - **werkzeug.palletsprojects.com** (writeup)
   - <https://werkzeug.palletsprojects.com/en/stable/utils/>
+- **www.rcesecurity.com** (research)
+  - <https://www.rcesecurity.com/categories/exploit/>
+- **zetsu.ninja** (practitioner)
+  - <https://zetsu.ninja/book/portswigger/file-upload/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

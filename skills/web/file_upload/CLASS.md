@@ -401,6 +401,24 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 
 *Disproof:* Refuted when the upload is stored outside any served or executable path, or the content is rewritten to an inert type, so no interpreter ever executes the uploaded bytes.
 
+**** An endpoint that unpacks a zip/tar upload without validating entry names lets `../../x.php` or absolute-path entries write outside the intended extraction directory, planting an executable even though the outer file extension itself is validated.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: F1 — Zip / archive Slip (extraction-path traversal on unpack)
+
+*Disproof:* ** If an archive containing `../../evil.php` is rejected or extracts to a canonical path strictly inside the temp directory (no file appears outside it) and only sanitised entry names land on disk, there is no Zip-Slip.
+
+**** An uploader that validates/scan a temp file and then moves it to a web-servable directory in a second step can be raced: the attacker swaps or appends to the temp file between check and move, so the stored/served file differs from the scanned bytes.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: F2 — TOFU race between scan-validate and move-to-servable-store (antivirus scan window)
+
+*Disproof:* ** If the move is atomic on the same inode (rename, not copy) and concurrent modification during the window never changes what is served (served bytes still match the scanned bytes, verified by content), there is no TOFU race.
+
+**Platform or gateway authorization keyed on method and content-type can be sidestepped with a verb change, X-HTTP-Method-Override, or a x-www-form-urlencoded replay.**
+
+A gateway rule like DENY: POST, /admin/deleteUser, managers is enforced at the platform layer; replay the identical body as GET, or as an unrecognised verb like POSTX that falls through to a generic handler. Test X-HTTP-Method-Override: DELETE and _method=DELETE on a POST. Re-POST a mutation as application/x-www-form-urlencoded instead of application/json - GraphQL endpoints accepting form-encoded POST route past checks that inspect JSON only.
+
+*Disproof:* Unapproved verbs and overridden methods return 405 Method Not Allowed, and the form-encoded replay is rejected with 415 Unsupported Media Type.
+
 ## Variations
 
 **An extension or MIME allowlist is defeated when the attacker controls the stored filename the application later uses in a server-side include, an archive extraction, or an image re-encode step, because the check ran on one representation while the interpreter acts on another.**
@@ -408,12 +426,6 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 Mechanism: An extension or MIME allowlist is defeated when the attacker controls the stored filename the application later uses in a server-side include, an archive extraction, or an image re-encode step, because the check ran on one representation while the interpreter acts on another. How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It is not a bypass when the stored name is generated server-side from the content rather than from the request, so the attacker never chooses the suffix the interpreter sees; it is a bypass when a request-controlled name or a container-within-container survives into the path that a parser acts on.
 
 *Disproof:* It is not a bypass when the stored name is generated server-side from the content rather than from the request, so the attacker never chooses the suffix the interpreter sees; it is a bypass when a request-controlled name or a container-within-container survives into the path that a parser acts on.
-
-**The application blocks dangerous extensions with a blacklist, but the check is bypassable via parsing discrepancies: null-byte truncation (.php%00.jpg), double extensions (.php.jpg), case manipulation (.pHp), trailing characters (.php.), URL-encoded dots (%2Ephp), semicolons before the extension (.asp;.jpg), multibyte unicode dots, and non-recursive stripping of the prohibited string (exploit.p.phphp).**
-
-1) Probe which extensions are blocked; expect .php to be refused. 2) Send filename.php%00.jpg - the check sees .jpg but the underlying engine (legacy PHP < 5.3.4, C/C++ string handling) truncates at the null byte, leaving the real .php extension. 3) Send filename.php.jpg: the filter matches the final segment while the execution rule maps the first/other segment. 4) Send filename%2Ephp - if validation happens on the raw (encoded) name but the server decodes before mapping the extension, the encoded dot defeats the check. 5) Send filename.p.phphp - a non-recursive strip removes the inner .php but leaves .phphp as the executed extension (zetsu.ninja documents each of these). OWASP documents: double extensions, null bytes, case manipulation, alternative extensions (.phtml/.php5), NTFS ADS (shell.asp:.jpg), and generic bad regex as the canonical bypass set.
-
-*Disproof:* If extension resolution happens after full percent-decoding and Unicode normalization on both sides (no decoding discrepancy), if null-byte handling is identical across validation and execution, if the filter applies the blacklisting recursively (p.phphp -> phphp -> stripped), and if both sides treat extension names case-sensitively, the payload is inert.
 
 **The application validates only the leading magic bytes of the uploaded file (a fixed prefix such as GIF89a or FF D8 FF E0) and fails to verify the complete signature or the remainder of the content; an attacker uploads a polyglot whose header is a valid image signature followed by the malicious script appended after the signature, so the partial check passes and the file is executed as code.**
 
@@ -426,6 +438,18 @@ Mechanism: An extension or MIME allowlist is defeated when the attacker controls
 1) Submit a multipart POST to the upload endpoint with Content-Type: image/jpeg and a PHP one-liner payload (e.g., <?php echo system($_GET['cmd']); ?>). 2) The server's allowlist check passes because the header is trusted. 3) Retrieve the file at /files/avatars/<file> and observe the script output in the response - arbitrary command execution. 4) PortSwigger's lab solution for 'Web shell upload via Content-Type restriction bypass' is exactly this: change the Content-Type to image/jpeg and the uploaded .php avatar is executed. The HTTP Content-Type header is sent by the browser/client and is trivially spoofable (RFC 1945/2616); nothing forces it to match the file's real bytes, so a client-trusted check alone is meaningless.
 
 *Disproof:* If the server re-derives the MIME type from the file's magic bytes (not the header), or re-encodes/decodes the file before storage, the spoofed header is ignored and the payload is blocked; if the upload directory is not executable (scripts served as text/plain) or is outside the webroot, the stored webshell is inert.
+
+**A filename restriction variant limits filenames to alphanumeric characters to prevent unintended extensions, because the restriction strips extension characters from user filenames.**
+
+Test procedure: record the stored filename for a normal upload as the baseline, then upload a filename with a script extension and compare the stored name against the baseline and against an unrestricted upload as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A stored filename with the extension stripped that differs from the unrestricted control shows the restriction variant.
+
+*Disproof:* Refuted when the script extension is preserved in the stored filename and matches the unrestricted control, so no restriction applied. The distinguishing check is the stored filename versus the baseline.
+
+**File upload double extension is a variant where a file with a double extension such as .php.jpg is stored and executed as a script by the server.**
+
+Mechanism: a double extension file upload stores the file with both extensions, so the server executes it as the inner script extension. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the double extension file is stored with a safe extension only and requesting it returns the file as data, not executed.
 
 ## Technology / Framework Considerations
 
@@ -474,6 +498,18 @@ Check whether the final on-disk name is attacker-controlled in its extension bef
 The lookalike: you POST a .php or .jsp file, the server returns 200 and stores your bytes, and it is filed as unrestricted file upload. CWE-434 states the precondition precisely: arbitrary code execution is possible if an uploaded file is interpreted and executed as code by the recipient. If your upload lands outside the document root and is only ever served back through an application handler that maps an opaque identifier to the stored object, the interpreter never sees it and the precondition is absent. OWASP's guidance is explicit that files should be stored outside the webroot where only administrative access is allowed, and that where public access to the files is needed a handler should be used. The winning test is to resolve the stored object the way a web server would - request the directory the file was written into, request the stored filename directly, and check whether any interpreter-mapped extension reaches it. Only if a direct fetch executes, or a handler emits an executable content type, is the acceptance the vulnerability.
 
 *Disproof:* Refuted when a direct request to the stored path returns 404 or the raw bytes with a non-executable content type, and the only retrieval path is an application handler that serves the object without invoking an interpreter; CWE-434's execution precondition is then unmet regardless of which extension was accepted.
+**Hypothesis:** Trusting the MIME value supplied with the upload request as proof of file type is a false negative, because that value is chosen by the client and can be set to anything regardless of the actual bytes.
+- Invalidated by: It IS adequate when the type is determined from the file content by the server rather than taken from the request; it is NOT adequate when the decision reads the client-declared value, since the attacker controls that field directly and the same request can be replayed with any declared type.
+- **Rejection rule:** Trusting the MIME value supplied with the upload request as proof of file type is a false negative, because that value is chosen by the client and can be set to anything regardless of the actual bytes.
+
+**Hypothesis:** Uploading a file with an executable extension is only remote code execution when the stored file is reachable through the web server and executed in a context the server interprets, so storage outside the document root defeats the finding regardless of the extension.
+- Invalidated by: It IS RCE when the stored file sits under a served path and a request to it returns the body with an execution-interpreted content type, or when an include or deserialisation step reaches it; it is NOT RCE when retrieval requires a filesystem path the web server does not expose, which is exactly the case a report must prove rather than assume.
+- **Rejection rule:** Uploading a file with an executable extension is only remote code execution when the stored file is reachable through the web server and executed in a context the server interprets, so storage outside the document root defeats the finding regardless of the extension.
+
+**Hypothesis:** An upload endpoint that accepts an arbitrary file but stores it outside the webroot behind a download handler is not an unrestricted file upload vulnerability, because the missing control is interpreter reachability rather than acceptance of the type.
+- Invalidated by: Refuted when a direct request to the stored path returns 404 or the raw bytes with a non-executable content type, and the only retrieval path is an application handler that serves the object without invoking an interpreter; CWE-434's execution precondition is then unmet regardless of which extension was accepted.
+- **Rejection rule:** An upload endpoint that accepts an arbitrary file but stores it outside the webroot behind a download handler is not an unrestricted file upload vulnerability, because the missing control is interpreter reachability rather than acceptance of the type.
+
 **Hypothesis:** An upload endpoint that accepts a .php file and returns 200 is an unrestricted file upload vulnerability.
 - Invalidated by: The direct path returned 404 and the handler served the bytes as application/octet-stream from outside the document root; the object is stored outside the webroot behind an application handler and no interpreter ever evaluates it, so CWE-434's execution precondition is unmet.
 - **Rejection rule:** Acceptance is not execution. Confirm unrestricted file upload by retrieving the stored object at a path an interpreter claims and observing it parsed or executed; storage outside the webroot behind an application handler satisfies OWASP guidance even when the extension is accepted.
@@ -491,6 +527,12 @@ The upload response proves nothing on its own - it confirms the endpoint accepte
 Mechanism: The convincing upload evidence is a request/response pair showing the uploaded content served back over HTTP from the stored location, which is what distinguishes a stored upload from a file that merely landed on disk. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: If no HTTP GET returns the stored bytes, the upload may still be a real defect when the content is later parsed as an archive, deserialised, or served from a different application sharing the disk; but when the file is never served and never opened by a parser, the absence of retrieval evidence means the report must state an unproven execution path rather than claiming RCE.
 
 *Disproof:* If no HTTP GET returns the stored bytes, the upload may still be a real defect when the content is later parsed as an archive, deserialised, or served from a different application sharing the disk; but when the file is never served and never opened by a parser, the absence of retrieval evidence means the report must state an unproven execution path rather than claiming RCE.
+
+**A file upload test is proven when a web server allows upload without validating name, type, contents or size, because the uploaded file is stored as supplied.**
+
+Test procedure: record the upload result for a benign file as the baseline, then upload a file with a dangerous type and compare the stored result against the baseline and against a rejected file as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A dangerous file stored and retrievable that exceeds the baseline benign upload proves missing validation.
+
+*Disproof:* Refuted when the dangerous file is rejected and the result matches the rejected control, so validation blocked it. The distinguishing check is the dangerous upload result versus the baseline.
 
 **To decide this case, observe: How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
@@ -586,8 +628,13 @@ Not yet researched.
 
 ## References
 
+- **aardwolfsecurity.com** (research)
+  - <https://aardwolfsecurity.com/understanding-file-upload-vulnerabilities/>
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html>
+- **community.owasp.org** (research)
+  - <https://community.owasp.org/vulnerabilities/Unrestricted_File_Upload>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/434.html>
 - **docs.python.org** (writeup)
@@ -604,17 +651,22 @@ Not yet researched.
   - <https://www.php.net/manual/en/features.file-upload.php>
 - **portswigger.net** (primary)
   - <https://portswigger.net/kb/issues/00500980_file-upload-functionality>
+  - <https://portswigger.net/web-security/access-control>
   - <https://portswigger.net/web-security/file-upload>
   - <https://portswigger.net/web-security/file-upload/lab-file-upload-web-shell-upload-via-content-type-restriction-bypass>
   - <https://portswigger.net/web-security/file-upload/lab-file-upload-web-shell-upload-via-extension-blacklist-bypass>
 - **raw.githubusercontent.com** (writeup)
   - <https://raw.githubusercontent.com/Esther7171/HackTheBox-Writeups-Walkthroughs/main/Write-ups/Academy/05.%20Web%20Exploitation/31c.%20File%20Upload%20Attacks/File%20Upload%20Attacks.md>
+- **safeguard.sh** (research)
+  - <https://safeguard.sh/resources/blog/unrestricted-file-upload-vulnerabilities-risks-and-fixes>
 - **secra.es** (practitioner)
   - <https://secra.es/en/blog/file-upload-vulnerability-webshell-rce>
 - **snyk.io** (writeup)
   - <https://snyk.io/blog/exploring-3-types-of-directory-traversal-vulnerabilities-in-c-c/>
 - **talosintelligence.com** (vendor_advisory)
   - <https://www.talosintelligence.com/vulnerability_reports/TALOS-2023-1885>
+- **zeriflow.com** (research)
+  - <https://zeriflow.com/blog/race-condition-web-security-guide>
 - **zetsu.ninja** (practitioner)
   - <https://zetsu.ninja/book/portswigger/file-upload/>
 

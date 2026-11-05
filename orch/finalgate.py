@@ -35,6 +35,7 @@ from typing import Any
 
 from . import agentkit
 from . import fp_checklist
+from . import reportgate7
 from . import lifecycle as lifecycle_mod
 from . import store, validate as v1
 
@@ -53,6 +54,7 @@ GATE_STAGES = (
     ("duplicate", True, "the §38 ladder was walked and the verdict is recorded"),
     ("false_positive", True, "the project's FP checklists are answered and pass"),
     ("origin", True, "the finding's origin is eligible to be reported"),
+    ("report_gate_7", True, "all 7 report-completeness questions answered (orch/reportgate7.py)"),
     ("impact", False, "L6: impact is stated and consistent with severity"),
     ("retest", False, "§40 retest recorded where one was warranted"),
 )
@@ -65,7 +67,12 @@ RETURN_TO = {
     "evidence": "EVIDENCE_COMPLETE",
     "scope": "ABANDONED",
     "program_rules": "ABANDONED",
-    "duplicate": "DUPLICATE",
+    # R49 F4: an unwalked dedup ladder (resolved=False) is NOT a duplicate
+    # verdict. Returning to DUPLICATE persisted real unique findings as
+    # status=duplicate. Unwalked -> TESTING (walk the ladder); an actual
+    # duplicate verdict is handled as a resolved outcome, not as this
+    # stage's failure return.
+    "duplicate": "TESTING",
     # A failed FP check is NOT a duplicate and NOT a false positive -- it is
     # a claim that has not been shown to be real. The rules say "ANY NO ->
     # downgrade to LEAD/OBSERVATION", so it returns to TESTING, where the
@@ -75,6 +82,7 @@ RETURN_TO = {
     # cannot make test output into a reportable finding. It is ABANDONED
     # as a reporting candidate, and the record is retained.
     "origin": "ABANDONED",
+    "report_gate_7": "TESTING",
     "impact": "TESTING",
     "retest": "RETESTED",
 }
@@ -110,6 +118,7 @@ _FEEDBACK_FOR_FAILED_STAGE = {
     "independence": "informative",
     "evidence": "informative",
     "impact": "informative",
+    "report_gate_7": "informative",
     "retest": "informative",
 }
 
@@ -178,7 +187,9 @@ def _ensure(con: sqlite3.Connection) -> None:
 def gate(con: sqlite3.Connection, finding_key: str, *,
          reproduced: bool = False,
          claimant_run: str | None = None,
-         validator_run: str | None = None) -> dict[str, Any]:
+         validator_run: str | None = None,
+         report_gate7: dict[str, Any] | None = None,
+         fp_answers: dict[str, Any] | None = None) -> dict[str, Any]:
     """The FINAL REPORT GATE. Derived from stored state; the caller cannot lie.
 
     Every stage returns `(passed, detail)` and every failure names where the
@@ -267,7 +278,8 @@ def gate(con: sqlite3.Connection, finding_key: str, *,
     #
     # The stage is CRITICAL: "ANY NO -> downgrade to LEAD/OBSERVATION.
     # Never report."
-    fp_result = fp_checklist.run_fp_gate(con, finding_key)
+    fp_result = fp_checklist.run_fp_gate(con, finding_key,
+                                        answers=fp_answers)
     rec("false_positive", fp_result["passed"],
         (f"{len(fp_result['failed'])} of {len(fp_result['checks'])} FP checks "
          f"failed: {fp_result['failed']}"
@@ -279,6 +291,16 @@ def gate(con: sqlite3.Connection, finding_key: str, *,
     # `orch.omh.qa_finding` reads to refuse a certification of a finding
     # that was never checked.
     stages["false_positive"]["outcome"] = fp_result.get("outcome")
+
+    # The 7-question REPORT GATE (Wave 1). Answers may be passed explicitly
+    # (recorded first) or read from stored rows; either way, any unanswered
+    # question fails this CRITICAL stage, so report_ready is impossible with
+    # an incomplete report. Fail-closed: no answers at all -> NO_REPORT.
+    if report_gate7 is not None:
+        reportgate7.record(con, finding_key, report_gate7)
+    rg7 = reportgate7.check(con, finding_key)
+    rec("report_gate_7", rg7["passed"], rg7["detail"])
+    stages["report_gate_7"]["unanswered"] = rg7["unanswered"]
 
     failed = [n for n in CRITICAL_STAGES if not stages[n]["passed"]]
     other_failed = [n for n, _, _ in GATE_STAGES
@@ -303,6 +325,7 @@ def gate(con: sqlite3.Connection, finding_key: str, *,
         # can tell a MISSING finding from a finding that FAILED validation
         # without reaching into `stages`.
         "outcome": fp_result.get("outcome"),
+        "report_gate7_unanswered": rg7["unanswered"],
         "stages": stages,
         "failed_critical": failed,
         "failed_other": other_failed,
@@ -323,10 +346,14 @@ def apply_gate(con: sqlite3.Connection, finding_key: str, result: dict[str, Any]
     # on a database where no agent has reported, applying the gate raised
     # "no such table" instead of clearing it.
     _ensure(con)
+    # R49 F6: hunt path may supply fp_answers/report_gate7 via result.
+    _fp = result.get("fp_answers")
+    _rg7 = result.get("report_gate7")
     fresh = gate(con, finding_key,
                  reproduced=bool(result.get("reproduced")),
                  claimant_run=result.get("claimant_run"),
-                 validator_run=result.get("validator_run"))
+                 validator_run=result.get("validator_run"),
+                 report_gate7=_rg7, fp_answers=_fp)
     lc = lifecycle_mod.FindingLifecycle(con)
     if fresh["report_ready"]:
         # MEASURED DEFECT: this called `lc.transition(finding_key,
@@ -747,11 +774,25 @@ def _scope_detail(con: sqlite3.Connection, f: sqlite3.Row | None) -> str:
 
 
 def _program_rules_ok(con: sqlite3.Connection, finding_key: str) -> bool:
-    n = con.execute(
-        "SELECT count(*) n FROM tool_attempt WHERE outcome IN"
-        " ('refused','substituted') AND target IN"
-        " (SELECT target FROM finding WHERE finding_key=?)",
-        (finding_key,)).fetchone()["n"]
+    # NAMESPACE ISOLATION (2026-11-04): tool_attempt is keyed by hunt_id.
+    # The old query matched by target alone, so a refused attempt in a
+    # PRIOR hunt against the same target failed this hunt's finding.
+    # Scope to the finding's own hunt when it is known.
+    frow = con.execute("SELECT hunt_id FROM finding WHERE finding_key=?",
+                       (finding_key,)).fetchone()
+    hunt_id = frow["hunt_id"] if frow else None
+    if hunt_id:
+        n = con.execute(
+            "SELECT count(*) n FROM tool_attempt WHERE outcome IN"
+            " ('refused','substituted') AND hunt_id=? AND target IN"
+            " (SELECT target FROM finding WHERE finding_key=?)",
+            (hunt_id, finding_key)).fetchone()["n"]
+    else:
+        n = con.execute(
+            "SELECT count(*) n FROM tool_attempt WHERE outcome IN"
+            " ('refused','substituted') AND target IN"
+            " (SELECT target FROM finding WHERE finding_key=?)",
+            (finding_key,)).fetchone()["n"]
     # A substituted attempt is not a violation IF the substitution is the §7
     # permitted equivalent, which resolve() only produces for a prohibited
     # technique. A REFUSED attempt followed by more work on the same target is

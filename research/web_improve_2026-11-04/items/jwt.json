@@ -1,0 +1,118 @@
+{
+ "items": [
+  {
+   "item_key": "jwt.w283.test.jwt_unsigned_none_alg_accepted",
+   "kind": "test",
+   "claim": "A JWT verifier that accepts a token with alg set to none and no signature proves the signature is not verified at all, because an unsigned token with arbitrary claims is accepted as authentic.",
+   "body": "The none algorithm is the cleanest falsifiable test because no secret is involved: acceptance can only mean the signature check was skipped. Test procedure: take a legitimate token issued by the server and record the baseline authenticated response, then construct an unsigned token with the same claims structure and an elevated claim value and present it in an otherwise identical request. Compare the response status and the effective privileges against the baseline and against a token with a random signature. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the unsigned token is rejected with the same status as a token with a random signature, so the verifier requires a valid signature The distinguishing check is the response to the unsigned token versus the response to a random-signature token in otherwise identical requests If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "In this case, the alg parameter is set to none , which indicates a so-called \"unsecured JWT\".",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "ion Transport Layer Security Unvalidated Redirects and Forwards User Privacy Protection Verifying Third Party Agent Execution Evidence Virtual Patching Vulnerability Disclosure Vulnerable Dependency Management WebSocket Security Web Cache Security Web Frontend Security Web Service Security Webhook Security Workload Identity Federation XML External Entity Prevention XML Security XPath Injection Prevention XSS Filter Evasion XS Leaks Zero Trust Architecture gRPC Security Table of contents Introduction Token Structure Example Considerations about using JWTs Not using JWTs Public-key Signatures vs.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.w283.validation.jwt_decode_without_verify_accepting_arbitrary_signature",
+   "kind": "validation",
+   "claim": "A JWT implementation that accepts arbitrary signatures proves it decodes the token without verifying the signature, so a tampered payload is trusted as if it were signed by the server.",
+   "body": "Accepting an arbitrary signature is the decisive test for the decode-instead-of-verify error, because the attacker controls the signature completely. Test procedure: decode a legitimate token and record the baseline response for its claims, then modify a claim value in the payload, re-encode the token with an arbitrary signature, and replay it. Compare the response and the effective claim values against the baseline and against the original token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the token with the arbitrary signature is rejected while the original token succeeds, so the server verifies the signature before trusting the claims The distinguishing check is the response to the arbitrary-signature token versus the response to the original token with identical claims If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "Accepting arbitrary signatures JWT libraries typically provide one method for verifying tokens and another that just decodes them.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "ion Transport Layer Security Unvalidated Redirects and Forwards User Privacy Protection Verifying Third Party Agent Execution Evidence Virtual Patching Vulnerability Disclosure Vulnerable Dependency Management WebSocket Security Web Cache Security Web Frontend Security Web Service Security Webhook Security Workload Identity Federation XML External Entity Prevention XML Security XPath Injection Prevention XSS Filter Evasion XS Leaks Zero Trust Architecture gRPC Security Table of contents Introduction Token Structure Example Considerations about using JWTs Not using JWTs Public-key Signatures vs.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.w283.variant.jwt_jwk_header_key_injection",
+   "kind": "variant",
+   "claim": "A JWT variant injects the verification key through the jwk header parameter, so a token signed with an attacker-generated private key verifies against the attacker-supplied public key embedded in the token itself.",
+   "body": "Header key injection is a distinct sub-form because the verifier is tricked into trusting a key the attacker chose, rather than the server key being weak or skipped. Test procedure: generate a key pair, sign a modified token with the private key, embed the public key in the jwk header parameter, and present it in an otherwise identical request. Compare the response against a token signed with the same key but without the jwk header and against the original server token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the token is rejected unless it is signed by a key the server configured, so embedded header keys are not trusted The distinguishing check is the response to the jwk-embedded token versus the response to the same token presented without the jwk header If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "You can exploit this behavior by signing a modified JWT using your own RSA private key, then embedding the matching public key in the jwk header.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "The audience of the token can use the associated public key to verify the authenticity of the token.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.w283.variant.jwt_algorithm_confusion_rs_to_hs",
+   "kind": "variant",
+   "claim": "A JWT algorithm confusion variant downgrades an asymmetric RS256 token to an HMAC HS256 token, using the server public key as the HMAC secret so the attacker can forge a valid signature without the private key.",
+   "body": "Algorithm confusion is a distinct sub-form because the signature algorithm is taken from attacker-controlled header input instead of server configuration. Test procedure: obtain the server public key, change the algorithm header from RS256 to HS256, and re-sign the modified payload using the public key bytes as the HMAC secret. Present the forged token in an otherwise identical request and compare the response against the original RS256 token and against an HS256 token signed with a random secret. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the downgraded token is rejected because the server pins the expected algorithm and key type, so key type confusion is not possible The distinguishing check is the response to the HS256 token signed with the public key versus the response to an HS256 token signed with a random secret If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "Accepting tokens with no signature Among other things, the JWT header contains an alg parameter.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "ion Transport Layer Security Unvalidated Redirects and Forwards User Privacy Protection Verifying Third Party Agent Execution Evidence Virtual Patching Vulnerability Disclosure Vulnerable Dependency Management WebSocket Security Web Cache Security Web Frontend Security Web Service Security Webhook Security Workload Identity Federation XML External Entity Prevention XML Security XPath Injection Prevention XSS Filter Evasion XS Leaks Zero Trust Architecture gRPC Security Table of contents Introduction Token Structure Example Considerations about using JWTs Not using JWTs Public-key Signatures vs.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.w283.variant.jwt_kid_path_traversal_key_selection",
+   "kind": "variant",
+   "claim": "A JWT variant abuses the kid header parameter to select a key file through path traversal, steering the verifier to an attacker-controlled or empty key it can then sign for.",
+   "body": "kid injection is a distinct sub-form because the key selection itself becomes the injection point, separate from the signature algorithm. Test procedure: record the baseline response for a legitimate token, then present tokens whose kid header contains a traversal sequence pointing at a file the tester controls, signed with the corresponding key for that file. Compare the responses against a token with a non-existent kid value and against the original token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when tokens with traversal kid values are rejected and only server-configured key identifiers are accepted, so key selection cannot be steered by the header The distinguishing check is the response to the traversal-kid token versus the response to a token with a random non-existent kid value If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "As you can see, these user-controllable parameters each tell the recipient server which key to use when verifying the signature.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "ion Transport Layer Security Unvalidated Redirects and Forwards User Privacy Protection Verifying Third Party Agent Execution Evidence Virtual Patching Vulnerability Disclosure Vulnerable Dependency Management WebSocket Security Web Cache Security Web Frontend Security Web Service Security Webhook Security Workload Identity Federation XML External Entity Prevention XML Security XPath Injection Prevention XSS Filter Evasion XS Leaks Zero Trust Architecture gRPC Security Table of contents Introduction Token Structure Example Considerations about using JWTs Not using JWTs Public-key Signatures vs.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.w283.test.jwt_brute_force_weak_signing_secret",
+   "kind": "test",
+   "claim": "A JWT signing secret that is a well-known or default value is recoverable by offline brute force against a captured valid token, after which arbitrary forged tokens verify.",
+   "body": "Offline brute force is feasible because the signature is a deterministic function of the header, payload, and secret, so a captured token is a complete oracle. Test procedure: capture a valid token issued by the server and record the baseline response, then run an offline dictionary attack against the token signature using a wordlist of well-known secrets. If a candidate secret is found, forge a token with an elevated claim signed with that secret and compare its response against the original token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no candidate secret from the wordlist reproduces the signature, so the signing secret is not a well-known value The distinguishing check is reproduction of the captured token signature by a candidate secret, verified by forging a token that the server accepts If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "You just need a valid, signed JWT from the target server and a wordlist of well-known secrets .",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "MAC ¶ Signature scheme Identifier Status HMAC with SHA-2 HS256, HS384, HS512 Recommended Secret management: Do not reuse the same secret for another purpose (eg.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

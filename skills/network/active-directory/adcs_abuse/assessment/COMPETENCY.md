@@ -1,6 +1,6 @@
 # Methodology — Active Directory Certificate Services Abuse
 
-> Derived from 15 verified items. Regenerate with `python -m wks.methodgen --class adcs_abuse --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class adcs_abuse --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A certificate template that will issue an authenticating certificate to a low-privilege principal converts domain public key into a credential.
 
@@ -37,6 +37,27 @@ can be accessed through certsrv.msc. The key permissions for such attacks are: M
 
 - *Disproof:* Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The ManageCertificates permission allows a principal to approve pending certific”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1649/); [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-certificate-services-adcs-against-exploitation/)
+
+**This attack requires a victim account to authenticate to an attacker-controlled machine.**
+
+ing conditions: 
+ 
+ Web Enrollment: Enabled 
+ Request Disposition: Issue  
+ 
+ The attack process for this technique can be summarized as follows: 
+ 
+ Victim machine authenticates to an attacker-controlled host.  
+ Hash from the victim to the ADCS HTTP endpoint.  
+ Request a certificate in the name of the forced machine account.  
+ Authenticate to collect the NTLM hash of the victim machine.   
+ 
+ This attack requires a victim account to authenticate to an attacker-controlled machine. 
+ ESC9 – No Security Extension 
+ To understand this misconfiguration, it is necessary to refer to the concept of certificate mapping. It can be implicit or explicit, and weak or strong. Implicit mapping uses information in the certificate’s Subject Alternative Name (SAN) to match a user or machine account, while explicit mapping requires the certificate to be explicitly linked to an account’s alt
+
+- *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“This attack requires a victim account to authenticate to an attacker-controlled ”) does not occur under a test that isolates that control.
+- *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-certificate-services-adcs-against-exploitation/); [rapid7.com](https://www.rapid7.com/blog/post/2021/08/03/petitpotam-novel-attack-chain-can-fully-compromise-windows-domains-running-ad-cs/)
 
 **This provides control over the EDITF_ATTRIBUTESUBJECTALTNAME2 flag, enabling any principal with ManageCA rights to exploit ESC6 using the Enable-PolicyModuleFlag cmdlet in PSPKI.**
 
@@ -151,6 +172,17 @@ ices (AD CS) typically follows a sequence of steps, targeting weaknesses in the 
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“If present the attacker needs to identify the Certificate Authority (CA) Server.”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-certificate-services-adcs-against-exploitation/); [rapid7.com](https://www.rapid7.com/blog/post/2021/08/03/petitpotam-novel-attack-chain-can-fully-compromise-windows-domains-running-ad-cs/); [securelist.com](https://securelist.com/tr/payload-ransomware-via-group-policy/121335/)
 
+**PKI enables digital signatures, encryption, and authentication of electronic documents, email messages, and other forms of online communication.**
+
+attention will be on exploring the fundamental concepts and terminology related to ADCS. Following this, we'll delve into how to enumerate and attack misconfigured ADCS services. 
+ 
+ Public Key Infrastructure (PKI) 
+ Public Key Infrastructure (PKI) is a system that uses digital certificates and public key cryptography to provide secure communication over unsecured networks, such as the Internet. PKI enables digital signatures, encryption, and authentication of electronic documents, email messages, and other forms of online communication. 
+ A digital certificate is an electronic document that binds a public key to a person, organization, device, or service. It is issued and signed by a trusted Certificate Authority (CA) , which verifies the identity of the certificate holder and the integrity of the public key. The certificate includes the public key, the name of the subject, the name of the issuer, the validity period, and other
+
+- *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“PKI enables digital signatures, encryption, and authentication of electronic doc”) does not occur under a test that isolates that control.
+- *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/course/preview/adcs-attacks); [attack.mitre.org](https://attack.mitre.org/techniques/T1649/)
+
 **These permissions permit any domain user to modify any property in the template, making the template vulnerable.**
 
 ESC4 is possible when templates are misconfigured at the access control level. Should Access Control Entries (ACEs) allow unintended, or unprivileged Active Directory users to edit security settings in the template it can result in unintended users being granted one of the following template security permissions: 
@@ -205,6 +237,13 @@ AD CS deliberately supports administrator-defined templates for specific busines
 ## 3. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**ESC8 exposure requires the AD CS web enrolment role to be installed and reachable over plain HTTP; a CA without it is not ESC8-vulnerable.**
+
+Discard when the CA was found but the finding was written up from the CA existing alone: the Rapid7 advisory scopes the attack to domains running the Certificate Authority Web Enrollment or Certificate Enrollment Web Service, and the NCC guide ties the weakness to interfaces that do not enforce HTTPS. It survives when an unauthenticated or relayable HTTP enrolment endpoint answered on the CA.
+
+- *Disproof:* Would be wrong where the enrolment role is installed but EPA plus Require SSL is correctly configured, because then the relay fails at authentication.
+- *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-certificate-services-adcs-against-exploitation/); [rapid7.com](https://www.rapid7.com/blog/post/2021/08/03/petitpotam-novel-attack-chain-can-fully-compromise-windows-domains-running-ad-cs/)
 
 **A certificate template with Client Authentication enabled is not ESC1 unless enrollee-supplied subject, no manager approval and zero authorised signatures also hold.**
 

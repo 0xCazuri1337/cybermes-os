@@ -434,3 +434,224 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
       python -m wks.skillgen -->
  
 ```
+
+## 2026-11-04 03:38 — 34 diff lines
+- items: 30 (supported 27), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `identity` · CWE CWE-346 · OWASP API8:2023
+-> evidence: 29 items, 26 supported, 6 FP rules, 3 chains
++> evidence: 30 items, 27 supported, 7 FP rules, 3 chains
+ > maturity: **mature**
+ 
+ The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
+@@ -106,6 +106,12 @@
+   - **Disproof:** Refuted when every sensitive scope requires administrator consent and is reviewed before grant, or when the tenant revokes existing grants automatically when a sign-in event looks anomalous; then the application never retains a durable principal.
+   - Sources: <https://redcanary.com/blog/threat-detection/oauth-app-attacks/> · <https://www.elastic.co/security-labs/blog/entra-id-oauth-phishing-detection>
+ 
++## Variants
++
++- OAuth scope escalation is a variant where requesting additional scopes at the authorize endpoint grants those scopes without user consent for them.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when the extra scope is rejected or the token issued contains only the originally consented scopes.
++  - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://portswigger.net/web-security/oauth>
++
+ ## Defence bypasses
+ 
+ - Even strict redirect_uri matching can be bypassed via mix-up attacks, open-redirect chain with fragment reattachment, or trailing path traversal on the callback path.  _(merged 1 duplicate row(s))_
+@@ -135,6 +141,9 @@
+ - **A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.**
+   - Killed by: The same result reproduces in an incognito session with no cookies, or no script-execution primitive exists on the origin holding the token.
+   - Rule: A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.
++- **Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.**
++  - Killed by: The claim is false when the wildcard is scoped to a domain the attacker cannot obtain an origin under, or when the pattern syntax the tester assumes is not the syntax the server implements - a regex-based matcher, a strict host-suffix check, or a literal-string comparison that happens to contain an asterisk. It is also false as an account-takeover claim when the authorization server detects the mismatch and shows the user rather than redirecting, which RFC 9700 describes as a legitimate response: it SHOULD only automatically redirect if it trusts the redirection URI, and MAY inform the user otherwise. And a third-party consent screen showing the real client name to the user is a mitigating layer, not a control the attacker can be assumed to defeat.
++  - Rule: Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.
+ 
+ ## Chains to
+ 
+```
+
+## 2026-11-04 05:09 — 24 diff lines
+- items: 32 (supported 29), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `identity` · CWE CWE-346 · OWASP API8:2023
+-> evidence: 30 items, 27 supported, 7 FP rules, 3 chains
++> evidence: 32 items, 29 supported, 7 FP rules, 3 chains
+ > maturity: **mature**
+ 
+ The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
+@@ -108,6 +108,12 @@
+ 
+ ## Variants
+ 
++- An OAuth authorization framework variant requests limited access to a user's account without exposing login credentials, because the user grants consent for specific scopes.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when OAuth access requires the user's login credentials and matches the baseline, so credentials were exposed. The distinguishing check is the OAuth access scope versus the credential baseline.
++  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
++- An OAuth variant separates the client from the resource owner so the client receives different credentials, because the authorization layer issues the client its own credentials instead of the owner's.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when the client receives the owner's credentials or full access matching the baseline, so the roles were not separated. The distinguishing check is the client scope versus the owner baseline.
++  - Sources: <https://datatracker.ietf.org/doc/html/rfc6749> · <https://portswigger.net/web-security/oauth>
+ - OAuth scope escalation is a variant where requesting additional scopes at the authorize endpoint grants those scopes without user consent for them.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Refuted when the extra scope is rejected or the token issued contains only the originally consented scopes.
+   - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://portswigger.net/web-security/oauth>
+```
+
+## 2026-11-04 16:26 — 11 diff lines
+- items: 35 (supported 29), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `identity` · CWE CWE-346 · OWASP API8:2023
+-> evidence: 32 items, 29 supported, 7 FP rules, 3 chains
++> evidence: 35 items, 29 supported, 7 FP rules, 3 chains
+ > maturity: **mature**
+ 
+ The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
+```
+
+## 2026-11-05 00:27 — 27 diff lines
+- items: 35 (supported 31), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `identity` · CWE CWE-346 · OWASP API8:2023
+-> evidence: 35 items, 29 supported, 7 FP rules, 3 chains
++> evidence: 35 items, 31 supported, 7 FP rules, 3 chains
+ > maturity: **mature**
+ 
+ The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
+@@ -57,9 +57,15 @@
+ - Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.  _(merged 1 duplicate row(s))_
+   - **Disproof:** An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
+   - Sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc7636.html> · <https://kathan19.gitbook.io/howtohunt/saml/saml.md>
++- Leaked token accepted at RS from any sender (no proof-of-possession) and refresh token replayable from foreign key.  _(merged 1 duplicate row(s))_
++  - **Disproof:** RS requires DPoP/mTLS proof matching `cnf.jkt`/cert thumbprint; no-proof request → invalid_request.
++  - Sources: <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/> · <https://phasetwo.io/docs/security/oauth-security-bcp/>
+ - Redirect URI allowlists are bypassable via prefix/duplicate/localhost tricks, path traversal on the callback path, or a dangling wildcard subdomain.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Every mutated redirect_uri outside the exact registered string is rejected (invalid_redirect_uri / 400), Location always stays on the registered host, and no dangling subdomain exists.
+   - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
++- Token exchanged for Agent/Service B is accepted as User A token at API B.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Downstream checks `act` chain + audience; exchanged token scoped only to intended resource.
++  - Sources: <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems> · <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security> · <https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other>
+ 
+ ## Tests
+ 
+```
+
+## 2026-11-05 14:14 — 58 diff lines
+- items: 35 (supported 35), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `identity` · CWE CWE-346 · OWASP API8:2023
+-> evidence: 35 items, 31 supported, 7 FP rules, 3 chains
++> evidence: 35 items, 35 supported, 7 FP rules, 3 chains
+ > maturity: **mature**
+ 
+ The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
+@@ -60,6 +60,9 @@
+ - Leaked token accepted at RS from any sender (no proof-of-possession) and refresh token replayable from foreign key.  _(merged 1 duplicate row(s))_
+   - **Disproof:** RS requires DPoP/mTLS proof matching `cnf.jkt`/cert thumbprint; no-proof request → invalid_request.
+   - Sources: <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/> · <https://phasetwo.io/docs/security/oauth-security-bcp/>
++- Modified/deleted request_uri achieves code issuance to attacker redirect.  _(merged 1 duplicate row(s))_
++  - **Disproof:** AS rejects unsigned/tampered request objects; PAR request_uri is single-use, short-lived, bound to session.
++  - Sources: <https://www.rfc-editor.org/rfc/rfc9700.html> · <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/>
+ - Redirect URI allowlists are bypassable via prefix/duplicate/localhost tricks, path traversal on the callback path, or a dangling wildcard subdomain.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Every mutated redirect_uri outside the exact registered string is rejected (invalid_redirect_uri / 400), Location always stays on the registered host, and no dangling subdomain exists.
+   - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+@@ -90,6 +93,12 @@
+ - Account takeover is proven only when the victim's browser session is bound to the attacker's AS identity, not merely when a code was observed.  _(merged 1 duplicate row(s))_
+   - **Disproof:** The victim's session resolves to their own pre-existing identity, or the client rejects the callback and never issues a session cookie.
+   - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth> · <https://www.rfc-editor.org/rfc/rfc9700.html>
++- Reporting a missing mix-up defence on a single-issuer client is a false positive, because RFC 9700 states the defence is only required when the client interacts with two or more authorization servers.  _(merged 1 duplicate row(s))_
++  - **Disproof:** The claim is false when the client does federate even if only one server is reachable during the test - a mobile or multi-tenant app with a configurable issuer list, an aggregator that brokers several identity providers, or a client whose issuer list is set from configuration the tester cannot see, all require the defence and can be misreported as single-issuer. It also fails as an assessment where the issuer identifier is unavailable: RFC 9700 contemplates that and points to alternative binding strategies, so the absence of an iss response parameter alone is not proof the client is unprotected. And a client that sends the issuer as an extra parameter and pins the response to it satisfies the requirement even without RFC 9207.
++  - Sources: <https://openid.net/specs/openid-connect-core-1_0.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt>
++- Scope escalation is proven by replaying the upgraded token against a resource you were never granted, not by observing a wider scope string in the response.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Every out-of-scope field and every secondary audience returns 403/invalid_scope, or the response scope equals the consented scope exactly.
++  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+ 
+ ## False-positive rules (when to reject it)
+ 
+@@ -101,7 +110,13 @@
+   - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://portswigger.net/web-security/oauth> · <https://www.rfc-editor.org/rfc/rfc9700.html>
+ - Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.  _(merged 1 duplicate row(s))_
+   - **Disproof:** The claim is false when the wildcard is scoped to a domain the attacker cannot obtain an origin under, or when the pattern syntax the tester assumes is not the syntax the server implements - a regex-based matcher, a strict host-suffix check, or a literal-string comparison that happens to contain an asterisk. It is also false as an account-takeover claim when the authorization server detects the mismatch and shows the user rather than redirecting, which RFC 9700 describes as a legitimate response: it SHOULD only automatically redirect if it trusts the redirection URI, and MAY inform the user otherwise. And a third-party consent screen showing the real client name to the user is a mitigating layer, not a control the attacker can be assumed to defeat.
+-  - Sources: <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://openid.net/specs/openid-connect-core-1_0.html>
++  - Sources: <https://openid.net/specs/openid-connect-core-1_0.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt>
++
++## Evidence requirements
++
++- A convincing observation for this class is: That comparison is the observable - an authorization response carrying an iss different from the one the request went to, accepted without abort.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (oauth.validation.mix_up_defence_is_only_required_when_a_client_talks_to_two_authorization_servers) states the full boundary.
++  - Sources: <https://openid.net/specs/openid-connect-core-1_0.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt>
+ 
+ ## Impact framing
+ 
+@@ -131,7 +146,7 @@
+   - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc9700.html>
+ - The authorization server can enforce exact redirect_uri matching perfectly and still leak the code, because browsers reattach the URL fragment to a Location redirect that contains no fragment of its own.  _(merged 1 duplicate row(s))_
+   - **Disproof:** The claim does not apply to the authorization code flow, because the code is delivered in the query string rather than the fragment and the attacker cannot redeem it without the client secret or the PKCE verifier - RFC 9700 lists binding the code to a confidential client or PKCE challenge among the countermeasures that stop this attack. It also fails against strict exact redirect_uri matching, which the document explicitly states is not circumvented, and against servers that attach a fragment to their own Location headers. And it needs the precondition of a reachable open redirector on the same host as the registered callback, which is a separate finding that must be demonstrated, not assumed.
+-  - Sources: <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://openid.net/specs/openid-connect-core-1_0.html>
++  - Sources: <https://openid.net/specs/openid-connect-core-1_0.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt>
+ 
+ ## Chaining opportunities
+ 
+```
+
+## 2026-11-05 15:22 — 31 diff lines
+- items: 37 (supported 37), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `identity` · CWE CWE-346 · OWASP API8:2023
+-> evidence: 35 items, 35 supported, 7 FP rules, 3 chains
++> evidence: 37 items, 37 supported, 7 FP rules, 3 chains
+ > maturity: **mature**
+ 
+ The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
+@@ -57,6 +57,9 @@
+ - Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.  _(merged 1 duplicate row(s))_
+   - **Disproof:** An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
+   - Sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc7636.html> · <https://kathan19.gitbook.io/howtohunt/saml/saml.md>
++- For the application to work with authentication, express-openid-connect requires some environment variables to be present.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when the application starts and serves authenticated routes with the environment variables unset or with a different configuration source. Settle it by removing ISSUER_BASE_URL, CLIENT_ID, BASE_URL and APP_SESSION_SECRET and restarting the app; if authentication still works and the API gate is enforced without them, the requirement does not hold.
++  - Sources: <https://capec.mitre.org/data/definitions/61.html> · <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
+ - Leaked token accepted at RS from any sender (no proof-of-possession) and refresh token replayable from foreign key.  _(merged 1 duplicate row(s))_
+   - **Disproof:** RS requires DPoP/mTLS proof matching `cnf.jkt`/cert thumbprint; no-proof request → invalid_request.
+   - Sources: <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/> · <https://phasetwo.io/docs/security/oauth-security-bcp/>
+@@ -66,6 +69,9 @@
+ - Redirect URI allowlists are bypassable via prefix/duplicate/localhost tricks, path traversal on the callback path, or a dangling wildcard subdomain.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Every mutated redirect_uri outside the exact registered string is rejected (invalid_redirect_uri / 400), Location always stays on the registered host, and no dangling subdomain exists.
+   - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
++- The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when the authorization server returns tokens via query fragment or code exchange instead of POSTing a form body to the redirect URI. Settle it by intercepting the redirect response and inspecting Content-Type and body parsing; if no URL-encoded form post carries the tokens, this flow is not in use.
++  - Sources: <https://capec.mitre.org/data/definitions/61.html> · <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
+ - Token exchanged for Agent/Service B is accepted as User A token at API B.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Downstream checks `act` chain + audience; exchanged token scoped only to intended resource.
+   - Sources: <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems> · <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security> · <https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other>
+```

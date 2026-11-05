@@ -18,6 +18,12 @@ Not yet researched.
 
 ## Preconditions
 
+**No cross-domain privilege claim is valid until trust direction and trust type are read from the trust object, because one-way and two-way trusts produce identical traffic shapes with opposite reachability.**
+
+Mechanism: direction decides which domain's principals the other accepts, and type decides whether the trust is transitive. The prerequisite step reads both attributes from the trust object before any cross-domain request is replayed, and records them with the probe baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the path under assessment stays inside a single domain and never crosses a trust boundary; then trust direction cannot be the enabling condition and a different mechanism must be named.
+
 **No cross-domain attack path can be evaluated until trust direction and SID filtering state are recorded per trust, because a one-way trust and a two-way trust produce the same graph edge while carrying opposite reachability.**
 
 Prerequisite: before scoring any privilege-escalation or lateral-movement claim that crosses a domain boundary, establish two facts for every trust object. First, direction and transitivity: one-way trusts allow users from one domain to access resources in another domain but not vice versa, while two-way trusts enable two-way access and transitive trusts extend reach to domains that trust the first domain, so an edge labelled only 'trust' in a graph is ambiguous in exactly the way that matters. Second, SID filtering: SID history is a feature in Active Directory that allows administrators to maintain the SID of a user or group account when it's moved from one domain to another within a domain forest, and SID filtering is the control that stops a foreign SIDHistory value from being honoured on an access attempt. A trust with SID filtering disabled inherits an exposure that no amount of graph analysis of the trusting domain will reveal. This matters because AD defaults are permissive: Active Directory is susceptible to compromise due to its permissive default settings, its complex relationships, and permissions. A trust-scoped finding is therefore not the product of a clever graph query but of a recorded, per-trust configuration pair. Escalate a trust-abuse item only when the trust object's direction, transitivity, and SID filtering state are all present in the evidence.
@@ -44,11 +50,11 @@ Mapping a trust graph is reconnaissance, and reconnaissance is what a detection 
 
 *Disproof:* Every cross-boundary enumeration in the window originates from a domain controller, a management host or an authorised monitoring platform that is documented to enumerate trusts, and no non-administrative host touched trust, foreign principal or delegation attributes, in which case this is routine inventory rather than trust reconnaissance.
 
-**A convincing observation for this class is: Adjacent behaviour that produces the same observable result: Testing whether the requesting principal actually holds domain replication rights, and whether the requesting host is a domain controller, separates a replication-credential abuse attempt from ordinary replication traffic.**
+**Trust reconnaissance shows up as LDAP queries against trust and configuration objects plus Kerberos enumeration from hosts that are not domain controllers.**
 
-Derived from ad_trust_abuse.fp_rule.auto.derived, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.
+Mechanism: enumerating trusts requires reading trust objects and foreign principal attributes, which produces LDAP volume against those objects and Kerberos requests for accounts in other domains. The signal is the combination, not any single query, because ordinary authentication also touches LDAP. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
 
-*Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (ad_trust_abuse.fp_rule.auto.derived) states the full boundary.
+*Disproof:* Wrong if every cross-boundary enumeration originates from a domain controller or documented management host; then the traffic is routine inventory rather than trust reconnaissance.
 
 ## Exploitation
 
@@ -191,13 +197,55 @@ The parent-child trust is created automatically whenever a child domain joins a 
 
 *Disproof:* The trust between the two domains is one-way with the child unable to authenticate outward, or SID filtering and the trust configuration prevent a child-domain principal from being accepted by the parent, in which case the cross-trust Kerberoast path does not exist.
 
+**Registering a rogue domain controller abuses a trust because the trusting domain accepts authentication from any controller it believes is legitimate.**
+
+Mechanism: trust establishment authenticates the peer domain through its controllers, so a rogue controller that registers successfully inherits the trust's acceptance. The hunter compares the controller list against a baseline of known controllers before and after registration. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the rogue controller is rejected during registration or never appears in the trusting domain's controller list; then the trust never accepted it and no abuse occurred.
+
+**Modifying trust settings for domains escalates privilege across a trust boundary, because the trusting domain accepts security principals from the trusted domain.**
+
+Mechanism: a domain trust makes the trusting domain accept authentication from the trusted domain, and altering that trust's settings or adding a federation trust changes which foreign principals are accepted. The hunter records the trust objects, then compares authentication accepted across the boundary before and after a settings change. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the trust under assessment is one-way in the opposite direction or no foreign principal is accepted by the trusting domain; then modifying it grants no cross-boundary acceptance.
+
 **Changing a domain's trust configuration to include an adversary-controlled domain lets an identity from that domain forge access tokens that victim-domain resources will accept.**
 
 A trust is a statement that identities in one forest may authenticate to resources in another. That makes the trust configuration itself an authorization control, and modifying it is a privilege action rather than a configuration cleanup: adding an adversary-controlled domain produces a trusted path whose tokens the victim forest will accept. The detection problem is that the change is made through ordinary administrative APIs, so it looks like administration unless you are watching the specific object. The specific objects matter: domain trust configuration, federation settings and Group Policy Objects are the three that ATT&CK groups as domain/tenant policy modification, and all three are directory-object changes rather than file writes. Watch for trust and GPO objects being modified — not for who modified them, since a legitimate administrator is the expected actor in both the benign and the malicious case.
 
 *Disproof:* If the domain's trust objects cannot be modified by any principal outside Domain Admins and no trust exists with an uncontrolled or unexpected partner, then no cross-forest token forgery is available to a lower-privilege actor.
 
+**Implement zero trust security The trust relationship between your web applications and other external or third-party services (such as message brokers and user authentication platforms) can be exploited to launch a SSRF on your server infrastructure.**
+
+ntities and user-defined DTDs is often enough to mitigate many types of XXE injection attacks, and most tools provide single-line commands to achieve this. Use a web application firewall (WAF) Web application firewalls (WAFs) are great tools in combating XXE attacks generally, as they inspect HTTP traffic for potentially malicious content and apply filtering rules to protect our web applications. Implement zero trust security The trust relationship between your web applications and other external or third-party services (such as message brokers and user authentication platforms) can be exploited to launch a SSRF on your server infrastructure. Furthermore, services within your network should only be allowed to access the resources they need to function properly. We should make sure to appropriately isolate logs and sensitive data, and implement strong processes to regularly audit access privileges for all users — both human and programmatic. This also makes security maintenance easier to manage in the long term. Always run automated XX
+
+*Disproof:* Refuted when trust relationships between web applications and third-party services are isolated such that a forged request from a trusted service does not cause SSRF to internal services. Settle it by sending a request through the trusted service path and checking whether the server fetches an internal address; if internal resources are not reachable via the trust link, the SSRF claim fails.
+
 ## Variations
+
+**An intra-forest trust variant allows communication and resource sharing between multiple domains within a single forest, because the trust relationship permits cross-domain access inside the forest.**
+
+Test procedure: record the cross-domain resource access for a trusted domain pair as the baseline, then attempt the same access from an untrusted forest and compare against the baseline and against a same-domain access as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Cross-domain access that succeeds inside the forest but not from the untrusted forest shows the intra-forest trust variant.
+
+*Disproof:* Refuted when cross-domain access inside the forest fails and matches the untrusted-forest control, so the trust did not allow communication. The distinguishing check is the intra-forest access versus the untrusted control.
+
+**A parent-child trust variant forms automatically when a child domain is created, because the parent and child domains inherently trust each other and the relationship is established without manual configuration.**
+
+Test procedure: record the trust relationship for a parent-child pair as the baseline, then attempt trust abuse from the child to the parent and compare the result against the baseline and against an external trust pair as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Abuse that succeeds from child to parent but not on the external control shows the parent-child trust variant.
+
+*Disproof:* Refuted when child-to-parent abuse fails and matches the external-trust control, so the parent-child trust was not abused. The distinguishing check is the child-to-parent result versus the external control.
+
+**The federation trust variant of trust abuse replaces a domain trust with an identity-provider federation, because federated authentication accepts assertions the tenant never validated locally.**
+
+Mechanism: instead of a Kerberos trust between domains, a federation trust delegates authentication to an external identity provider, so a modified federation setting lets that provider assert any identity. The hunter compares the tenant's federation configuration against a baseline tenant with no external provider. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the tenant has no federation trust configured and all authentication is validated locally; then there is no external assertion path to abuse.
+
+**A transitive trust chain variant reaches a third domain through an intermediate trust, because transitivity forwards acceptance beyond the directly trusted pair.**
+
+Mechanism: with transitive trusts, a principal from domain A is accepted in domain C through domain B's trust, so the abuse path spans two trust objects. The hunter maps the trust chain and replays authentication at each hop, comparing acceptance at the final domain against a direct baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the intermediate trust is non-transitive or the final domain rejects the chained principal; then the chain terminates at the intermediate domain and no third-domain access exists.
 
 **Unconstrained delegation configured on a machine or service principal in a trusted forest lets an attacker who compromises that host capture a TGT for any user who authenticates to it, including across the trust.**
 
@@ -241,19 +289,70 @@ Trust objects outlive the reason they were created. Migrations complete and the 
 
 *Disproof:* Authentication traffic does cross the trust in the retention window, or a principal in the trusted domain is being accepted by a resource in the trusting domain, in which case the trust is in active use and must be assessed as a live cross-domain path rather than as dormant architecture.
 
+**A trust object with no authentication traffic crossing it is legacy architecture rather than trust abuse, because abuse requires a principal actually accepted across the boundary.**
+
+Mechanism: the rejection rule checks the authentication log for crossings in the retention window and compares the suspect trust's crossings against a baseline trust known to be in active use. A trust with zero crossings and no accepted foreign principal is dormant configuration. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if authentication traffic does cross the trust in the retention window or a trusted-domain principal is accepted by the trusting domain; then the trust is a live path and must be assessed as abuse.
+**Hypothesis:** SIDHistory entries with a foreign SID prove SIDHistory abuse has occurred
+- Invalidated by: the SIDHistory entries were present but no issued ticket carried the foreign SID, so no cross-domain privilege was actually granted
+- **Rejection rule:** SIDHistory on the trust object is not abuse; require an issued ticket or token that actually carries the foreign SID before reporting SIDHistory abuse
+
+**Hypothesis:** A transitive trust link toward a privileged domain proves transitive abuse
+- Invalidated by: the probe was rejected at the intermediate domain and no ticket was issued into the privileged domain, so the transitive link did not carry authentication
+- **Rejection rule:** a transitive link is not transitive abuse; require a cross-domain authentication to actually traverse the link and be accepted before reporting trust abuse
+
+**Hypothesis:** A trust object that exists in configuration but shows no authentication traffic crossing it is a legacy or planned architecture relationship, not trust abuse.
+- Invalidated by: Authentication traffic does cross the trust in the retention window, or a principal in the trusted domain is being accepted by a resource in the trusting domain, in which case the trust is in active use and must be assessed as a live cross-domain path rather than as dormant architecture.
+- **Rejection rule:** A trust object that exists in configuration but shows no authentication traffic crossing it is a legacy or planned architecture relationship, not trust abuse.
+
+**Hypothesis:** A trust object with no authentication traffic crossing it is legacy architecture rather than trust abuse, because abuse requires a principal actually accepted across the boundary.
+- Invalidated by: Wrong if authentication traffic does cross the trust in the retention window or a trusted-domain principal is accepted by the trusting domain; then the trust is a live path and must be assessed as abuse.
+- **Rejection rule:** A trust object with no authentication traffic crossing it is legacy architecture rather than trust abuse, because abuse requires a principal actually accepted across the boundary.
+
 ## Validation
 
-**Testing whether the requesting principal actually holds domain replication rights, and whether the requesting host is a domain controller, separates a replication-credential abuse attempt from ordinary replication traffic.**
+**Domain trusts that bring inherent risks prove trust abuse potential when a trust relationship allows authentication from a foreign domain, because the trust makes foreign principals trusted.**
 
-DCSync works because a domain controller can replicate the directory, so a principal holding replication rights can request the directory contents itself and walk away with credential material instead of a single hash. The validation that separates the two cases is not the request itself - replication traffic looks like replication traffic - but the identity of the caller and the source host. Concrete test: for the source IP in the alert, establish whether it is a domain controller; if it is not, no legitimate reason exists for it to be issuing replication requests. Then check the principal's replication rights. Observed attacker behaviour includes requesting Kerberos tickets with an unusual flag combination and then attempting to replicate the Domain-Password object from the directory to impersonate the domain controller, after obtaining an account with sufficient privileges. In a documented intrusion chain a machine account's NT hash was taken with a shadow credentials attack and then used to run DCSync, retrieving NTLM hashes for all users in the domain because a domain controller can perform the replication DCSync requires. So the discriminator is: non-DC source host, or a principal with replication rights that is not a domain controller account or a dedicated replication service identity, means the request is credential abuse, not replication.
+Test procedure: record authentication from a foreign domain as the baseline, then compare it after a trust is established and against a domain without a trust as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Foreign authentication that succeeds only with the trust shows the trust risk.
 
-*Disproof:* The requesting host is a domain controller and the requesting principal is an account legitimately entrusted with replication rights for that domain, with a matching service or backup schedule behind the traffic, in which case the requests are ordinary replication and the abuse hypothesis fails.
+*Disproof:* Refuted when a foreign domain cannot authenticate even after the trust is established and the result matches the baseline without the trust, so the trust did not grant access. The distinguishing check is the foreign authentication result with the trust versus the baseline.
+
+**A trust abuse validation checks SID history for foreign security principals, because a foreign SID in history proves the trusting domain accepted a trusted-domain identity.**
+
+Mechanism: SID history carries the SIDs of principals from the trusted domain into the trusting domain's tokens. The validator lists SID history entries, compares them against a baseline token with no foreign SID, and verifies the foreign principal's presence before claiming abuse. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if SID history contains no foreign SID and tokens carry only local principals; then no cross-boundary identity was accepted and the validation fails.
+
+**Modifying a domain trust to include an adversary-controlled domain proves trust abuse when the adversary can forge access, because the trust makes the external domain principals valid.**
+
+Test procedure: record the trust list as the baseline, then add a test domain to the trust and compare forged access against the baseline and against a domain outside the trust as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Forged access that succeeds only for the added domain shows trust abuse.
+
+*Disproof:* Refuted when an added test domain does not grant forged access and the result matches the baseline outside the trust, so the trust change was not effective. The distinguishing check is the forged result for the added domain versus the baseline.
 
 **To decide this case, observe: This does not make it harmless - a configured trust is available to anyone who later compromises the partner domain, and dormant trust objects are exactly what gets forgotten during incident response - so the correct output is a hygiene finding on an unused trust, not an abuse finding.**
 
 Derived from ad_trust_abuse.fp_rule.configured_but_never_traversed_trust_is_architecture_not_abuse, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (ad_trust_abuse.fp_rule.configured_but_never_traversed_trust_is_architecture_not_abuse) states the full boundary.
+
+**A forest trust abuse test verifies trust abuse by comparing the domain trust object and SID history against a baseline trust with no foreign security principal.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the trust relationship and compare the trusted domain object against the baseline; verify abuse only when the trust object exists, SID history is present, and a second probe returns the same foreign security principal. Replay the enumeration to confirm the differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a documented trust relationship from an exploitable trust abuse path.
+
+**A cross-boundary authentication replay test proves trust abuse when a foreign principal authenticates to a trusting-domain resource while the same request from a non-trusted domain fails.**
+
+Mechanism: the test replays an identical authentication request from a trusted-domain principal and from a control principal in an unrelated domain, comparing the response status and the accepted identity. A differential proves the trust, not general authentication weakness, enabled the crossing. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if both principals are accepted or both are rejected with identical responses; then the differential does not isolate the trust as the enabling condition.
+
+**A trust abuse test compares the domain trust object and SID history against a baseline trust with no foreign security principal, because identical responses prove the trust itself is ordinary architecture.**
+
+Mechanism: the trust object in the domain partition carries direction, type and SID filtering state, and SID history records foreign principals accepted through it. The test reads both for the suspect trust and for a baseline trust, then replays the same cross-boundary request against each and compares the responses. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response between suspect and baseline trust; then no exploitable abuse path distinguishes the suspect trust.
 
 ## Impact
 
@@ -266,10 +365,10 @@ Not yet researched.
 ## References
 
 - **academy.hackthebox.com** (docs)
-  - <https://academy.hackthebox.com/course/preview/active-directory-enumeration--attacks>
   - <https://academy.hackthebox.com/course/preview/active-directory-trust-attacks>
 - **attack.mitre.org** (taxonomy)
   - <https://attack.mitre.org/techniques/T1484/>
+  - <https://attack.mitre.org/techniques/T1484/002/>
 - **helpnetsecurity.com** (blog)
   - <https://www.helpnetsecurity.com/2024/09/26/active-directory-compromise/>
 - **proofpoint.com** (writeup)
@@ -280,5 +379,9 @@ Not yet researched.
   - <https://securelist.com/tr/network-anomaly-detection-in-kata/120892/>
   - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
   - <https://securelist.com/tr/payload-ransomware-via-group-policy/121335/>
+- **snyk.io** (writeup)
+  - <https://snyk.io/blog/find-and-fix-xml-entity-vulnerabilities/>
+- **w3.org** (docs)
+  - <https://www.w3.org/TR/2008/REC-xml-20081126/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

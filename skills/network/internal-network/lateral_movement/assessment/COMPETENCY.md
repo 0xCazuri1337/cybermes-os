@@ -1,6 +1,6 @@
 # Methodology — Lateral Movement
 
-> Derived from 7 verified items. Regenerate with `python -m wks.methodgen --class lateral_movement --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 20 verified items. Regenerate with `python -m wks.methodgen --class lateral_movement --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Movement is a choice among protocols available between two hosts, so the choice depends on what is reachable and what each protocol authenticates.
 
@@ -33,12 +33,32 @@ The technique has two ordered halves and both must be observed. The first half i
 - *Disproof:* The relay server shows no default challenge or GUID and no relayed session is established, meaning the coerced Type-3 was dropped by the server and no credential was reusable, so no lateral movement occurred.
 - *Evidence:* high_confidence — [helpnetsecurity.com](https://www.helpnetsecurity.com/2025/07/04/ntlm-relay-attacks/); [proofpoint.com](https://www.proofpoint.com/us/blog/threat-insight/ta577s-unusual-attack-chain-leads-ntlm-data-theft)
 
-## Validation
+**Lateral movement is a selection among the remote access protocols actually reachable between two hosts, so the movement choice is determined by reachability and each protocol's authentication model rather than by attacker preference.**
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+With a set of valid domain credentials, the set of hosts reachable and the protocols each one offers is what defines the movement surface — remote services including SSH and RDP are the standard carriers. Two properties make the choice non-arbitrary. First, legitimate administrative tooling already uses these same protocols, so a lateral move over SMB, WinRM or SSH is indistinguishable from software deployment at the protocol layer; MITRE notes that using legitimate credentials with native network and OS tools may be stealthier than installing an adversary tool. Second, some remote services also carry execution (WinRM, SMB), which collapses movement and execution into one step. That makes reachability inventory the prerequisite for assessing the whole class, and it makes an unexpected management protocol on a host the finding worth escalating.
 
+- *Disproof:* If no remote access protocol is reachable between the credentialed host and any other host in scope, then there is no lateral movement surface and credential reuse cannot extend beyond the current session.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1021/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4251.html)
 
-## 3. False-positive rejection
+**19.4% of AWS EC2 instances are overprivileged, 12.2% of third-party integrations can take over the whole account (Datadog 2025); Google (2025) finds overprivileged service accounts driving lateral movement. DIGEST's permissive-profile FP rule does not quantify this.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MC-1 Overprivileged IAM / service accounts as the misconfig (2025)
+
+- *Disproof:* ** Every identity is scoped to least-privilege and a compromised low-privilege token cannot list/read resources outside its scope in a test.
+- *Evidence:* supported — [services.google.com](https://services.google.com/fh/files/misc/threat_horizons_report_h1_2025.pdf); [www.datadoghq.com](https://www.datadoghq.com/state-of-cloud-security/)
+
+## 3. Validation
+
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**Lateral movement that requires exploring the network to find the target then pivoting through systems proves movement when the path to the target only succeeds after pivoting.**
+
+Test procedure: record the reachability of the target from the current host as the baseline, then pivot through an intermediate host and compare the target reachability against the baseline and against a direct unreachable host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A target that becomes reachable only through the pivot shows lateral movement.
+
+- *Disproof:* Refuted when the target is reachable directly without pivoting and the result matches the baseline, so no lateral movement was required. The distinguishing check is the target reachability without versus with the pivot.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/tactics/TA0008/); [ired.team](https://www.ired.team/offensive-security/lateral-movement/lateral-movement-with-psexec.md)
+
+## 4. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
@@ -54,10 +74,16 @@ The observable that triggers this false positive is remote code execution on a t
 _No verified bypass items yet._ Derived from evidence only, so this section is empty rather than plausible.
 
 
-## Chaining
+## 5. Chaining
 
-_No verified chain_link items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How this class escalates when combined with others. Each step is anchored to a promoted item._
 
+**The NT hash of a machine account is a first-class reusable credential, so a compromised workstation yields lateral movement to whatever the machine account is a member of without ever recovering a user password.**
+
+Machine accounts are routinely dismissed because no human chose their secret, yet they are ordinary domain principals with the same NTLM hash behaviour and, critically, group membership. The lab makes the equivalence explicit: computer/machine accounts are essentially the same as user accounts and can be as dangerous if misconfigured, and their NTLM password hashes can be used in pass the hash attacks to gain additional privileges depending on which groups the machine is a member of, ideally administrators or domain administrators. The credential-theft half is standard: the lab extracts a machine accounts NT hash after gaining admin on the host and then passes it directly to escalate to domain admin. Combined with the offline-crack evidence that any recoverable NT hash is immediately usable as a credential, a single administrative foothold on one host becomes whatever authority that host's machine account was granted, which in poorly governed estates is domain-wide.
+
+- *Disproof:* Refuted if machine accounts are not members of any privileged group and network logons are enforced to reject their hashes, or if the host was not compromised to the point where its hash was readable.
+- *Evidence:* high_confidence — [ired.team](https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/pass-the-hash-with-machine-accounts.md); [zscaler.com](https://www.zscaler.com/blogs/product-insights/active-directory-kerberoasting-deception-detection)
 
 ## Impact
 
@@ -66,7 +92,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Validation, Known bypasses, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Known bypasses, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

@@ -1,6 +1,6 @@
 # Methodology — GraphQL-Specific Attack Surface
 
-> Derived from 18 verified items. Regenerate with `python -m wks.methodgen --class graphql --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 30 verified items. Regenerate with `python -m wks.methodgen --class graphql --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A single flexible endpoint replaces many REST routes, so authorization must hold per resolved object rather than per route.
 
@@ -67,6 +67,27 @@ Send query isValidDiscount($c:Int){ a:isValidDiscount(code:$c){valid} b:isValidD
 - *Disproof:* The single amplified request returns a validation error, a 429, or a data object with fewer entries than aliases sent, so no extra resolver work occurred.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/graphql)
 
+**** A GraphQL endpoint that serves queries over GET (`/graphql?query=...`) while WAF rules, CSRF checks, or rate limiters only inspect POST JSON bodies is reachable via simple `<img>`/link tag in a victim browser (CSRF) and evades POST-scoped controls, while still accepting the same `query`/`variables` operations.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: G1 — GET-based GraphQL bypasses POST-only WAF, CSRF-token, and rate-limit controls
+
+- *Disproof:* ** If GET requests to the same endpoint return an error (only POST is served) or GET is subjected to the same CSRF-token / auth / rate-limit pipeline as POST, there is no GET bypass.
+- *Evidence:* high_confidence — [github.com](https://github.com/dmbs335/the-map/blob/main/01-injection/graphql.md); [graphql.org](https://graphql.org/learn/performance/); [jovidecroock.com](https://jovidecroock.com/blog/graphql-myths/)
+
+**** A server that accepts `subscription` operations on a long-lived WebSocket/SSE stream without per-connection authentication and without a cap on concurrent streams lets an unauthenticated client hold many expensive resolvers open, exhausting the resolver pool and bypassing per-HTTP-request rate limits.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: G3 — GraphQL subscription / long-lived stream abuse (unauthenticated subscribe + no per-connection cap)
+
+- *Disproof:* ** If unauthenticated `subscription` operations are rejected and the number of concurrently held streams is capped (extra attempts refused) with no growth in resolver/thread usage per unauthenticated hold, there is no subscription abuse.
+- *Evidence:* high_confidence — [afine.com](https://afine.com/graphql-security-from-a-pentesters-perspective); [graphql.org](https://graphql.org/learn/security/); [www.stingrai.io](https://www.stingrai.io/blog/graphql-api-vulnerabilities-and-common-attacks)
+
+**** A server that accepts a persisted-query hash / query ID without re-resolving the operation and re-checking auth lets an attacker replay a previously-allowed high-privilege operation hash (captured from logs, client bundles, or cache) even after the full introspected schema is hidden or the operation is delisted.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: G2 — Persisted-query hash replay bypasses per-operation auth and rate limits
+
+- *Disproof:* ** If a replayed hash from a different identity or after the operation is removed is rejected or re-authorised per-field and never returns data for the new caller, there is no persisted-query replay.
+- *Evidence:* high_confidence — [afine.com](https://afine.com/graphql-security-from-a-pentesters-perspective); [safeguard.sh](https://safeguard.sh/resources/blog/graphql-supply-chain-security-considerations); [www.stingrai.io](https://www.stingrai.io/blog/graphql-api-vulnerabilities-and-common-attacks)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
@@ -78,9 +99,23 @@ graphql.org separates three guards and the field test has to match the one you a
 - *Disproof:* The claim does not hold when the server enforces a document allowlist or trusted documents, because an operation the attacker cannot author cannot carry a hundred aliases or a deep list nest, and the amplification is structurally unavailable. It also fails where the API enforces field-level pagination with a server-side maximum page size, because the aliased-query cost is then bounded per alias regardless of how many aliases appear. And a finding needs a measured delta - a 200 response to a large document proves only that the document was accepted, not that it cost anything, so a purely qualitative large-query report is not the evidence this rule asks for.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html); [graphql.org](https://graphql.org/learn/security/); [portswigger.net](https://portswigger.net/web-security/graphql)
 
+**Proving rate-limit bypass requires observing N real side effects from one HTTP request after the same operation standalone was throttled at k attempts.**
+
+Baseline: issue isValidDiscount 5 times sequentially and note where 429 starts. Then send one request with 100 aliased calls (or a 100-element JSON array) and show all 100 land with no 429, because the limiter counted a single HTTP request. Observable side effects such as created rows beat a bare valid:true in the proof.
+
+- *Disproof:* The batched request returns 429, is truncated by an operation limit, or produces side effects only as many times as standalone requests were sent.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/graphql)
+
 ## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**A GraphQL response containing both data and errors is a partial success, not a rejection, so a field that returned data alongside a sibling field's error has executed and its authorization decision must be evaluated on that data.**
+
+graphql.org is explicit that field errors are raised if something unexpected happens during execution, that a resolver may raise directly or return invalid data such as a null value for a field that has a Non-Null output type, and that in these cases GraphQL will attempt to continue executing the other fields and return a partial response, with the data key appearing alongside the errors key. That kills the most common GraphQL false positive in both directions: a tester who sees a 200 with errors declares the query rejected when sibling fields actually returned data, and a tester who sees an error in one field declares the endpoint protected when the field under test is in the data block. The field discipline is to read the data object, not the status code or the errors array. A field whose resolver returned null because a check failed is a working deny; a field that returned an object is an allow, whatever the rest of the response says.
+
+- *Disproof:* The claim is false when the error is a request error rather than a field error, because those abort execution before the field resolvers run and no data key is produced - the finding then rests on the data being absent, not on the errors array being present. It also fails where a Non-Null field bubbles the null upward and erases the whole data key, which is the correct deny and must not be reported as partial success. And a response that omits the data key entirely while returning errors is a rejection under either reading, so the rule is only about reading partial responses properly.
+- *Evidence:* high_confidence — [graphql.org](https://graphql.org/learn/response/); [neo4j.com](https://neo4j.com/docs/graphql/current/security/authorization/)
 
 **Alias or batch "success" is a false positive when the response body is GraphQL errors, and DoS impact is a false positive when it only reproduces on dev or staging.**
 

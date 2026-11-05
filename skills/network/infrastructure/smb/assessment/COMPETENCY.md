@@ -1,6 +1,6 @@
 # Methodology — SMB/CIFS Abuse
 
-> Derived from 8 verified items. Regenerate with `python -m wks.methodgen --class smb --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 22 verified items. Regenerate with `python -m wks.methodgen --class smb --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** SMB carries authentication, file access and remote execution, and its signing configuration decides whether a captured authentication can be relayed.
 
@@ -68,12 +68,26 @@ What the primitive gives you: a candidate relay path. Microsoft's signing docume
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
+**Hidden administrative shares (C$, ADMIN$, IPC$) answering on tcp/445 inside the corporate network are the DEFAULT Windows configuration, not an exposed-share vulnerability; do not file their existence as a finding unless the share is reachable from outside the assessed scope boundary or is created outside the default set (a custom share, a webroot share, or a share added by an operator).**
+
+The observable that triggers this false positive is a share enumeration against an internal Windows host returning C$, ADMIN$ and IPC$ - names that appear on essentially every domain-joined machine because the Lanman Server enables them so that administrators and management software can drive hosts remotely over SMB. Nothing was misconfigured and nothing was disclosed beyond what the host must expose to operate inside a corporate network. The distinction that decides the report is reachability, not existence: an administrative share answered from a host inside the assessed boundary is expected, whereas the same share answered from the public internet, or a share that is not one of the default administrative shares (a custom data share, a webroot such as \\inetpub\\wwwroot, or a share an operator created during deployment), means somebody chose to expose it. So this rule rejects the share-presence observation and asks for the boundary or the non-default name before anything is filed.
+
+- *Disproof:* The same share is reachable from a host outside the assessed scope boundary (for example the public internet or a partner network), or the share name is not one of the Windows default administrative shares - a custom data share, an IIS webroot such as \inetpub\wwwroot, or a share created by an operator during deployment - which means somebody chose to expose it.
+- *Evidence:* high_confidence — [ired.team](https://www.ired.team/offensive-security/lateral-movement/lateral-movement-with-psexec.md); [redcanary.com](https://redcanary.com/threat-detection-report/techniques/windows-admin-shares/)
+
 **SMB signing not required is only exploitable when a victim that can be coerced also has admin reach to an unsigned target.**
 
 Discard when a scan reported Message signing enabled but not required and nothing was relayed: the BloodHound edge only covers victims with admin access to an unsigned target, and Rapid7 recorded an engagement where signing being not required could not be leveraged at all. It survives when a coerced authentication was actually relayed and authenticated on the second host.
 
 - *Disproof:* Would be wrong where the environment has no reachable unsigned target but does expose an unsigned web service such as AD CS enrolment, which gives an equivalent path.
 - *Evidence:* high_confidence — [rapid7.com](https://www.rapid7.com/blog/post/2023/07/13/pentales-old-vulns-new-tricks/); [specterops.io](https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/)
+
+**When the target enforces SMB signing the relay stops at authentication, so a signed-session failure is not a broken-signing finding.**
+
+Discard when the tester reported that authentication succeeded but no session could be used: without the shared session key the attacker cannot generate valid SMB signatures, and modern Windows hosts require signing by default. It survives only when the attacker recovered the session key or the target did not require signing.
+
+- *Disproof:* Would be wrong where CVE-2019-1019 style session-key retrieval was possible, since then signing provides no protection against relay.
+- *Evidence:* high_confidence — [mollysec.com](https://mollysec.com/posts/smb-signing-and-ntlm-relay-explained/); [specterops.io](https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/)
 
 **SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.**
 

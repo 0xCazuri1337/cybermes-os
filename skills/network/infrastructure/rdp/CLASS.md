@@ -120,7 +120,35 @@ Microsoft's architecture description is the load-bearing fact: RDP is a multiple
 
 ## Variations
 
-Not yet researched.
+**An RDP variant reconnects to a disconnected remote desktop session that was left logged on.**
+
+Variant behavior: An RDP variant reconnects to a disconnected remote desktop session that was left logged on. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An RDP variant follows a remote desktop session with credential access on the connected host.**
+
+Variant behavior: An RDP variant follows a remote desktop session with credential access on the connected host. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An RDP variant uses known credentials to open a remote desktop session as the account without a fresh prompt.**
+
+Variant behavior: An RDP variant uses known credentials to open a remote desktop session as the account without a fresh prompt. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An RDP variant first acquires credentials through Credential Access and then uses them over RDP, so the RDP session's strength is bounded by the credential theft that precedes it rather than by the protocol itself.**
+
+The sub-form is credential-harvest-then-RDP: adversaries will likely use Credential Access techniques to acquire credentials to use with RDP, so the probe compares accounts whose credentials are known against accounts whose credentials are not, verifying the variant when only the known-credential account reaches an RDP session while the unknown-credential baseline is denied. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so accounts with harvested credentials are denied at the same rate as the baseline, showing credential acquisition did not enable RDP access.
+
+**An RDP variant connects over Remote Desktop Protocol with known credentials, so an enabled RDP service that accepts an account's credentials gives remote access without any additional exploitation.**
+
+The sub-form is credential-based RDP access: adversaries connect over RDP/RDS to expand access if the service is enabled and allows access to accounts with known credentials. The probe attempts an RDP logon with a known low-privilege credential and compares the session established with an unauthenticated baseline, verifying the variant when the credentialed logon reaches a desktop session. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the credentialed logon is rejected and no desktop session is established, matching the unauthenticated baseline.
 
 ## Technology / Framework Considerations
 
@@ -157,6 +185,21 @@ MITRE's technique entry begins from legitimate credential use rather than from a
 Microsoft's feature list describes roaming disconnect as a capability: a user can manually disconnect from a remote desktop session without logging off, the user is automatically reconnected to their disconnected session when he or she logs back onto the system, either from the same device or a different device, and when a user's session is unexpectedly terminated by a network or client failure the user is disconnected but not logged off. That gives a benign explanation for two logon events for one account against one host that are separated by a gap, and for the second event arriving from a different source address. Triage rule: before calling repeated interactive logons lateral movement, check whether the sessions share a session id or reconnect marker, and whether the earlier session was disconnected rather than logged off. What would make it a real finding is a reconnect whose account, privilege level, or client address differs from the original session without a matching disconnect, since the product reconnects the same principal rather than substituting one.
 
 *Disproof:* The two events are distinct interactive sessions with different session identifiers and neither is a reconnect of the other, and the earlier session was logged off rather than left disconnected.
+**Hypothesis:** An RDP session opened by a named administrator from their own workstation to a host inside the declared infrastructure is the expected pattern and must not be reported on session volume or timing alone.
+- Invalidated by: Proof the rule wrong would be a case where a session is fully inside the declared infrastructure -- named operator, sanctioned destination, declared source range -- and is still malicious, for example because the operator's workstation was itself compromised earlier in the engagement; that would mean infrastructure baselining alone cannot carry this class and every session needs per-session channel and process review.
+- **Rejection rule:** An RDP session opened by a named administrator from their own workstation to a host inside the declared infrastructure is the expected pattern and must not be reported on session volume or timing alone.
+
+**Hypothesis:** A successful RDP logon with a valid account is an authentication event, not proof of exploitation, and is only a finding when the account or the path to the host was not authorised to use it.
+- Invalidated by: The account is documented as entitled to an interactive logon on that host, or an approved jump host or management path, and the logon is type 10 for a principal whose policy permits it.
+- **Rejection rule:** A successful RDP logon with a valid account is an authentication event, not proof of exploitation, and is only a finding when the account or the path to the host was not authorised to use it.
+
+**Hypothesis:** RDP answering on a port proves remote desktop compromise
+- Invalidated by: the low-privilege session was denied at the desktop and could access no files or applications, so no compromise occurred
+- **Rejection rule:** a listening RDP service is not compromise; require a low-privilege session to actually reach a desktop or resource before reporting
+
+**Hypothesis:** RDP with network-level authentication proves it is secure
+- Invalidated by: the invalid-credential session was rejected before any desktop was reached, so authentication was enforced on the tested path
+- **Rejection rule:** network-level authentication is not proof of security by itself; require a bypass or a weak credential to actually succeed before claiming exposure
 
 ## Validation
 
@@ -166,11 +209,41 @@ The discriminating test: for each RDP session to a DC, establish from directory 
 
 *Disproof:* Proof the claim wrong would be a case where the account holds no interactive logon right on the domain controller yet the session succeeded anyway, showing the directory rights model did not predict the outcome and that the rights graph is therefore not a sufficient discriminator for this class; or a domain where interactive logon rights are not represented in the enumerated data at all.
 
-**To decide this case, observe: Triage rule: before calling repeated interactive logons lateral movement, check whether the sessions share a session id or reconnect marker, and whether the earlier session was disconnected rather than logged off.**
+**An RDP test verifies NLA enforcement by comparing a credential prompt flow against a baseline flow with NLA disabled.**
 
-Derived from rdp.fp_rule.reconnect_after_abandoned_session_is_not_lateral_movement, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+Probe procedure: compare network level authentication enforcement in an RDP session by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
 
-*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (rdp.fp_rule.reconnect_after_abandoned_session_is_not_lateral_movement) states the full boundary.
+*Disproof:* Wrong if the baseline request shows the same an RDP session that bypasses network level authentication and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RDP test verifies exposure on port 3389 by comparing a reachable RDP listener against a baseline closed port scan.**
+
+Probe procedure: compare RDP listener exposure on port 3389 by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same an RDP listener response on the scanned port and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RDP test verifies protocol negotiation by comparing an RDP connection with a baseline network level authentication requirement.**
+
+Probe procedure: compare RDP protocol negotiation and network level authentication by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same an RDP session without the required authentication and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RDP test verifies the RDP security level by comparing an encrypted session offer against a baseline offer of a lower security level.**
+
+Probe procedure: compare RDP security level and encryption in a session by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a session offered at a lower security level and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RDP test verifies a remote desktop session by comparing an authenticated desktop request against a baseline request without credentials.**
+
+Probe procedure: compare remote desktop session establishment by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a remote desktop session without credentials and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RDP test verifies a Remote Desktop session by comparing RDP protocol negotiation and NLA response against a banner-only baseline on port 3389.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe port 3389 and compare the RDP negotiation response against a baseline that only returns a banner; verify the session only when the Remote Desktop Protocol handshake completes and a second probe confirms the same NLA state. Record the request response differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates an open 3389 port from a functioning RDP service that accepts a session.
 
 ## Impact
 

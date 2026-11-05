@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "ad_ldap.finalpush.test.unauthorized_directory_data_retrieval",
+   "kind": "test",
+   "claim": "An LDAP directory service that allows unauthorized access to directory data via data-retrieval operations exposes directory entries to a caller without authorization, because the bind succeeds without checking the caller's right to the requested entries.",
+   "body": "Test procedure: record the directory entries returned for an authorized bind as the baseline, then repeat the same search with an anonymous or low-privilege bind and compare the returned entries against the baseline and against a search for a nonexistent base as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Entries returned to an unauthorized bind that match the authorized baseline show data-retrieval access was not checked.",
+   "disproof": "Refuted when an anonymous or low-privilege bind returns no entries or an authorization error and the response differs from the authorized baseline, so directory data was not exposed. The distinguishing check is the entries for the unauthorized bind versus the authorized baseline.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4513.html",
+     "quote": "Basic threats to an LDAP directory service include (but are not limited to): (1) Unauthorized access to directory data via data-retrieval operations.",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing",
+     "quote": "Microsoft has made this change because LDAP is insecure and is often used by threat actors to exploit credentials in Active Directory (AD) environments.",
+     "source_type": "writeup"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.finalpush.validation.bind_operation_authentication",
+   "kind": "validation",
+   "claim": "An LDAP bind that supports anonymous authentication lets a caller authenticate without credentials, proven when an anonymous bind succeeds and directory operations proceed, because the server accepts the anonymous mechanism.",
+   "body": "Test procedure: record the bind result for a named bind with credentials as the baseline, then attempt an anonymous bind and compare the bind result and subsequent search results against the baseline and against a bind with wrong credentials as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A successful anonymous bind that then permits directory searches shows anonymous authentication was accepted.",
+   "disproof": "Refuted when an anonymous bind is rejected or returns an unauthenticated state with no directory access while the named baseline succeeds, so anonymous authentication did not grant access. The distinguishing check is the search result after anonymous bind versus the named baseline.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4513.html",
+     "quote": "The Bind operation provides a simple method that supports anonymous, unauthenticated, and name/password mechanisms, and the Simple Authentication and Security Layer (SASL) method, which supports a wide variety of authentication mechanisms.",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing",
+     "quote": "Even though LDAPS also provides authentication integrity, a defense-in-depth strategy is a must for any organization.",
+     "source_type": "writeup"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.finalpush.variant.ldap_signing_require_signing",
+   "kind": "variant",
+   "claim": "An LDAP signing variant enforces Require Signing on domain controllers so unsigned binds are rejected, because the signing requirement changes the default from allowing unsigned LDAP to requiring signed messages.",
+   "body": "Test procedure: record the bind result for a signed LDAP bind as the baseline, then repeat the bind without signing and compare the bind result against the baseline and against channel binding enforcement as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An unsigned bind that fails while the signed baseline succeeds shows the signing variant is enforced.",
+   "disproof": "Refuted when an unsigned bind succeeds with the same result as the signed baseline, so signing was not required on that controller. The distinguishing check is the unsigned bind result versus the signed baseline.",
+   "sources": [
+    {
+     "url": "https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing",
+     "quote": "When deploying DCs with this latest operating system, LDAP Signing\u2019s default behavior will be \u201cRequire Signing\u201d unless you set its value to \u201cDisabled\u201d via Group Policy.",
+     "source_type": "writeup"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4513.html",
+     "quote": "This document details the simple Bind authentication method including anonymous, unauthenticated, and name/password mechanisms and the Simple Authentication and Security Layer (SASL) Bind authentication method including the EXTERNAL mechanism.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.finalpush.variant.supportedldapversion_rootdse_disclosure",
+   "kind": "variant",
+   "claim": "A root DSE variant discloses supported LDAP versions to a caller reading the supportedLDAPVersion attribute, because the directory returns protocol version data before authentication completes.",
+   "body": "Test procedure: record the root DSE attributes returned for an authenticated bind as the baseline, then read the root DSE with an unauthenticated connection and compare the supportedLDAPVersion value against the baseline and against a nonexistent attribute as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A supportedLDAPVersion value returned to an unauthenticated caller that matches the baseline shows the disclosure variant.",
+   "disproof": "Refuted when an unauthenticated root DSE read returns no supportedLDAPVersion or an error while the authenticated baseline returns it, so the disclosure did not occur. The distinguishing check is the unauthenticated root DSE response versus the authenticated baseline.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "Clients may attempt to determine the protocol versions a server supports by reading the 'supportedLDAPVersion' attribute from the root DSE (DSA-Specific Entry) [ RFC4512 ].",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing",
+     "quote": "At its core, LDAP is a communication protocol commonly used by directory services like AD to talk back and forth with applications regarding identity and access.",
+     "source_type": "writeup"
+    }
+   ]
+  }
+ ]
+}

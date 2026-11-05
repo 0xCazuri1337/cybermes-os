@@ -15,7 +15,7 @@ canonical homes are `../../web/authorization/`, `../../web/injection/`.
 
 ## What does NOT belong inside it
 
-- The general exposure problem → `../../learning/knowledge/`
+- The general exposure problem → `../../knowledge/activity/knowledge/`
 - Node-ID decoding as a technique → it is a `../../../idor/CLASS.md` variant here and a
   technique in the canonical class
 

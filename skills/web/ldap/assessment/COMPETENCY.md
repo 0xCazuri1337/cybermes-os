@@ -1,6 +1,6 @@
 # Methodology — LDAP / XPath / NoSQL-Style Injection
 
-> Derived from 19 verified items. Regenerate with `python -m wks.methodgen --class ldap --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 33 verified items. Regenerate with `python -m wks.methodgen --class ldap --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A filter or path expression is built from attacker input, changing the query structure.
 
@@ -33,6 +33,27 @@ Describe the test, do not run it: an application whose auth path binds to AD ove
 - *Disproof:* Show that the application's LDAPS bind presents a channel binding token and that the target DC enforces validation, so a relayed bind is rejected at the TLS layer. Then the bind is not relayable and the post-injection step does not exist.
 - *Evidence:* high_confidence — [blackhillsinfosec.com](https://www.blackhillsinfosec.com/bypass-ntlm-message-integrity-check-drop-the-mic); [trustedsec.com](https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing)
 
+**Some LDAP servers treat a bind with a DN but empty password as a successful unauthenticated bind, so an application that checks only bind success (not verified identity) authenticates an attacker supplying any username with an empty password — the pattern behind Gladinet CentreStack CVE-2024-37782, where LDAP injection via the username field combined with this logic yielded unauthorised access and RCE.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 7.1 LDAP Bind Confusion: empty password as unauthenticated bind treated as authenticated
+
+- *Disproof:* ** If an empty-password bind for a valid DN is rejected (or the application verifies the bound identity / requires a non-empty password before bind) while a correct password succeeds and a wrong password fails, bind confusion does not authenticate the attacker on that stack.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [github.com](https://github.com/dmbs335/the-map/blob/main/02-auth/authentication-bypass-and-sso.md)
+
+**The Mendix LDAP module (< V1.1.2, disclosed Jan 2025) allowed an unauthenticated remote attacker to bypass username verification via LDAP injection in the module's search construction — injection in a vendor authentication module, not in application-written filter strings.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 7.2 LDAP injection in low-code LDAP modules bypasses username verification (Mendix, CVE-2024-56841)
+
+- *Disproof:* ** If metacharacter-bearing usernames return the same no-match control as escaped forms on a patched module (>= V1.1.2) and no widened result set or bypass occurs, the module is not injectable on that version.
+- *Evidence:* high_confidence — [cert-portal.siemens.com](https://cert-portal.siemens.com/productcert/html/ssa-314390.html); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html)
+
+**LDAP query manipulation in Windows Active Directory Domain Services (CVE-2025-29810, CVSS 7.5) allows privilege escalation to SYSTEM, showing LDAP injection impact beyond directory read/auth bypass when the query runs with directory-service privileges.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 7.3 LDAP query manipulation for privilege escalation to SYSTEM (Windows AD DS, CVE-2025-29810)
+
+- *Disproof:* ** If crafted filter metacharacters produce no widened result set and no privilege change on a patched DC, while a benign search does, the query-manipulation primitive is not present on that deployment.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [github.com](https://github.com/dmbs335/the-map/blob/main/02-auth/authentication-bypass-and-sso.md); [portswigger.net](https://portswigger.net/kb/issues/00100500_ldap-injection)
+
 **A vulnerability was published in 2019 revealing a flaw that allowed an attacker to bypass the NTLM Message Integrity Check (MIC). 4 This issue is known as the “drop the MIC” vulnerability and allows an attacker machine-in-the-middle position to tamper with the NTLM authentication by removing the integrity check.**
 
 work! (This usually happens when relaying from SMB to LDAP).” SMB to LDAP Connection Failed This behavior is expected. Typically, SMB traffic cannot be relayed to LDAP(S). NTLM authentication consists of three message types: NTLM_NEGOTIATE , NTLM_CHALLENGE , and NTLM_AUTHENTICATE . A field known as the Message Integrity Code was added to the NTLM_AUTHENTICATE message to prevent message tampering. A vulnerability was published in 2019 revealing a flaw that allowed an attacker to bypass the NTLM Message Integrity Check (MIC). 4 This issue is known as the “drop the MIC” vulnerability and allows an attacker machine-in-the-middle position to tamper with the NTLM authentication by removing the integrity check. When MIC is not included, the connection from SMB can be relayed to LDAPS. Exploiting CVE-2019-1040 Once again, let’s imagine we have gained a foothold in the target organization Foobar’s environment. At this point, we have network level access, and we located the target domain controller DC01.foobar.com (10.10.10.1). To provide a brief initial attack summary: 
@@ -44,6 +65,13 @@ work! (This usually happens when relaying from SMB to LDAP).” SMB to LDAP Conn
 ## 3. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**An LDAP injection test is only meaningful after confirming which directory attribute the request-controlled value lands in, because the returned attribute set of a benign query reveals the server-side mapping without any injection being required.**
+
+Validation step that requires no malicious input and often settles the whole question. Issue a benign query with a value you know matches a real object, and read which attributes come back. Those attributes are the ones the server put in the filter or the search scope, and they tell you the mapping. TrustedSec's Titanis cheatsheet shows the mapping plainly: the SPN mapping query is written against servicePrincipalName and returns sAMAccountName, sAMAccountType and servicePrincipalName, so the requested-attribute list is an exact fingerprint of what the filter touched. BHIS supplies the matching field-level fingerprint on the AD side, noting that BloodHound, AdExplorer, ADFind and other LDAP enumerators read the UAC value for discovered objects - meaning userAccountControl is a field genuinely in demand and therefore genuinely worth mapping. The falsification test: if a benign request with a known-good value returns an attribute set that does not change when you submit different values, and no directory identifier appears anywhere in the response, then the request value is not reaching a directory filter at all and there is no injection point here.
+
+- *Disproof:* Show that the benign response's attribute set is constant regardless of the submitted value and contains no directory identifier, DN, or SID, while the server demonstrably issues an LDAP search as visible in LDAP diagnostic logging. Then the request value does not enter the filter and no injection test on that field is valid.
+- *Evidence:* high_confidence — [blackhillsinfosec.com](https://www.blackhillsinfosec.com/one-active-directory-account-can-be-your-best-early-warning); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html); [trustedsec.com](https://trustedsec.com/blog/kerberos-with-titanis)
 
 **Injection is proven only when a wildcard-bearing filter and a byte-identical filter whose metacharacters have been escaped as \XX produce measurably different result sets against the same directory, which isolates filter structure as the only differing variable.**
 
@@ -77,6 +105,13 @@ Mechanism: A rejected or empty-result response to an LDAP injection payload is t
 - *Disproof:* It IS partial success if the response status, timing, or a subtly different error message reveals that the server parsed the metacharacters as filter syntax before rejecting the request; a flat generic rejection with no structural difference gives no signal that the input reached the filter parser at all.
 - *Evidence:* high_confidence — [openldap.org](https://www.openldap.org/doc/admin24/security.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.txt)
 
+**A search filter in which an attacker-supplied asterisk arrives at the directory as the literal two-character-plus-hex sequence \2a rather than as a wildcard metacharacter proves the value was escaped per the filter string-representation rule, so a widened result set is not evidence of LDAP injection.**
+
+RFC 4515 defines the wire form of a search filter: an assertion value may only contain UTF-8 characters outside a small exclusion set, and an asterisk must therefore be encoded as the escape sequence \2a. The trap for a hunter is that the browser, the framework, and the LDAP client library each perform a different layer of transformation, so a payload that visibly reads '(cn=*' on the wire may already be inert. In the field this means you cannot conclude anything from the HTTP request body; you have to observe the filter string the directory actually received, either from an LDAP debug log, a packet capture of the LDAP session, or an application trace. If the metacharacter you injected is present as structure in the parsed filter, the filter was concatenated. If it is present as an escape sequence in the assertion value, it is data.
+
+- *Disproof:* It IS injection if the directory evaluated the payload as filter structure rather than as an assertion value - for example the filter parsed as a SubstringFilter with an 'any' component, or the result set differs between '(cn=x)' and '(cn=*\2a*)' in a way that reveals the * was honoured as a wildcard. Showing only that the client's HTTP parameter contained an asterisk proves nothing either way.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4515.html)
+
 **A directory server bound only to a loopback interface is not thereby inaccessible from other hosts, because binding an address controls listening sockets rather than the sources permitted to connect, so an IP firewall is the actual control and its absence is the finding.**
 
 Mechanism: A directory server bound only to a loopback interface is not thereby inaccessible from other hosts, because binding an address controls listening sockets rather than the sources permitted to connect, so an IP firewall is the actual control and its absence is the finding. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS protected when a host firewall or network ACL genuinely restricts inbound connections to that port, and the finding is void; it is NOT protected merely because slapd listens on loopback, since interface binding and source restriction are separate mechanisms and the guide recommends a firewall for selective restriction.
@@ -91,12 +126,18 @@ Mechanism: Sending an LDAP filter metacharacter in a username field only proves 
 - *Disproof:* It IS injection when the crafted value alters which entries match, because the filter grammar contains boolean combinators and a presence test that a string-concatenating implementation would let the attacker supply; it is NOT injection when the library escapes the metacharacters before the query is built, or when the identical change appears for a random nonsense username too, which points at application logic rather than filter control.
 - *Evidence:* high_confidence — [openldap.org](https://www.openldap.org/doc/admin24/security.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.txt)
 
-**A search filter in which an attacker-supplied asterisk arrives at the directory as the literal two-character-plus-hex sequence \2a rather than as a wildcard metacharacter proves the value was escaped per the filter string-representation rule, so a widened result set is not evidence of LDAP injection.**
+**Reject a ldap finding until it is distinguished from the adjacent behaviour this class also covers. "A vulnerability was published in 2019 revealing a flaw that allowed an attacker to bypass the NTLM Message Integrity Check (MIC). 4 This issue is known as the “drop the MIC” vulnerability and allows an attacker machine-in-the-middle..." and "LDAP reachability is not bounded by enumeration: when the domain's CA has HTTP enrollment enabled with request disposition Issue, the same reachability converts into certificate issuance for an authenticated identity, turning read access..." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
 
-RFC 4515 defines the wire form of a search filter: an assertion value may only contain UTF-8 characters outside a small exclusion set, and an asterisk must therefore be encoded as the escape sequence \2a. The trap for a hunter is that the browser, the framework, and the LDAP client library each perform a different layer of transformation, so a payload that visibly reads '(cn=*' on the wire may already be inert. In the field this means you cannot conclude anything from the HTTP request body; you have to observe the filter string the directory actually received, either from an LDAP debug log, a packet capture of the LDAP session, or an application trace. If the metacharacter you injected is present as structure in the parsed filter, the filter was concatenated. If it is present as an escape sequence in the assertion value, it is data.
+Hypothesis under test: A vulnerability was published in 2019 revealing a flaw that allowed an attacker to bypass the NTLM Message Integrity Check (MIC). 4 This issue is known as the “drop the MIC” vulnerability and allows an attacker machine-in-the-middle...
 
-- *Disproof:* It IS injection if the directory evaluated the payload as filter structure rather than as an assertion value - for example the filter parsed as a SubstringFilter with an 'any' component, or the result set differs between '(cn=x)' and '(cn=*\2a*)' in a way that reveals the * was honoured as a wildcard. Showing only that the client's HTTP parameter contained an asterisk proves nothing either way.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/LDAP_Injection_Prevention_Cheat_Sheet.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4515.html)
+Adjacent behaviour that produces the same observable result: LDAP reachability is not bounded by enumeration: when the domain's CA has HTTP enrollment enabled with request disposition Issue, the same reachability converts into certificate issuance for an authenticated identity, turning read access...
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "LDAP reachability is not bounded by enumeration: when the domain's CA " is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [blackhillsinfosec.com](https://www.blackhillsinfosec.com/bypass-ntlm-message-integrity-check-drop-the-mic); [trustedsec.com](https://trustedsec.com/blog/ekuwu-not-just-another-ad-cs-esc)
 
 **Reporting one shared list of 'LDAP special characters' as the injection surface is a false positive by construction, because the DN metacharacter set and the search-filter metacharacter set do not overlap in the characters they require escaped.**
 
@@ -116,12 +157,18 @@ RFC 4515 places the obligation on the generator of the string representation: oc
 - *Disproof:* It is a false alarm if the application normalises input to valid UTF-8 before escaping, or if the differing response is the application's own input-validation layer rejecting the string before any LDAP call is made. Show that the request never produced a bind or search operation - no LDAP session in the capture or logs - and the high-byte test proved nothing about escaping.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4515.html)
 
-## Chaining
+## 6. Chaining
 
-_No verified chain_link items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How this class escalates when combined with others. Each step is anchored to a promoted item._
 
+**LDAP reachability is not bounded by enumeration: when the domain's CA has HTTP enrollment enabled with request disposition Issue, the same reachability converts into certificate issuance for an authenticated identity, turning read access into a credential path.**
 
-## 6. Impact
+This chain is the reason anonymous-bind reachability deserves more than an enumeration rating. LDAP read access yields data; the escalation is that the certificate authority is a second endpoint in the same trust domain. BHIS's ESC8 write-up gives both CA conditions - Web Enrollment: Enabled, Request Disposition: Issue - and the mechanism: if we can coerce a domain account to authenticate to our machine, we can relay the victim's credential material to the CA to obtain a certificate on behalf of that victim. They add that in some cases a relay attack may not even require domain credentials, which is the uncomfortable branch for defenders, since a reachable and weakly protected CA plus a coerced authentication is sufficient on its own. TrustedSec's independent ADCS research closes the loop from the far end: the technique dubbed PassTheCert uses a certificate to authenticate via schannel against LDAP. The chain to write into a report is therefore LDAP reachability to certificate issuance to LDAP authentication as a higher identity - and the corollary for triage is that an anonymous-bind or injection finding should be rated against certificate infrastructure, with the two CA conditions checked on the CA rather than on the LDAP endpoint.
+
+- *Disproof:* Show the CA has HTTP enrollment disabled, or request disposition set to pending or manual approval, so no certificate can be issued unattended. Then LDAP reachability stops at read access and the chain does not close.
+- *Evidence:* high_confidence — [blackhillsinfosec.com](https://www.blackhillsinfosec.com/abusing-active-directory-certificate-services-part-3); [trustedsec.com](https://trustedsec.com/blog/ekuwu-not-just-another-ad-cs-esc)
+
+## 7. Impact
 
 _What is actually demonstrable, and what to stop claiming._
 
@@ -134,7 +181,7 @@ CWE-90 describes improper neutralization of special elements in an LDAP query. I
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Preconditions, Chaining.
+These stages have no verified evidence and are therefore absent above: Preconditions.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

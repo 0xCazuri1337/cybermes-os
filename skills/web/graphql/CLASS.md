@@ -82,6 +82,24 @@ The technique has two halves that compound. First, introspection: as Checkmarx d
 
 *Disproof:* If introspection is disabled or restricted to authenticated administrators in production, or the deployment enforces field-level authorisation inside the resolver rather than at the gateway, then the schema reveals no operation the caller could not already reach by name.
 
+**** A GraphQL endpoint that serves queries over GET (`/graphql?query=...`) while WAF rules, CSRF checks, or rate limiters only inspect POST JSON bodies is reachable via simple `<img>`/link tag in a victim browser (CSRF) and evades POST-scoped controls, while still accepting the same `query`/`variables` operations.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: G1 — GET-based GraphQL bypasses POST-only WAF, CSRF-token, and rate-limit controls
+
+*Disproof:* ** If GET requests to the same endpoint return an error (only POST is served) or GET is subjected to the same CSRF-token / auth / rate-limit pipeline as POST, there is no GET bypass.
+
+**** A server that accepts a persisted-query hash / query ID without re-resolving the operation and re-checking auth lets an attacker replay a previously-allowed high-privilege operation hash (captured from logs, client bundles, or cache) even after the full introspected schema is hidden or the operation is delisted.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: G2 — Persisted-query hash replay bypasses per-operation auth and rate limits
+
+*Disproof:* ** If a replayed hash from a different identity or after the operation is removed is rejected or re-authorised per-field and never returns data for the new caller, there is no persisted-query replay.
+
+**** A server that accepts `subscription` operations on a long-lived WebSocket/SSE stream without per-connection authentication and without a cap on concurrent streams lets an unauthenticated client hold many expensive resolvers open, exhausting the resolver pool and bypassing per-HTTP-request rate limits.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: G3 — GraphQL subscription / long-lived stream abuse (unauthenticated subscribe + no per-connection cap)
+
+*Disproof:* ** If unauthenticated `subscription` operations are rejected and the number of concurrently held streams is capped (extra attempts refused) with no growth in resolver/thread usage per unauthenticated hold, there is no subscription abuse.
+
 ## Variations
 
 **An authorization rule declared with an explicit operations list applies only to those operations, so a filter written for READ leaves UPDATE, DELETE and AGGREGATE unguarded on the same type.**
@@ -95,6 +113,24 @@ Declarative authorization in GraphQL tends to look like a schema-level control, 
 Diff what the UI sends (user { id name }) against your request (user { id name email role }): same response minus the hidden fields proves the UI is filtering. Aliasing that field under a new name, and replaying an allow-listed persisted-query hash over GET ?query=... or GET ?extensions=..., reaches the same resolver through a path the client never uses.
 
 *Disproof:* The hidden field is returned as null or the request errors regardless of method, alias, or transport, so the resolver itself enforces field-level authorization.
+
+**A depth limiting variant of GraphQL validates queries by limiting how deeply nested objects can be requested, because depth limiting rejects queries that exceed the maximum depth.**
+
+Test procedure: record the response for a shallow query as the baseline, then send a deeply nested query and compare the response against the baseline and against a depth-limiting configuration as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A deeply nested query that is rejected while the shallow baseline succeeds shows depth limiting.
+
+*Disproof:* Refuted when the deeply nested query succeeds with the same result as the shallow baseline, so depth limiting did not apply. The distinguishing check is the deep query response versus the baseline.
+
+**GraphQL IDOR is a variant where a GraphQL query for an object by global ID returns another user object without an ownership check.**
+
+Mechanism: GraphQL global object identification returns any object by ID, so a GraphQL IDOR query for another user ID returns that user object. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a GraphQL query for another user ID returns an authorization error and no object data for that ID.
+
+**GraphQL mass assignment is a variant where a GraphQL mutation accepts fields that should not be writable, such as role or price, and applies them.**
+
+Mechanism: GraphQL mutations that bind input fields to the object without filtering allow mass assignment of writable properties like role. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the mutation ignores the extra field and the object property remains unchanged in a follow-up query.
 
 ## Technology / Framework Considerations
 
@@ -149,6 +185,10 @@ graphql.org's own position is that disabling introspection can be used as a form
 - Invalidated by: The __schema query returns the full types, fields, and descriptions arrays, so the disclosure is real introspection rather than suggestion text.
 - **Rejection rule:** Schema detail recovered only from "Did you mean" suggestions or validation errors is a materially smaller finding than live introspection and must be reported separately.
 
+**Hypothesis:** An API that refuses __schema introspection is not thereby protected, and a report that closes on 'introspection is disabled' is reporting the absence of one discovery channel, not the presence of authorization.
+- Invalidated by: The claim is false as a statement about a given deployment when the operation surface is genuinely closed to untrusted clients by a control outside GraphQL - an mTLS or sender-constrained client credential, a client-certificate-gated gateway, or a document allowlist that only accepts operations the server itself issued. In that architecture obscurity is a genuine layer rather than the only layer, and an unauthenticated tester genuinely cannot discover the schema. It is also false as a claim that introspection-disabled APIs are always reachable - some servers reject unknown fields entirely with a request error and no partial data, which raises the bar considerably even though it is not a formal control.
+- **Rejection rule:** An API that refuses __schema introspection is not thereby protected, and a report that closes on 'introspection is disabled' is reporting the absence of one discovery channel, not the presence of authorization.
+
 ## Validation
 
 **A resource-exhaustion finding in GraphQL needs evidence of backend cost; depth limiting is not the only control, because a shallow operation with many aliases can amplify load in a single HTTP request.**
@@ -157,23 +197,17 @@ graphql.org separates three guards and the field test has to match the one you a
 
 *Disproof:* The claim does not hold when the server enforces a document allowlist or trusted documents, because an operation the attacker cannot author cannot carry a hundred aliases or a deep list nest, and the amplification is structurally unavailable. It also fails where the API enforces field-level pagination with a server-side maximum page size, because the aliased-query cost is then bounded per alias regardless of how many aliases appear. And a finding needs a measured delta - a 200 response to a large document proves only that the document was accepted, not that it cost anything, so a purely qualitative large-query report is not the evidence this rule asks for.
 
-**Two accounts with different authorization scopes where A's query returns B's object data proves the resolver performs no object-level authorization.**
-
-Create userA and userB, create an object owned by B, then query it as A: query { product(id: 3) { id name listed } } or user(id: bId){...}. Sequential ids plus a populated response from the wrong session is BOLA/IDOR - OWASP names the missing object-level authorization check as the core ingredient, not an unguessable id.
-
-*Disproof:* The cross-account query returns null, an empty object, or a 403/unauthorized GraphQL error identical to the response for a nonexistent id.
-
 **Proving rate-limit bypass requires observing N real side effects from one HTTP request after the same operation standalone was throttled at k attempts.**
 
 Baseline: issue isValidDiscount 5 times sequentially and note where 429 starts. Then send one request with 100 aliased calls (or a 100-element JSON array) and show all 100 land with no 429, because the limiter counted a single HTTP request. Observable side effects such as created rows beat a bare valid:true in the proof.
 
 *Disproof:* The batched request returns 429, is truncated by an operation limit, or produces side effects only as many times as standalone requests were sent.
 
-**Authorization applied only where the frontend happens to select the field is bypassed when the same field, requested directly in a hand-built operation with no frontend involvement, returns the value the UI suppresses - a populated object rather than null or an error.**
+**A GraphQL test is proven when introspection left active lets an attacker query the API to glean schema information, because the introspection feature returns the full schema.**
 
-Determine what the real client selects: capture one genuine query from the application, note the field set it requests, and identify fields present in the type but absent from every captured selection set - internal flags, ownerId, tenantId, isAdmin, moderationState, costPrice. For each such field, issue a minimal operation from an authenticated low-privilege account that selects only that field on an object the account owns or can reach, with no sibling fields and no fragments. Read the data object for that key. The pass condition is a non-null value that the account's role should not see, reproduced on a second object of the same type so the result is not a per-record fluke. The decisive contrast is the paired request: select the field the UI does request alongside the hidden one in the same operation and show that the hidden field's value differs in sensitivity while the operation returns 200. If the hidden field returns null, or an errors entry naming an authorization failure, or is absent from the type entirely, the control holds and the finding fails.
+Test procedure: record the response for a standard GraphQL query as the baseline, then send an introspection query and compare the returned schema against the baseline and against an invalid query as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Schema information returned by the introspection query that exceeds the baseline proves introspection was active.
 
-*Disproof:* The claim is false when the resolver enforces the authorization itself, because a resolver-level check runs regardless of what the selection set asks for - which is exactly why returning null with no error, rather than a value, is the observable that separates the two. It is also false if the field is exposed through a separate root mutation or query the low-privilege account is denied at the operation level, since a different root field is a different authorization surface and belongs to a different finding. And a null value that the schema marks nullable is not evidence of enforcement: re-test against the non-null variant or with a field whose resolver would have to raise an error to deny access, and treat a silent null as inconclusive rather than as a pass.
+*Disproof:* Refuted when the introspection query returns an error and matches the invalid-query control, so introspection was disabled. The distinguishing check is the introspection response versus the control.
 
 **Alias or batch amplification is proved only when one HTTP request produces N distinct observable side effects - N created rows, N outbound backend calls visible in the response, or N distinct resolver results each carrying a different server-generated value - rather than merely N aliases appearing in the query text.**
 
@@ -186,6 +220,12 @@ Build the amplification payload so that each alias is distinguishable in the out
 Hold everything constant except depth. Establish a baseline: a depth-2 query, three repetitions, median server-reported or client-measured response time T0 and a backend query count from any access log or APM trace you are entitled to read. Then send depth-10, depth-20 and depth-50 versions of the same shape and record T10, T20, T50 plus the per-request backend query count. A finding needs both acceptance at every depth - no max-depth error, HTTP 200 with data - and cost that grows with depth in a way you can point at: median time at depth 50 several multiples of T0, or one client request fanning out to hundreds of backend queries. State the multiplier, not the adjective. Repeat against a second endpoint on the same deployment to show it is the schema's shape rather than one resolver. Report the exact query text, the depth count per branch, and the timing table; a screenshot of a slow response with no baseline is not reproducible and does not pass this test.
 
 *Disproof:* The claim is false if the endpoint rejects the operation at the configured depth with a GraphQL error naming the depth or complexity limit, because then the demand control is present and working - and the fact that such a limit exists is a mitigation to record, not a defect. It is also false if the added depth only increases the size of a static response while the backend query count stays flat, which indicates the extra levels resolve from an already-materialised object rather than from new I/O. Finally it is false if the timing growth is attributable to the client, to a rate limiter that answered with a cached 429 body, or to a shared test account's own data volume rather than to attacker-controlled query shape; re-run with a fresh minimal object and an authenticated baseline before concluding.
+
+**GraphQL introspection is proved by sending an introspection query and receiving the full schema with types, fields and mutations.**
+
+Mechanism: GraphQL introspection returns the complete schema in response to an introspection query, disclosing all types and mutations. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the introspection query returns an error and no schema types are disclosed in the response.
 
 **Introspection is only a finding when an unauthenticated request to the production endpoint returns a populated __schema or __type payload naming the server's own types and fields, and an empty or errored response from the same request fails the test.**
 
@@ -207,20 +247,22 @@ Not yet researched.
 
 ## References
 
+- **afine.com** (research)
+  - <https://afine.com/graphql-security-from-a-pentesters-perspective>
 - **api-security.owasp.org** (taxonomy)
   - <https://api-security.owasp.org/editions/2023/en/0xa8-security-misconfiguration/>
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
-  - <https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html>
 - **checkmarx.com** (writeup)
   - <https://checkmarx.com/blog/move-over-verbose-error-messages-graphql-apis-are-here/>
-- **cwe.mitre.org** (writeup)
-  - <https://cwe.mitre.org/data/definitions/1220.html>
+- **cwe.mitre.org** (cwe)
   - <https://cwe.mitre.org/data/definitions/200.html>
   - <https://cwe.mitre.org/data/definitions/400.html>
   - <https://cwe.mitre.org/data/definitions/749.html>
   - <https://cwe.mitre.org/data/definitions/770.html>
+- **github.com** (research)
+  - <https://github.com/dmbs335/the-map/blob/main/01-injection/graphql.md>
 - **graphql.org** (writeup)
   - <https://graphql.org/learn/authorization/>
   - <https://graphql.org/learn/global-object-identification/>
@@ -229,17 +271,22 @@ Not yet researched.
   - <https://graphql.org/learn/response/>
   - <https://graphql.org/learn/schema/>
   - <https://graphql.org/learn/security/>
+  - <https://graphql.org/learn/serving-over-http/>
+- **jovidecroock.com** (research)
+  - <https://jovidecroock.com/blog/graphql-myths/>
 - **neo4j.com** (writeup)
   - <https://neo4j.com/docs/graphql/current/security/authorization/>
-- **owasp.org** (writeup)
-  - <https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/>
 - **portswigger.net** (taxonomy)
   - <https://portswigger.net/web-security/graphql>
 - **relay.dev** (standard)
   - <https://relay.dev/graphql/objectidentification.htm>
+- **safeguard.sh** (research)
+  - <https://safeguard.sh/resources/blog/graphql-supply-chain-security-considerations>
 - **securitylabs.datadoghq.com** (research)
   - <https://securitylabs.datadoghq.com/articles/coordinated-github-api-enumeration/>
 - **spec.graphql.org** (writeup)
   - <https://spec.graphql.org/September2025/>
+- **www.stingrai.io** (research)
+  - <https://www.stingrai.io/blog/graphql-api-vulnerabilities-and-common-attacks>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

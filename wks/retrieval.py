@@ -23,6 +23,55 @@ from typing import Any
 from . import eligibility as _eligibility, store
 
 
+def _expand_terms(con: sqlite3.Connection, terms: list[str]) -> list[str]:
+    """Expand query terms with bug_class alias phrases.
+
+    FTS indexes claim/body/disproof only, so an abbreviation query ("xss")
+    matched only items that happen to spell the abbreviation, favouring
+    cross-class mentions ("is not XSS") over the class's own items that use
+    the full phrase ("cross-site scripting").  When the query contains a
+    single-token alias for a class (e.g. "xss"), add every token of every
+    alias phrase for that same class, so full-phrase items are reachable.
+    This is a no-op for queries that contain no single-token alias.
+    """
+    if not terms:
+        return terms
+    try:
+        rows = con.execute(
+            "SELECT aliases FROM bug_class WHERE aliases IS NOT NULL"
+        ).fetchall()
+    except Exception:
+        return terms
+    qset = set(terms)
+    extra: list[str] = []
+    seen = set(terms)
+    for r in rows:
+        try:
+            raw = r["aliases"] if hasattr(r, "keys") else r[0]
+        except Exception:
+            continue
+        try:
+            aliases = json.loads(raw or "[]")
+        except Exception:
+            continue
+        alias_toks = [
+            re.findall(r"[A-Za-z0-9_]{2,}", str(a).lower()) for a in aliases
+        ]
+        # Only a single-token alias (xss, sqli, ssrf, csrf, jwt, ...) is a
+        # reliable class trigger; a common word like "object" is not.
+        triggered = any(
+            len(atoks) == 1 and atoks[0] in qset for atoks in alias_toks
+        )
+        if not triggered:
+            continue
+        for atoks in alias_toks:
+            for t in atoks:
+                if t not in seen:
+                    seen.add(t)
+                    extra.append(t)
+    return terms + extra
+
+
 def _bm25(con: sqlite3.Connection, query: str, limit: int,
           mode: Any = None) -> list[sqlite3.Row]:
     """Lexical match with OR semantics, ranked by BM25.
@@ -36,6 +85,7 @@ def _bm25(con: sqlite3.Connection, query: str, limit: int,
     terms = [
         t for t in re.findall(r"[A-Za-z0-9_]{2,}", query or "")
     ]
+    terms = _expand_terms(con, [t.lower() for t in terms])
     if not terms:
         return []
     match = " OR ".join(f'"{t}"' for t in terms)
@@ -51,8 +101,15 @@ def _bm25(con: sqlite3.Connection, query: str, limit: int,
     params: list[Any] = [match]
     if mode is _eligibility.EligibilityMode.AUTHORITATIVE:
         sql += " AND q.validation_state IN ('supported','high_confidence')\n"
+        # Mirror eligibility.has_open_conflict: a fabricated-evidence
+        # conflict with no item linkage blocks only the item it cites
+        # (claim_a = i.claim), not the whole class; other open conflicts
+        # and item-linked conflicts block as before.
         sql += (" AND NOT EXISTS (SELECT 1 FROM conflict c "
-                "WHERE c.status='open' AND c.class_id=i.class_id)\n")
+                "WHERE c.status='open' AND (c.item_a=i.id OR c.item_b=i.id "
+                "OR (c.class_id=i.class_id AND c.topic<>'fabricated-evidence') "
+                "OR (c.topic='fabricated-evidence' AND c.class_id=i.class_id "
+                "AND (c.claim_a=i.claim OR i.claim LIKE c.claim_a || '%'))))\n")
         sql += (" AND EXISTS (SELECT 1 FROM item_source is_ "
                 "WHERE is_.item_id=i.id)\n")
     sql += " ORDER BY rank LIMIT ?"

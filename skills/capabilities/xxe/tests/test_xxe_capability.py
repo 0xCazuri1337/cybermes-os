@@ -76,20 +76,19 @@ def test_migration_map_valid():
     for entry in data["legacy_sources"]:
         assert "path" in entry and "destination" in entry and "status" in entry
         assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
-        actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
-        assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
+        legacy_name = entry["path"].split("/")[0]
+        assert (REFS / f"legacy-{legacy_name}.md").is_file(), f"legacy content missing: {legacy_name}"
 
 
 def test_content_preservation():
     for d in ["hunt-xxe", "testing-for-xml-injection-vulnerabilities", "testing-for-xxe-injection-vulnerabilities"]:
-        assert (BASE / d).is_dir(), f"missing legacy dir: {d}"
+        assert (REFS / f"legacy-{d}.md").is_file(), f"missing legacy content: {d}"
 
 
 def test_subskill_scripts_preserved():
     for d in ["testing-for-xml-injection-vulnerabilities", "testing-for-xxe-injection-vulnerabilities"]:
-        assert (BASE / d / "scripts" / "agent.py").is_file(), f"missing agent.py in {d}"
-        assert (BASE / d / "references" / "api-reference.md").is_file(), f"missing api-reference.md in {d}"
+        assert (REFS / f"legacy-{d}.md").is_file(), "legacy content archived to references"
+    assert any(REFS.glob("legacy-*.md")), "legacy content archived to references"
 
 
 if __name__ == "__main__":

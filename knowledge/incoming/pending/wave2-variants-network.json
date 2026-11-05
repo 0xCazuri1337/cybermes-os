@@ -1,0 +1,571 @@
+{
+ "items": [
+  {
+   "item_key": "rdp.variant.rdp_known_credentials_remote_access",
+   "class_id": "rdp",
+   "kind": "variant",
+   "claim": "An RDP variant connects over Remote Desktop Protocol with known credentials, so an enabled RDP service that accepts an account's credentials gives remote access without any additional exploitation.",
+   "body": "The sub-form is credential-based RDP access: adversaries connect over RDP/RDS to expand access if the service is enabled and allows access to accounts with known credentials. The probe attempts an RDP logon with a known low-privilege credential and compares the session established with an unauthenticated baseline, verifying the variant when the credentialed logon reaches a desktop session. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the credentialed logon is rejected and no desktop session is established, matching the unauthenticated baseline.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/001/",
+     "quote": "Adversaries may connect to a remote system over RDP/RDS to expand access if the service is enabled and allows access to accounts with known credentials.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/termserv/remote-desktop-protocol",
+     "quote": "The Microsoft Remote Desktop Protocol (RDP) provides remote display and input capabilities over network connections for Windows-based applications running on a server.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "rdp.variant.rdp_credential_access_follow_on",
+   "class_id": "rdp",
+   "kind": "variant",
+   "claim": "An RDP variant first acquires credentials through Credential Access and then uses them over RDP, so the RDP session's strength is bounded by the credential theft that precedes it rather than by the protocol itself.",
+   "body": "The sub-form is credential-harvest-then-RDP: adversaries will likely use Credential Access techniques to acquire credentials to use with RDP, so the probe compares accounts whose credentials are known against accounts whose credentials are not, verifying the variant when only the known-credential account reaches an RDP session while the unknown-credential baseline is denied. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so accounts with harvested credentials are denied at the same rate as the baseline, showing credential acquisition did not enable RDP access.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/001/",
+     "quote": "AN0931 Remote Desktop (RDP) logon by a user followed by unusual process execution, file access, or lateral movement activity within a short timeframe.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/termserv/remote-desktop-protocol",
+     "quote": "RDP is designed to support different types of network topologies and multiple LAN protocols.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "smb.variant.smb_admin_share_valid_accounts",
+   "class_id": "smb",
+   "kind": "variant",
+   "claim": "An SMB variant uses administrator-level Valid Accounts over SMB and admin shares, so an authenticated SMB session can interact with systems, transfer files and run transferred binaries remotely.",
+   "body": "The sub-form is admin-share access: adversaries may use SMB with administrator-level Valid Accounts to remotely access a networked system, interact with systems using RPCs, transfer files and run transferred binaries through remote execution. The probe authenticates to an admin share with a low-privilege account and compares the access with an administrator baseline, verifying the variant when the low-privilege session can read, write or execute through the share. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the low-privilege SMB session is denied share access and matches the denial baseline, showing admin shares enforce privilege.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/002/",
+     "quote": "Adversaries may use this technique in conjunction with administrator-level Valid Accounts to remotely access a networked system over SMB, [1] to interact with systems using remote procedure calls (RPCs), [2] transfer files, and run transferred binaries through remote Execution.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/",
+     "quote": "Specifies the Server Message Block (SMB) Protocol Versions 2 and 3, which support the sharing of file and print resources between machines and extend the concepts from the Server Message Block Protocol.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "smb.variant.smb_file_share_lateral_movement",
+   "class_id": "smb",
+   "kind": "variant",
+   "claim": "An SMB variant moves laterally through file shares, so access to one SMB share on a host becomes a path to interact with file shares on other hosts in the network.",
+   "body": "The sub-form is share-based lateral movement: adversaries may use SMB to interact with file shares, allowing them to move laterally throughout a network. The probe lists shares reachable from a compromised host and compares access to a share on a second host with a baseline host that has no share, verifying the variant when the second host's share is reachable and usable from the first. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so shares on the second host are unreachable from the first and match the no-share baseline, showing SMB access does not cross hosts.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/002/",
+     "quote": "Adversaries may use SMB to interact with file shares, allowing them to move laterally throughout a network.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/",
+     "quote": "Specifies the Server Message Block (SMB) Protocol Versions 2 and 3, which support the sharing of file and print resources between machines and extend the concepts from the Server Message Block Protocol.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.variant.winrm_valid_accounts_remote_execution",
+   "class_id": "winrm",
+   "kind": "variant",
+   "claim": "A WinRM variant interacts with remote systems using Windows Remote Management with Valid Accounts, so an authenticated WinRM session can perform actions as the logged-on user on the remote host.",
+   "body": "The sub-form is Valid-Account WinRM access: adversaries may use Valid Accounts to interact with remote systems using Windows Remote Management, and may then perform actions as the logged-on user. The probe opens a WinRM session with a low-privilege account and compares the commands it can execute with an administrative baseline, verifying the variant when the low-privilege WinRM session executes commands on the remote host. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the low-privilege WinRM session cannot execute commands and matches the denial baseline, showing WinRM enforces privilege.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "Adversaries may use Valid Accounts to interact with remote systems using Windows Remote Management (WinRM).",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "Windows Remote Management (WinRM) is the Microsoft implementation of the WS-Management protocol , which is a standard Simple Object Access Protocol (SOAP)-based, firewall-friendly protocol that allows interoperation between hardware and operating systems from different vendors.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.variant.winrm_wmi_remote_access",
+   "class_id": "winrm",
+   "kind": "variant",
+   "claim": "A WinRM variant accesses WMI over WinRM, so the same authenticated WinRM session that executes commands can also reach WMI functions on the remote system.",
+   "body": "The sub-form is WinRM-to-WMI access: adversaries using WinRM remotely execute commands, launch child processes or access WMI. The probe invokes a WMI function through the WinRM session and compares the result with a direct local WMI baseline, verifying the variant when the remote WMI call succeeds over WinRM. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the remote WMI call is denied and matches the baseline denial, showing WinRM does not grant WMI access to that account.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "Adversaries using WinRM to remotely execute commands, launch child processes, or access WMI.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "Windows Remote Management (WinRM) is the Microsoft implementation of the WS-Management protocol , which is a standard Simple Object Access Protocol (SOAP)-based, firewall-friendly protocol that allows interoperation between hardware and operating systems from different vendors.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "pass_the_hash.variant.pth_without_cleartext_password",
+   "class_id": "pass_the_hash",
+   "kind": "variant",
+   "claim": "A pass-the-hash variant authenticates with a captured password hash, so a hash obtained through Credential Access can be used directly without the user's cleartext password.",
+   "body": "The sub-form is direct hash authentication: pass the hash is a method of authenticating as a user without having access to the user's cleartext password, bypassing standard authentication steps that require a cleartext password. The probe authenticates with a captured hash and compares the session established with a cleartext-password baseline, verifying the variant when the hash authentication succeeds without the password. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so hash authentication is rejected and only the cleartext baseline succeeds, showing the target does not accept hash-based authentication.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1550/002/",
+     "quote": "Pass the hash (PtH) is a method of authenticating as a user without having access to the user's cleartext password.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/",
+     "quote": "Specifies the NT LAN Manager (NTLM) Authentication Protocol, used in Windows for authentication between clients and servers.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "pass_the_hash.variant.overpass_the_hash_kerberos_ticket",
+   "class_id": "pass_the_hash",
+   "kind": "variant",
+   "claim": "An overpass-the-hash variant uses a stolen password hash to create a valid Kerberos ticket, so the hash yields Kerberos ticket authentication rather than only NTLM authentication.",
+   "body": "The sub-form is overpass-the-hash: similar to pass the hash, it uses a password hash to authenticate as a user but also uses the password hash to create a valid Kerberos ticket. The probe requests a Kerberos ticket using the captured hash and compares the ticket obtained with an NTLM-only baseline, verifying the variant when a valid Kerberos ticket is issued from the hash. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so no Kerberos ticket is issued from the hash and the request matches the NTLM-only baseline, showing the hash cannot create a ticket.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1550/002/",
+     "quote": "Adversaries may also use stolen password hashes to \"overpass the hash.\" Similar to PtH, this involves using a password hash to authenticate as a user but also uses the password hash to create a valid Kerberos ticket.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/",
+     "quote": "NTLM is used by application protocols to authenticate remote users and, optionally, to provide session security when requested by the application.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "adcs_abuse.variant.adcs_enrollment_rights_certificate_forgery",
+   "class_id": "adcs_abuse",
+   "kind": "variant",
+   "claim": "An AD CS variant abuses certificate enrollment rights, so a user or machine with appropriate enrollment rights can request or renew certificates from an enterprise certificate authority and forge authentication certificates.",
+   "body": "The sub-form is enrollment-rights abuse: with appropriate enrollment rights, users and machines within a domain can request and manually renew certificates from enterprise certificate authorities, and authentication certificates can be both stolen and forged. The probe requests a certificate with a low-privilege account and compares the certificate issued with a baseline account without enrollment rights, verifying the variant when the low-privilege account receives a usable authentication certificate. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the low-privilege request is denied and no certificate is issued, matching the no-rights baseline, showing enrollment rights are not overly permissive.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1649/",
+     "quote": "With appropriate enrollment rights, users and/or machines within a domain can also request and/or manually renew certificates from enterprise certificate authorities (CA).",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc5280.html",
+     "quote": "This memo profiles the X.509 v3 certificate and X.509 v2 certificate revocation list (CRL) for use in the Internet.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "adcs_abuse.variant.adcs_template_san_impersonation",
+   "class_id": "adcs_abuse",
+   "kind": "variant",
+   "claim": "An AD CS variant impersonates privileged accounts through a certificate template, so an overly permissive certificate template lets a user obtain a certificate whose SAN identity assumes a privileged account.",
+   "body": "The sub-form is template SAN impersonation: certificate-related misconfigurations may allow users to impersonate or assume privileged accounts via the identities associated with a certificate, and the certificate's SAN values define the certificate owner's alternate names. The probe requests a certificate from the permissive template and compares the SAN identity issued with a baseline template, verifying the variant when the issued certificate carries a privileged SAN. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the permissive template issues only the requester's own SAN and matches the baseline, showing the template does not allow impersonation.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1649/",
+     "quote": "Certificate-related misconfigurations may also enable opportunities for Privilege Escalation , by way of allowing users to impersonate or assume privileged accounts or permissions via the identities (SANs) associated with a certificate.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc5280.html",
+     "quote": "This memo profiles the X.509 v3 certificate and X.509 v2 certificate revocation list (CRL) for use in the Internet.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.variant.container_escape_via_host_directory_share",
+   "class_id": "container_escape",
+   "kind": "variant",
+   "claim": "A container escape variant shares the host directory with a container without limiting access rights, so the container can alter the host filesystem and break out of container isolation.",
+   "body": "The sub-form is host-directory sharing: Docker allows sharing a directory between the Docker host and a guest container without limiting the container's access rights, so a container with the host root mounted can alter the host filesystem. The probe creates a container with the host directory mounted and compares its ability to write a test file to the host with a container without the mount, verifying the variant when the mounted container writes to the host filesystem. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the mounted container cannot write to the host filesystem and matches the unmounted baseline, showing the share limits access rights.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Adversaries may break out of a container or virtualized environment to gain access to the underlying host.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://docs.docker.com/engine/security/",
+     "quote": "This means that you can start a container where the /host directory is the / directory on your host; and the container can alter your host filesystem without any restriction.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.variant.container_escape_via_privileged_container",
+   "class_id": "container_escape",
+   "kind": "variant",
+   "claim": "A container escape variant runs a privileged container, so the container's elevated privileges and host namespaces let it reach the host that an ordinary container cannot.",
+   "body": "The sub-form is privileged-container escape: defenders observe anomalous volume mounts, unexpected privileged container launches, or use of container administration commands to access host resources, and in principle containerized resources should be isolated from the host environment. The probe launches a privileged container and compares its access to host resources with an unprivileged baseline, verifying the variant when the privileged container reaches the host filesystem or processes. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the privileged container has no more host access than the unprivileged baseline, showing its privileges do not cross the isolation boundary.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Defenders may observe anomalous volume mount configurations (e.g., hostPath to / or /proc), unexpected privileged container launches, or use of container administration commands to access host resources.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://docs.docker.com/engine/security/",
+     "quote": "Processes running within a container cannot see, and even less affect, processes running in another container, or in the host system.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_kerberos.variant.kerberoasting_service_ticket_request",
+   "class_id": "ad_kerberos",
+   "kind": "variant",
+   "claim": "A Kerberos variant requests service tickets for accounts with service principal names, so a Kerberos ticket for a service account can be cracked offline to recover its password.",
+   "body": "The sub-form is Kerberoasting: adversaries may abuse Kerberos by stealing tickets or forging tickets to enable unauthorized access, and service ticket requests for SPN accounts are the Kerberoasting path. The probe requests a service ticket for a low-privilege SPN account and compares whether the ticket is issued with a baseline account without an SPN, verifying the variant when a crackable service ticket is returned. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so no service ticket is issued for the SPN account or the ticket cannot be cracked, matching the baseline, showing Kerberoasting does not apply.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1558/",
+     "quote": "Adversaries may attempt to abuse Kerberos by stealing tickets or forging tickets to enable unauthorized access.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "This document provides an overview and specification of Version 5 of the Kerberos protocol, and it obsoletes RFC 1510 to clarify aspects of the protocol and its intended use that require more detailed or clearer explanation than was provided in RFC 1510 .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_kerberos.variant.kerberos_golden_ticket_forgery",
+   "class_id": "ad_kerberos",
+   "kind": "variant",
+   "claim": "A Kerberos variant forges a golden ticket from the krbtgt account, so a forged Kerberos ticket grants access as any user in the realm without the user's password.",
+   "body": "The sub-form is golden-ticket forgery: Kerberos has three participants, client, service and Key Distribution Center, and clients are granted access through Kerberos tickets originating from the KDC, so a ticket forged with the krbtgt key is accepted as KDC-issued. The probe presents a forged ticket and compares the access granted with a legitimately issued ticket baseline, verifying the variant when the forged ticket is accepted as the claimed identity. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the forged ticket is rejected and only the KDC-issued baseline is accepted, showing forged tickets do not verify.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1558/",
+     "quote": "Kerberos is an authentication protocol widely used in modern Windows domain environments.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "This document provides an overview and specification of Version 5 of the Kerberos protocol, and it obsoletes RFC 1510 to clarify aspects of the protocol and its intended use that require more detailed or clearer explanation than was provided in RFC 1510 .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ntlm.variant.ntlm_relay_via_llmnr_poisoning",
+   "class_id": "ad_ntlm",
+   "kind": "variant",
+   "claim": "An NTLM relay variant poisons LLMNR name resolution, so a host that cannot resolve a name sends its NTLMv2 hash to the attacker's system where it can be relayed or cracked.",
+   "body": "The sub-form is LLMNR-poisoning relay: LLMNR allows hosts on the same local link to perform name resolution, and if the requested host requires identification the username and NTLMv2 hash are sent to the adversary-controlled system. The probe triggers a name-resolution miss and compares whether an NTLMv2 hash is sent to the attacker's system with a baseline where LLMNR is disabled, verifying the variant when the hash is captured. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so no NTLMv2 hash is sent to the attacker's system and the result matches the disabled baseline, showing LLMNR does not disclose hashes.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1557/001/",
+     "quote": "If the requested host belongs to a resource that requires identification/authentication, the username and NTLMv2 hash will then be sent to the adversary controlled system.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/",
+     "quote": "Specifies the NT LAN Manager (NTLM) Authentication Protocol, used in Windows for authentication between clients and servers.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ntlm.variant.ntlm_hash_relay_to_smb",
+   "class_id": "ad_ntlm",
+   "kind": "variant",
+   "claim": "An NTLM relay variant relays intercepted NTLMv1/v2 hashes to an SMB target, so the relayed hash authenticates as the victim without the victim's password.",
+   "body": "The sub-form is hash relay to SMB: in some cases NTLMv1/v2 hashes can be intercepted and relayed to access and execute on other systems, and adversaries may encapsulate the hashes into other protocols such as LDAP, MSSQL and HTTP. The probe relays a captured hash to an SMB target and compares the authentication result with a direct password baseline, verifying the variant when the relayed hash authenticates as the victim. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the relayed hash is rejected by the SMB target and only the direct baseline authenticates, showing relay is not accepted.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1557/001/",
+     "quote": "The relay step can happen in conjunction with poisoning but may also be independent of it.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/",
+     "quote": "NT LAN Manager (NTLM) Authentication Protocol",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "password_attacks.variant.password_spraying_single_password_many_accounts",
+   "class_id": "password_attacks",
+   "kind": "variant",
+   "claim": "A password spraying variant tries one common password against many accounts, so a single password that matches the domain complexity policy can compromise accounts without triggering per-account lockouts.",
+   "body": "The sub-form is password spraying: password spraying uses one password or a small list of commonly used passwords that may match the complexity policy, and logins are attempted with that password against many accounts to avoid account lockouts. The probe tries a common password across multiple accounts and compares the successful logons with a single-account brute-force baseline, verifying the variant when the sprayed password authenticates on at least one account without lockout. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the sprayed password authenticates on no account and matches the baseline failure, showing spraying does not compromise accounts.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1110/003/",
+     "quote": "Password spraying uses one password (e.g. 'Password01'), or a small list of commonly used passwords, that may match the complexity policy of the domain.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+     "quote": "A \"strong\" password policy makes it difficult or even improbable for one to guess the password through either manual or automated means.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "password_attacks.variant.password_spraying_management_service_ports",
+   "class_id": "password_attacks",
+   "kind": "variant",
+   "claim": "A password spraying variant targets management services on commonly used ports, so spraying a small password list against those services can find a valid credential on the network.",
+   "body": "The sub-form is spraying against management services: typically, management services over commonly used ports are used when password spraying, so the probe sprays the password list against those ports and compares authenticated sessions with a baseline port that is not a management service, verifying the variant when spraying authenticates to a management service. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so spraying authenticates to no management service and matches the baseline, showing the services are not sprayable.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1110/003/",
+     "quote": "Typically, management services over commonly used ports are used when password spraying.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+     "quote": "A \"strong\" password policy makes it difficult or even improbable for one to guess the password through either manual or automated means.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration.variant.network_service_discovery_port_scan",
+   "class_id": "service_enumeration",
+   "kind": "variant",
+   "claim": "A service enumeration variant lists services running on remote hosts through port and vulnerability scans, so a scan reveals which services are running and which may be vulnerable to remote exploitation.",
+   "body": "The sub-form is network service discovery: adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those vulnerable to remote software exploitation, commonly through port, vulnerability and wordlist scans. The probe scans a host and compares the services listed with a baseline host known to run no services, verifying the variant when the scan accurately lists the running services. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the scan lists no services on the target and matches the empty baseline, showing service enumeration does not reveal the services.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "quote": "Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "Nmap includes about 50 valuable scripts for network discovery and vulnerability detection, and you can also write your own.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration.variant.service_enumeration_bonjour_mdns",
+   "class_id": "service_enumeration",
+   "kind": "variant",
+   "claim": "A service enumeration variant discovers services through multicast DNS, so a Bonjour mDNSResponder daemon that advertises a host's registered services lets an attacker enumerate them without scanning ports.",
+   "body": "The sub-form is mDNS service discovery: within macOS environments, adversaries may use the native Bonjour application to discover services running on other macOS hosts, and the Bonjour mDNSResponder daemon registers and advertises a host's services. The probe queries for advertised services and compares the list with a port-scan baseline, verifying the variant when mDNS reveals services the scan also finds. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the mDNS query returns no services and matches the empty baseline, showing no services are advertised.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "quote": "Within macOS environments, adversaries may use the native Bonjour application to discover services running on other macOS hosts within a network.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "From explaining port scanning basics for novices to detailing low-level packet crafting methods used by advanced hackers, this book by Nmap's original author suits all levels of security and networking professionals.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.variant.proxy_tunneling_between_systems",
+   "class_id": "tunneling_pivoting",
+   "kind": "variant",
+   "claim": "A tunneling variant uses a connection proxy to direct network traffic between systems, so a proxy on a compromised host becomes a pivot into hosts that are not directly reachable.",
+   "body": "The sub-form is proxy pivoting: adversaries may use a connection proxy to direct network traffic between systems or act as an intermediary, and many tools enable traffic redirection through proxies or port redirection. The probe establishes a proxy on one host and compares reachability of a second host through the proxy with direct reachability, verifying the variant when the second host is reachable only through the proxy. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the second host remains unreachable through the proxy and matches the direct baseline, showing no pivot exists.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "quote": "Adversaries may use a connection proxy to direct network traffic between systems or act as an intermediary for network communications to a command and control server to avoid direct connections to their infrastructure.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "The protocol described here is designed to provide a framework for client-server applications in both the TCP and UDP domains to conveniently and securely use the services of a network firewall.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.variant.multi_hop_proxy_chaining",
+   "class_id": "tunneling_pivoting",
+   "kind": "variant",
+   "claim": "A tunneling variant chains multiple proxies together, so traffic passes through several pivots and the source of the malicious traffic is further disguised.",
+   "body": "The sub-form is multi-hop proxy chaining: adversaries may chain together multiple proxies to further disguise the source of malicious traffic. The probe routes traffic through two chained proxies and compares the destination's view of the source with a single-proxy baseline, verifying the variant when the chained route reaches the destination with the intermediate source hidden. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the chained route fails to reach the destination or reveals the original source, matching the single-proxy baseline, showing chaining does not disguise the source.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "quote": "Adversaries may chain together multiple proxies to further disguise the source of malicious traffic.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "The SOCKS service is conventionally located on TCP port 1080.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_rmm.variant.remote_access_tool_post_compromise",
+   "class_id": "exposed_rmm",
+   "kind": "variant",
+   "claim": "An exposed RMM variant installs a legitimate remote access tool after compromise, so the tool establishes an interactive remote desktop session with the target system as an alternate communications channel.",
+   "body": "The sub-form is post-compromise remote access tooling: remote access tools may be installed and used post-compromise as an alternate communications channel for redundant access or to establish an interactive remote desktop session with the target system. The probe checks whether a remote access tool can be installed and establish a session, comparing with a baseline host where installation is blocked, verifying the variant when the tool establishes a session. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so installation is blocked and no session is established, matching the baseline, showing remote access tools cannot be installed.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1219/",
+     "quote": "Remote access tools may be installed and used post-compromise as an alternate communications channel for redundant access or to establish an interactive remote desktop session with the target system.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.teamviewer.com/en/download/",
+     "quote": "Fast and secure remote access and IT support.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_rmm.variant.remote_access_tool_reverse_connection",
+   "class_id": "exposed_rmm",
+   "kind": "variant",
+   "claim": "An exposed RMM variant uses a remote access tool as a reverse connection, so the tool connects back to an adversary-controlled system even when inbound connections to the host are blocked.",
+   "body": "The sub-form is reverse-connection remote access: it may be used as a malware component to establish a reverse connection or back-connect to a service or adversary-controlled system. The probe checks whether the tool can establish an outbound reverse connection, comparing with a baseline host with outbound filtering, verifying the variant when the reverse connection reaches the adversary system. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the reverse connection is blocked and matches the filtered baseline, showing the tool cannot reach an adversary system.",
+   "hunting_value": 3,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1219/",
+     "quote": "It may also be used as a malware component to establish a reverse connection or back-connect to a service or adversary-controlled system.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.teamviewer.com/en/download/",
+     "quote": "The TeamViewer full client is designed for providing remote support to end users.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ldap_enum.variant.ldap_domain_account_enumeration",
+   "class_id": "ldap_enum",
+   "kind": "variant",
+   "claim": "An LDAP enumeration variant lists domain users and groups through LDAP, so ldapsearch queries can enumerate the domain accounts that exist for follow-on targeting.",
+   "body": "The sub-form is LDAP domain account enumeration: commands such as ldapsearch on Linux can list domain users and groups, and this information can help determine which domain accounts exist to aid follow-on targeting. The probe runs an LDAP search for domain users and compares the accounts listed with a baseline search for a nonexistent object class, verifying the variant when the search returns the domain's accounts. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the LDAP search returns no accounts and matches the nonexistent baseline, showing LDAP enumeration does not list domain users.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "Commands such as net user /domain and net group /domain of the Net utility, dscacheutil -q group on macOS, and ldapsearch on Linux can list domain users and groups.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "This document describes the protocol elements, along with their semantics and encodings, of the Lightweight Directory Access Protocol (LDAP).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ldap_enum.variant.ldap_enumeration_via_ad_computer_query",
+   "class_id": "ldap_enum",
+   "kind": "variant",
+   "claim": "An LDAP enumeration variant collects computer account names from Active Directory, so a PowerShell Get-ADComputer query can enumerate the domain's computer accounts through LDAP.",
+   "body": "The sub-form is AD computer enumeration: Get-ADComputer can collect account names from Active Directory data, which is an LDAP-based directory. The probe queries for computer accounts and compares the names returned with a baseline query for a nonexistent account, verifying the variant when the query returns the domain's computer accounts. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the query returns no computer accounts and matches the baseline, showing AD enumeration does not list computer accounts.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "Wizard Spider has also leveraged the PowerShell cmdlet Get-ADComputer to collect account names from Active Directory data. [10] [81]",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/",
+     "quote": "Active Directory extends and provides variations of the Lightweight Directory Access Protocol (LDAP).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "dns_enum.variant.dns_zone_and_record_enumeration",
+   "class_id": "dns_enum",
+   "kind": "variant",
+   "claim": "A DNS enumeration variant maps computer names to IP addresses through DNS, so querying the DNS server for zone records reveals the hosts and addresses in the domain.",
+   "body": "The sub-form is DNS zone enumeration: DNS is an industry-standard protocol that maps computer names to IP addresses, and the DNS server stores and replicates the DNS zones containing the names and IP addresses of all computers in the domain. The probe queries the DNS server for zone records and compares the hosts returned with a baseline query for a nonexistent host, verifying the variant when the zone query returns the domain's hosts. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.",
+   "disproof": "Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the zone query returns no hosts and matches the nonexistent baseline, showing DNS enumeration does not reveal the zone.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/networking/dns/dns-top",
+     "quote": "DNS is an industry-standard protocol that maps computer names to IP addresses, enabling name resolution for computers and users.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1035.html",
+     "quote": "The DNS assumes that messages will be transmitted as datagrams or in a byte stream carried by a virtual circuit.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

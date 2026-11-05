@@ -1,0 +1,826 @@
+{
+ "version": "2026-11-04",
+ "count": 82,
+ "cases": [
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.A UNION SELECT payload is accepted because the response returns a different column count",
+   "hypothesis": "A UNION SELECT payload is accepted because the response returns a different column count",
+   "looked_vulnerable_because": "Adding ' UNION SELECT 1,2,3-- changed the response length and the page rendered the appended values",
+   "test_performed": "Run the same UNION with deliberately wrong column counts (two, four, ten) and confirm the injected values appear at a stable position",
+   "invalidated_by": "The response differed for every column count including impossible ones, and the 'injected' values were already present in the page's own template - the difference was template rendering, not query execution",
+   "rejection_rule": "Before claiming UNION injection, grep the baseline response for the literal values you injected; a value already present in the template proves the response difference came from rendering, not the query",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.An error-based payload exfiltrated database version information",
+   "hypothesis": "An error-based payload exfiltrated database version information",
+   "looked_vulnerable_because": "The response body contained the string '10.11.6-MariaDB' after injecting a version-selecting expression",
+   "test_performed": "Search the unmodified baseline responses of several other endpoints for the same version string, and repeat the payload against a parameter that is definitely not a query",
+   "invalidated_by": "The version string appears in the response headers of every page including ones with no injectable parameter, so it is server disclosure rather than something the injection returned",
+   "rejection_rule": "Before calling a value 'extracted by injection', grep other responses for it; a value the server already emits is information disclosure, a different finding with a different fix",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.The WAF is bypassable because the payload with a comment marker returned HTTP 200",
+   "hypothesis": "The WAF is bypassable because the payload with a comment marker returned HTTP 200",
+   "looked_vulnerable_because": "sort=id/**/UNION/**/SELECT returned 200 where the uncommented equivalent was blocked with 403",
+   "test_performed": "Send the same union payload repeatedly to see whether the 200 is stable, and send a harmless but syntactically similar payload that returns no data",
+   "invalidated_by": "The 200 response contained no injected data and the same payload alternated between 200 and 403 across repeats, so the filter is probabilistic rather than bypassed",
+   "rejection_rule": "A filter bypass requires the bypassed request to return attacker-chosen data consistently; a status code that alternates across identical requests is filter noise, not a bypass",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.The comment-terminated payload proves the input is concatenated rather than parameterised",
+   "hypothesis": "The comment-terminated payload proves the input is concatenated rather than parameterised",
+   "looked_vulnerable_because": "Appending '-- -' to the value suppressed the trailing part of the query and the result set changed",
+   "test_performed": "Apply the same comment terminator to a parameter with no query at all, and compare against an empty value and a value with a trailing space",
+   "invalidated_by": "A trailing '-- -' produced the same result as an empty value, which is the application's own trimming behaviour; the result change came from the value being empty, not from a comment being honoured",
+   "rejection_rule": "A comment marker only demonstrates concatenation if its effect differs from an empty value; identical results mean the marker is ordinary input, not a comment",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.The endpoint is blind-injectable because a sleep payload measurably delays the response",
+   "hypothesis": "The endpoint is blind-injectable because a sleep payload measurably delays the response",
+   "looked_vulnerable_because": "sort=1,SLEEP(5000) returned after roughly 5.1 seconds while the baseline returned in 40ms",
+   "test_performed": "Repeat each request ten times alternating baseline and payload, and separately time a request to a hostname that does not resolve to isolate network latency",
+   "invalidated_by": "The delay was not correlated with the payload: alternating requests showed the delay appearing on baselines too, and an unresolvable host produced a comparable timeout, so the latency is the network path",
+   "rejection_rule": "Timing-based injection requires repeated alternating samples showing the delay tracks the payload; one slow response against a network you have not baselined is a network event, not a finding",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.The id parameter is injectable because numeric ids return different data than string ids",
+   "hypothesis": "The id parameter is injectable because numeric ids return different data than string ids",
+   "looked_vulnerable_because": "GET /item?id=1 returned a record while GET /item?id=1' returned HTTP 400 with 'invalid input'",
+   "test_performed": "Send a valid id, an out-of-range numeric id, an out-of-range id with a trailing quote, and a negative id, comparing bodies",
+   "invalidated_by": "Any out-of-range value returns the same 400 regardless of quoting, and the message is a fixed application validation string with no database wording - the quote is rejected by type validation before any query",
+   "rejection_rule": "A validation error that is byte-identical for any invalid value indicates a type check, not a parser; a parser-specific error must name the construct that failed",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.The ordering of results changes when a CASE expression is appended to the sort parameter",
+   "hypothesis": "The ordering of results changes when a CASE expression is appended to the sort parameter",
+   "looked_vulnerable_because": "sort=id returned rows in ascending order and sort=id,CASE WHEN 1=1 THEN 1 ELSE 0 END returned a visibly different order",
+   "test_performed": "Repeat both requests three times each and compare the complete ordered list of record identifiers, then repeat with a deliberately nonsense sort key",
+   "invalidated_by": "The two orderings also differed between two identical repeat requests, so the ordering is unstable for reasons unrelated to the injected expression - the key was not reaching a query",
+   "rejection_rule": "Ordering is only a valid injection signal when a repeated identical baseline request is byte-identical; unstable ordering means the parameter is not demonstrably reaching the query",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.The search parameter is injectable because a single quote produces a database syntax error",
+   "hypothesis": "The search parameter is injectable because a single quote produces a database syntax error",
+   "looked_vulnerable_because": "GET /search?q=test' returned HTTP 500 with the body containing 'You have an error in your SQL syntax'",
+   "test_performed": "Request the same path with q=test (no quote) and q=test'' (doubled quote), then compare the full response body of all three rather than the status code",
+   "invalidated_by": "The unquoted control request also returned HTTP 500, so the error is raised before the query is built - it comes from a missing query parameter or a template error, not from the quote reaching a parser",
+   "rejection_rule": "A 500 on a metacharacter proves nothing until the same request without the metacharacter returns 200; always capture an unquoted control response before attributing an error to injection",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.fp_rule.dollar_quoting_in_a_function_body_is_not_an_injection",
+   "hypothesis": "A dollar-quoted string in PostgreSQL is a closed literal that ignores backslashes and dollar signs, so a payload containing $tag$ delimiters only becomes dangerous if the attacker can supply the tag the application's own quoting chose.",
+   "looked_vulnerable_because": null,
+   "test_performed": "PostgreSQL offers a second string form that defeats most of the payloads testers have memorised. A dollar-quoted string constant consists of a dollar sign, an optional tag of zero or more characters, another dollar sign, the content, a dollar sign, the same tag, and a dollar sign; no characters inside are ever escaped, so the string content is always written literally, backslashes are not special, and neither are dollar signs unless they are part of a sequence matching the opening tag. It is even possible to nest dollar-quoted constants by choosing different tags at each level, which is what makes it the natural choice for function bodies. The hunter's consequence is precise: quoting the payload with backslashes or doubled single quotes proves nothing in a dollar-quoted context, and the actual attack requires predicting or influencing the tag. Conversely, an application's use of a fixed $function$ wrapper is a genuine control that a doubled-quote payload will not defeat.",
+   "invalidated_by": "The claim is false when the tag is attacker-controlled or absent in a way that lets the payload close the literal - an unquoted dollar-quoted string in a function definition whose body is built from user input lets an attacker insert their own $q$...$q$ and terminate it, and PostgreSQL's own example of a nested $q$[\\t\\r\\n\\v\\\\]$q$ inside $function$ ... $function$ shows exactly that shape. It also fails if the payload is delivered outside the dollar-quoted region - a second statement concatenated after the function body, or a value reaching a non-dollar-quoted parameter such as a dynamic EXECUTE string, is ordinary SQL and the standard payloads apply.",
+   "rejection_rule": "A dollar-quoted string in PostgreSQL is a closed literal that ignores backslashes and dollar signs, so a payload containing $tag$ delimiters only becomes dangerous if the attacker can supply the tag the application's own quoting chose.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.fp_rule.generic_500_not_sqli",
+   "hypothesis": "A 500 or generic error page triggered by malformed input alone is not SQLi evidence; many apps error identically for any invalid value.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Do not file a finding because a quote or a stray character returned 500. Establish a baseline with clearly invalid input such as a string where a number is expected, and check whether that also 500s. Only when a structurally valid injected condition changes behaviour while ordinary invalid input does not should the endpoint be treated as injectable.",
+   "invalidated_by": "If plain type-mismatch input produces the identical 500 response with no SQL-specific text, the 500 is an input-validation artefact, not SQLi.",
+   "rejection_rule": "A 500 or generic error page triggered by malformed input alone is not SQLi evidence; many apps error identically for any invalid value.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "sqli",
+   "fp_key": "sqli.fp.fp_rule.orm_parameterized_quote_error",
+   "hypothesis": "Under a properly parameterized ORM/HQL query, quote and comment payloads are matched as literal data, so their failure to inject is a true negative, not a missed bug.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Confirm the endpoint routes through the ORM's bound-parameter API rather than concatenated HQL or native SQL. If so, payloads like tom' or '1'='1 are searched for verbatim and produce zero rows or a type error - expected behaviour. Only reclassify as a finding when the ORM layer itself is version-vulnerable or the developer bypassed binding with string concatenation.",
+   "invalidated_by": "If the ORM library has a known injection CVE for the deployed version, or raw concatenated queries appear in the code path, the negative result is invalid.",
+   "rejection_rule": "Under a properly parameterized ORM/HQL query, quote and comment payloads are matched as literal data, so their failure to inject is a true negative, not a missed bug.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.cookie-theft-via-reflected-xss-on-an-aut",
+   "hypothesis": "Cookie theft via reflected XSS on an authenticated settings page",
+   "looked_vulnerable_because": "Payload executed in the victim's session in the same origin as the profile and password forms",
+   "test_performed": "Read the session cookie's attributes, then attempted document.cookie from inside the injected script and tried a same-origin password-change request",
+   "invalidated_by": "The session cookie carried HttpOnly, so document.cookie returned nothing \u2014 but the script could still read the page's CSRF token and submit the password change with it, which is the real impact",
+   "rejection_rule": "Never price XSS as cookie theft until you read the cookie flags; with HttpOnly the finding is in-origin privileged action, which is usually higher impact anyway",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.cookie_impact.httponly_cookie_defeats_exfiltration_chain",
+   "hypothesis": "Reject a report's 'steals session cookies' impact claim when the session cookie carries the HttpOnly attribute, and restate the impact as in-origin action on behalf of the victim instead.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: the XSS itself may be completely real and the boilerplate impact section reaches for cookie exfiltration out of habit - 'document.cookie' to the attacker's endpoint, replay the cookie, done. Reporting impact you have not verified is the most common way a genuine finding gets downgraded to 'unvalidated/invalid' by triage.\nThe mechanism: HttpOnly tells the browser to keep the cookie out of the document.cookie API. Script running in the page cannot read it, so the exfiltration payload has nothing to send - the chain terminates at the sink. Note the scope of that protection precisely: it protects the cookie's CONFIDENTIALITY, not the ability of the injected script to act. The session cookie is still automatically attached by the browser to every request the injected script makes to the origin, so the attacker keeps full request capability under the victim's session - they can read and write data, change settings, recover stored credentials, or issue privileged same-origin requests. The finding is not dead; only the stated impact is wrong.\nExactly what observation kills it: look at the Set-Cookie header on the response that establishes the session and check for HttpOnly. Then, inside your own injected script, print document.cookie - if the session cookie name is absent from that output, the theft chain is broken. Restate the report: 'arbitrary JavaScript in the victim's authenticated origin' with the specific same-origin actions available, and note the residual confidentiality path - a session-fixation or password-reset token, or a password-manager autofill value, is still reachable even when the cookie itself is not.",
+   "invalidated_by": "The rule is wrong if the session cookie lacks HttpOnly and document.cookie returns it to injected script, in which case full session replay IS achievable and the original impact claim stands. It is also wrong when the sensitive credential is not the cookie at all - a JWT or API token in localStorage or sessionStorage, or a CSRF token readable from the DOM, is unaffected by HttpOnly. Read the Session Management cheat sheet's own warning before assuming HttpOnly helps: it only protects the confidentiality of that one cookie.",
+   "rejection_rule": "Reject a report's 'steals session cookies' impact claim when the session cookie carries the HttpOnly attribute, and restate the impact as in-origin action on behalf of the victim instead.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.csp.live_nonce_or_hash_policy_blocks_payload",
+   "hypothesis": "Reject a DOM or reflected XSS candidate when the live page ships a CSP whose script-src carries a nonce or hash source without unsafe-inline and without strict-dynamic, because your injected inline script and inline event handlers cannot execute.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: the markup injection is real - your marker sits unencoded in an HTML-executing context - so the defect is genuine even when nothing happens when the victim clicks. Reporting 'I injected a script tag and it did not fire' as a working XSS overstates it.\nThe mechanism: a nonce-based CSP names a specific cryptographically random value in the header and requires the same value on any script tag that should run; if the values do not match, the script will not execute, and the nonce must be securely generated on each page load and unguessable or it is not a control. Under that policy an injected <script>alert(1)</script> carries no nonce, so the browser refuses it - and because there is no 'unsafe-inline', an injected inline event handler such as onerror= is refused too. Hash-based CSP works the same way with 'sha256-...' matching an exact script body. strict-dynamic is the trap that reverses this verdict: it TRUSTS scripts loaded by an already-trusted nonced script to inject further scripts, so an injection inside such a page can still execute and the CSP does not save you - verify whether it is present before concluding either way.\nExactly what observation kills it: read the Content-Security-Policy response header on the exact response that renders the injection (not the homepage), and open the browser console - a blocked script produces a violation message naming the directive. If the console reports refusal to execute the inline script for that policy and no dialog appears, downgrade the finding to 'injection blocked by CSP - defence in depth only', or report the missing nonce/hash as a CSP misconfiguration finding instead. If the console is clean, your CSP reasoning is wrong and it is a live XSS.",
+   "invalidated_by": "The rule is wrong when the policy contains 'unsafe-inline' (or 'unsafe-eval' for eval-style payloads), or when strict-dynamic is present and the injection point runs on a page that already loaded a nonced/hash-trusted script - in both cases a nonce-less injected script is executed anyway and the finding is a full XSS. It is also wrong if the CSP is only a report-only header (Content-Security-Policy-Report-Only), which logs violations without blocking anything.",
+   "rejection_rule": "Reject a DOM or reflected XSS candidate when the live page ships a CSP whose script-src carries a nonce or hash source without unsafe-inline and without strict-dynamic, because your injected inline script and inline event handlers cannot execute.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.dom_clobbering.property_read_into_safe_sink",
+   "hypothesis": "Reject a DOM clobbering or prototype-pollution XSS candidate when the clobbered or polluted property is only read as a string into textContent, an attribute or a URL fetch, and never reaches an HTML parser or script-execution context.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: you injected <img id=foo src=x onerror=alert(1)> and you can see foo now shadows a page global, or you polluted Object.prototype with a property that the application reads. Both are genuinely dangerous primitives, and prototype pollution is commonly rated as RCE - so the instinct is to report XSS. The report then quietly assumes an HTML-execution step that was never demonstrated.\nThe mechanism: DOM clobbering is a code-REUSE attack, not code injection. Named HTML element references come before lookups of built-in APIs on window and document, so an injected id/name collides with a security-sensitive variable and the application then uses the ELEMENT (or its string coercion) instead. The consequences depend entirely on what the application does with the clobbered value: swapped into an object property or a decision branch you get defacement, logic bugs or data exposure; the value handed to a parser or an execution primitive is where it becomes script execution. Note the concrete trap: when an object is clobbered it refers to an Element instance, which may not be the expected type - so a report claiming 'my clobbered string reached innerHTML' must show the string coercion happening first, and must show that the assignment target really is an HTML-parsing sink. A clobbered property read for a fetch URL, a feature flag or a comparison is not XSS, though it may deserve its own lower-severity finding.\nExactly what observation kills it: trace the clobbered/polluted property to its terminal use and classify that use. If it ends in textContent, a setAttribute, a fetch/URL assignment, or an if-comparison, put a breakpoint at that read and show the value being consumed as data - no element is created from it, and there is no script execution. If instead you can show the value arriving at innerHTML, insertAdjacentHTML, document.write, a script src assignment or eval, this rule is wrong: that is real XSS and the clobbering is your delivery mechanism.",
+   "invalidated_by": "The rule is wrong if the clobbered or polluted property is later assigned into an HTML-executing sink - a clobbered script src/iframe src whose value navigates to attacker markup, or a polluted property consumed by a template that renders it as HTML - because that is script execution with an injection-only primitive, and it is a real XSS. OWASP's own note that CSP mitigates clobbering of script sources but not already-present code that can be abused for execution is the same distinction seen from the mitigation side.",
+   "rejection_rule": "Reject a DOM clobbering or prototype-pollution XSS candidate when the clobbered or polluted property is only read as a string into textContent, an attribute or a URL fetch, and never reaches an HTML parser or script-execution context.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.html_encoding.entity_encoded_reflection_cannot_break_context",
+   "hypothesis": "Reject a reflected XSS candidate when the reflected value appears in the response only as HTML entities or percent/unicode escapes that the browser decodes back to inert text in that context, because encoding is what makes the reflection non-exploitable.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: your unique probe string comes back in the response body at the exact location you expected, so 'the input is reflected' is satisfied and the report writes itself. Reflection is only the first third of the claim; the second third is whether the reflected bytes can terminate the context they sit in.\nThe mechanism that kills it: output encoding converts < > \" ' & into &lt; &gt; &quot; &#39; &amp;, so the browser's HTML tokeniser never sees a tag or an attribute delimiter - the value is delivered as data, not as markup. The kill test is context-specific, which is where most wrong reports die: in an HTML tag-attribute value you need to break the attribute with a quote before you can add an event handler, and if the quote is entity-encoded you cannot; in the HTML body you need angle brackets, and if those are encoded you cannot. CWE-79 makes the corresponding precision requirement explicit: HTML entity encoding is only appropriate for the HTML body, so also verify that the encoding applied matches the context you are testing, rather than assuming 'encoded' means 'safe'.\nExactly what observation kills it: fetch the response with the marker in the parameter and read the RAW bytes around the reflection point - do not read the rendered DOM, because the browser will have decoded the entities and the rendered view looks like your literal payload. If you see &lt;script&gt; or %3Cscript%3E in the raw response, and the rendered node contains a text node (not a <script> element, not an <img> with a live handler), the candidate is a false positive. Also check for double-encoding: if the raw body shows &amp;lt; the value is over-encoded and still inert; a single decode pass yields literal '&lt;'.",
+   "invalidated_by": "The rule is wrong if the encoding is applied for the wrong context - for example only HTML-entity-encoded output dropped inside a JavaScript string, a URL, a CSS value or an unquoted attribute, where &quot; and &#39; do not neutralise a quote delimiter and a ';alert(1)// payload still breaks the string. It is also wrong if the entity is decoded and re-serialised anywhere before rendering (a client-side read of .innerHTML followed by a re-write, or a client-side template that re-interprets the text as HTML), because then the inert text becomes live markup.",
+   "rejection_rule": "Reject a reflected XSS candidate when the reflected value appears in the response only as HTML entities or percent/unicode escapes that the browser decodes back to inert text in that context, because encoding is what makes the reflection non-exploitable.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.json_api.content_type_json_is_not_html_execution",
+   "hypothesis": "Reject a JSON API endpoint reported as XSS when the response Content-Type is application/json and no client-side code path inserts the reflected value into an HTML document.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: you POST {\"name\":\"<script>alert(1)</script>\"} to /api/profile and the string comes back verbatim in the response body - a clean taint-to-reflection path with a classic payload. Report writers then label the endpoint XSS because the words 'attacker-controlled' and 'unencoded' are both present.\nThe mechanism that kills it: whether injected markup executes is decided by how the RESPONSE IS DELIVERED and CONSUMED, not by whether the body contains angle brackets. With Content-Type application/json the browser renders the body as text in its JSON/plain-text viewer, never as an HTML document, so there is no parser that can be tricked into creating elements or running script. X-Content-Type-Options: nosniff removes the browser's ability to second-guess that declared type. The rule is therefore: the endpoint is only an XSS if a second, HTML-typed surface exists - the same value fetched by a page that interpolates it into a template, rendered server-side into an HTML view, or navigated to directly with a text/html content type (a JSONP-style callback or a download/open-in-browser path are the usual escape hatches).\nExactly what observation kills it: capture the raw HTTP response and read the Content-Type header. If it is application/json (with or without nosniff), navigate a browser directly to the URL and confirm the payload renders as inert text rather than executing, then grep the application's JavaScript for any fetch/XHR of that endpoint whose result is written to innerHTML, insertAdjacentHTML, document.write, a framework v-html/dangerouslySetInnerHTML binding, or an eval. With no such code path, this is an API input-validation/injection finding at most, not XSS. If you find one, the XSS belongs to that client-side code path - report it there with the DOM sink named.",
+   "invalidated_by": "The rule is wrong if the same reflected value reaches an HTML-executing context through any code path: the API is called by a front end that assigns the response into innerHTML or a framework's raw-HTML binding, the endpoint is reachable at the same path with a text/html or JSONP callback content type, or the server renders the stored value into an HTML page for other users. Then the JSON body is only the delivery mechanism, and the finding is a genuine XSS located at the sink.",
+   "rejection_rule": "Reject a JSON API endpoint reported as XSS when the response Content-Type is application/json and no client-side code path inserts the reflected value into an HTML document.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.prototype_pollution.property_write_is_not_html_injection",
+   "hypothesis": "Reject a prototype-pollution finding reported as XSS unless the polluted property value is read back and written into an HTML-executing sink, because polluting Object.prototype alone executes no script in any page.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: you can set __proto__.isAdmin or Object.prototype.polluted = '<img src=x onerror=alert(1)>' through a recursive merge and read it back on every object in the app. Prototype pollution is frequently rated critical and the tainted-looking value sits right there on the prototype - so it gets reported as stored XSS because 'the payload is in the data model'. It is not: nothing has rendered it.\nThe mechanism: prototype pollution is a state-corruption primitive. Writing an attacker value onto Object.prototype makes every object inherit it, which yields privilege bypass, denial of service or logic corruption depending on what the code does with the property. XSS requires the additional, separate step of that value being inserted into a document through an HTML-parsing sink - innerHTML, outerHTML, insertAdjacentHTML, document.write, a script src assignment - at which point the parser turns the characters into an element with an event handler and the browser runs it. OWASP's guidance is that pollution itself can lead to unauthorized access, privilege escalation and even remote code execution, but each of those requires a downstream gadget; the write alone is not code execution, and CVE-level severity for prototype pollution comes from the reachability of such a gadget, not from the write.\nExactly what observation kills it: after polluting, trace where the property is READ and what happens to it. Grep the codebase for the property name; if every read is a truthiness check, a config lookup, a comparison or a string that only ever reaches textContent, there is no HTML parser in the path and the finding is not XSS - report it as prototype pollution with the gadget that does exist (privilege check, deny-list, EJS/handlebars option object), or note the missing Object.create(null) / Object.freeze defences. Break in DevTools on writes to the polluted key: if no element appears in the DOM and no script executes, the rule holds. If a live element appears, this rule is wrong and it is real XSS.",
+   "invalidated_by": "The rule is wrong if the polluted property is consumed by a templating engine or a client-side render that inserts it as markup - a server-side template interpolating the inherited property, or front-end code writing it to innerHTML or a raw-HTML framework binding - because then the pollution is the injection primitive and the result is stored XSS reachable by every user of the app. Equally, if the pollution reaches a code-execution gadget (a template engine option object, a child-process invocation), that is RCE, which is a stronger finding than the XSS report claimed.",
+   "rejection_rule": "Reject a prototype-pollution finding reported as XSS unless the polluted property value is read back and written into an HTML-executing sink, because polluting Object.prototype alone executes no script in any page.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.readonly_brochureware_page_does_not_clear_xss",
+   "hypothesis": "A reflected XSS on an anonymous, read-only page is not automatically informational; it still executes script in every visitor's origin.",
+   "looked_vulnerable_because": null,
+   "test_performed": "When a reflected XSS sits on a page with no authentication and no sensitive data, do not close it as brochureware only. Establish what the injected script can reach in-origin from that page: same-origin API calls the anonymous session may make, request-token exposure, and any authenticated surface reachable if a logged-in user follows a link. Rate the finding on that reach, not on page data sensitivity alone.",
+   "invalidated_by": "The page's origin exposes no authenticated state, no same-origin privileged endpoints and no tokens reachable from injected script, leaving only a bare popup.",
+   "rejection_rule": "A reflected XSS on an anonymous, read-only page is not automatically informational; it still executes script in every visitor's origin.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.reflected_input_in_non_html_response_is_not_xss",
+   "hypothesis": "User input echoed verbatim into a response served with Content-Type: application/json, text/plain, or application/octet-stream is not reflected XSS unless the browser can be made to parse that response as HTML: XSS requires the payload to reach an HTML or script execution context, not merely to be reflected.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Capture the full response header block first. The reflection is the precondition, the execution context is the finding: ZAP's reflected-XSS writeup makes the browser the actor, and the browser executes the payload because it arrived from a trusted server - a JSON body delivered as application/json is never parsed as a document, so no execution follows. Sonar's mXSS research is the relevant counter-case, showing that HTML parsing itself stays ambiguous across parsers, which is exactly why the content type and the downstream sink decide the verdict rather than the presence of angle brackets. Follow the data one more hop: if the JSON field is later assigned through an unsafe sink such as innerHTML, document.write or eval, the finding is real and belongs at the sink, not at the echo. Hunting value: this filters the API/echo/search-preview flood, since JSON APIs, GraphQL responses, plain-text status pages, CSV and file downloads and 4xx error bodies all reflect attacker input by design while never entering a document context.",
+   "invalidated_by": "It IS XSS if the same parameter also lands in an HTML response, if the Content-Type is absent or set to a sniffable value so a browser renders it as HTML, or if the API output is later written into the DOM through an unsafe sink (innerHTML, document.write, eval). Test the sink path, not the echo.",
+   "rejection_rule": "User input echoed verbatim into a response served with Content-Type: application/json, text/plain, or application/octet-stream is not reflected XSS unless the browser can be made to parse that response as HTML: XSS requires the payload to reach an HTML or script execution context, not merely to be reflected.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.restricted_list_filter_that_deletes_a_keyword_leaves_a_live_payload",
+   "hypothesis": "A filter that only deletes the literal string \"script\" from user input is not a control at all: the surrounding angle brackets survive, so the injected tag remains well-formed and still executes.",
+   "looked_vulnerable_because": null,
+   "test_performed": "This is the canonical example of why deny-lists fail, and it is worth internalising as a validation reflex: whenever a report says the app 'filters out script tags', check what the filter removes. A keyword-level delete leaves the '<' and '>' untouched, so the payload assembles itself after the filter runs. Rails documents the failure and the fix together: permitted-list filtering states the values allowed, and restricted lists are never complete. In the field this changes what you test - you do not conclude 'the app strips script tags, so no XSS'; you inject a split-tag payload and see whether the filter operates on the tag name, the whole element, or a substring. Note the deeper trap: a permitted-list sanitiser can still be incomplete if the allow-list itself includes a dangerous attribute or URL scheme.",
+   "invalidated_by": "The rule is false if the filter is a real parser-based sanitiser rather than a substring delete - a tokenising HTML sanitiser that rebuilds the document from a permitted list of elements and attributes neutralises the split-tag payload because the brackets are consumed as part of a rejected tag, not left orphaned. It is also false if a downstream layer re-encodes or re-parses, or if the filter strips all angle brackets rather than a keyword. And the rule is only about the filter: if the value is separately output-escaped at render time, the split payload is inert regardless of what the filter did.",
+   "rejection_rule": "A filter that only deletes the literal string \"script\" from user input is not a control at all: the surrounding angle brackets survive, so the injected tag remains well-formed and still executes.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.sanitizer.output_observed_inert_in_page",
+   "hypothesis": "Reject a sanitizer-bypass XSS claim when the rendered page shows the payload as inert text with the dangerous markup stripped, because a payload that does not become live DOM in the browser is not a bypass.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: the application calls a sanitizer, and sanitizers are exactly the component with a long history of filter bypasses - so 'the filter only strips <script>, therefore onerror works' is an easy paper exploit. The paper payload is then written up without anyone confirming what the browser actually rendered.\nThe mechanism that kills it: sanitization returns a safe string of HTML, and the observation that matters is the DOM the browser builds from it, not the payload you typed. If the sanitizer stripped the element, event handler or javascript: URL, the surviving characters are inserted as TEXT - the marker is visible in the rendered output as literal characters, no element with a live handler exists, no beacon fires and no console error appears from your payload. Two specific failure modes produce false bypass claims: (a) the payload was neutralised because the sanitizer ran, and the researcher read the SOURCE (where the payload's quote characters are visibly escaped) instead of the RENDERED result; (b) the researcher assumed the removal of <script> meant all event handlers were removed, when the sanitiser in the page has a sanitisation profile that strips them too. Also remember the reverse caution from the same guidance - sanitizing and then mutating the string afterwards voids the protection - so 'it was inert' must be checked at the sink, after any mutation.\nExactly what observation kills it: reproduce with the exact payload in a real browser against the live page and inspect the resulting DOM. If your <img> element simply does not exist (only a text node does) and no onerror handler is bound in the Elements panel, and a fetch/XHR to your callback URL is absent from the network log, the payload is inert and the bypass claim fails - downgrade it to a note about the sanitiser's behaviour. If a real element with a live event handler appears and your callback receives a request, this rule is wrong.",
+   "invalidated_by": "The rule is wrong if a real element with a live event handler or a navigable javascript:/data: URL is present in the rendered DOM and your callback endpoint receives the request - that is a genuine sanitizer bypass and a real XSS, even if the sanitizer appeared to strip <script>. The rule also does not apply where the string is sanitized and then mutated or re-serialised before insertion, since the protection can be voided downstream; check the sink, not the sanitizer call.",
+   "rejection_rule": "Reject a sanitizer-bypass XSS claim when the rendered page shows the payload as inert text with the dangerous markup stripped, because a payload that does not become live DOM in the browser is not a bypass.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.self_xss.payload_renders_only_in_submitter_browser",
+   "hypothesis": "Reject an XSS candidate as unproven when the payload can only be made to render by pasting attacker-supplied JavaScript into the submitter's own address bar or console, because that is self-XSS and not a cross-user finding.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: the page genuinely reflects an attacker string into an HTML context and genuinely lacks output encoding, so the code-level defect is real and a scanner will flag it. The trap is that 'the response contains my attacker-controlled markup unsanitised' is not the same as 'another user executes it'.\nThe mechanism: self-XSS is the case where the attacker cannot reach a victim through a crafted URL or a cross-origin request. The only delivery is social engineering - the victim is talked into pasting the payload into their own browser address bar or console, so the script runs in the submitter's own origin, own session and own screen. Nothing crosses a user boundary: there is no victim, no cross-user exposure, and no server-side trust failure being exploited. PortSwigger classifies this explicitly as a lame, low-impact issue, and MITRE's CWE-79 narrative makes the same point from the other side: the danger of reflected XSS comes from an attacker constructing a URL and luring a victim into clicking it.\nExactly what observation kills it: build the attacker's URL yourself with the payload in the parameter, and try to deliver it to a second party. If you cannot produce a link or auto-submitting form that fires in a DIFFERENT user's browser - because the value must be typed/pasted into the page itself, or because the parameter is a POST body the victim never submits - the candidate is self-XSS. Close your own browser, open a clean one, and confirm the payload never fires without you typing it. Report it as a low-severity hardening note or file it separately; do not write a cross-user XSS report on it.",
+   "invalidated_by": "The candidate stops being self-XSS the moment a working delivery exists: a crafted URL (or a CSRF-style auto-submitting form) that fires the payload automatically in any other user's browser, on a page an authenticated victim visits. Then it is ordinary reflected XSS and this rejection rule is wrong. Equally, if the 'pasting' step is not required because the value is stored and later rendered to other users, the finding is stored XSS, not self-XSS.",
+   "rejection_rule": "Reject an XSS candidate as unproven when the payload can only be made to render by pasting attacker-supplied JavaScript into the submitter's own address bar or console, because that is self-XSS and not a cross-user finding.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.sink_reachability.source_never_reaches_execution_sink",
+   "hypothesis": "Reject a DOM-based XSS candidate when the traced attacker-controlled source only ever reaches textContent, innerText, or setAttribute with a hardcoded non-event attribute, because those sinks treat the value as text and never parse it as markup.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: the hunter has proven the source is attacker-controlled (location.hash, location.search, document.referrer, postMessage data, an API field) and has seen their marker echoed back in the DOM, so the taint half of the XSS chain is already established and the report feels 90% done. The usual next step is to assume the value is dangerous because it is attacker-supplied, without ever classifying the sink it lands in.\nThe mechanism that kills it: execution-capable sinks are the set of APIs that PARSE their argument as markup or as script - innerHTML, outerHTML, insertAdjacentHTML, document.write, document.writeln, eval, setTimeout/setInterval with a string body, Function(), and the script.src / iframe.src style navigations. Assignment through textContent or innerText creates a single Text node; the browser never runs a tokeniser over the string, so <img onerror=...> survives only as literal characters. setAttribute(name, value) is safe only for the narrow safe-attribute list, and OWASP's XSS Prevention sheet is explicit that this safety holds only as long as the attribute NAME is hardcoded and innocuous - the moment the attribute name comes from the same tainted data (or is an event handler such as onClick/onerror/onfocus), setAttribute becomes an injection sink and the candidate is real.\nExactly what observation kills it: in DevTools, set a breakpoint on the assignment and read the call - if the property assigned is textContent/innerText, or the setAttribute second argument targets a safe name, the payload renders as literal text in the Elements panel and no dialog, no beacon request and no console error from your payload appears. Confirm with a canary: an <img src=x onerror=alert(1)> marker will appear verbatim as TEXT in the rendered node, never as an <img> element. If the same marker DOES become a real element with a live onerror handler, this rule is wrong and you have a genuine DOM XSS - which is exactly the disproof below.",
+   "invalidated_by": "The candidate is a real DOM XSS if the identical tainted value, in the identical code path, is also passed to an execution-capable sink - innerHTML/outerHTML/insertAdjacentHTML/document.write/eval/string setTimeout - anywhere the same value can reach on another page load, in a fallback branch, or for a different input shape. This rule is also wrong if setAttribute's attribute NAME is derived from the same tainted input (setAttribute(t, v) where t is user-influenced), because OWASP limits setAttribute's safety to hardcoded, innocuous attribute names; an injected name such as onmouseover re-creates an injection sink.",
+   "rejection_rule": "Reject a DOM-based XSS candidate when the traced attacker-controlled source only ever reaches textContent, innerText, or setAttribute with a hardcoded non-event attribute, because those sinks treat the value as text and never parse it as markup.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.fp_rule.stored_xss.entry_point_never_reaches_second_user_view",
+   "hypothesis": "Reject a stored XSS candidate when the submitted payload never appears in any response served to another user or role, because a store-only write with no second-user render is not cross-site script execution.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Why it looks vulnerable: you POST a payload to a comment field or a profile name, it comes back in the response to YOUR own request with a 200, and the marker persists when you reload - so persistence plus reflection looks like stored XSS and a CVSS vector is already chosen. The missing half is the victim.\nThe mechanism: stored (second-order) XSS arises when an application receives data from an untrusted source and later includes that data in its responses in an unsafe way; the defining property is that the exploit is self-contained inside the application, with the attacker placing the exploit and then simply waiting for users to encounter it. The exit points that matter are all possible HTTP responses returned to any kind of application user in any situation - not just your own. If the value only ever renders on the page the submitter is looking at (an inline confirmation, a private draft preview, a field redisplayed in the same response that submitted it), no other user ever receives the markup, no cross-user execution happens, and the correct classification is missing output encoding on a self-viewing response - at most a reflected XSS against yourself, i.e. self-XSS.\nExactly what observation kills it: after the payload is stored, enumerate every consumer of that data - list views, search results, admin dashboards, notification emails, API exports, PDF/CSV renders, other users' profile pages - and fetch each one as a DIFFERENT authenticated user (a low-privilege account viewing an admin view, and vice versa). If the marker is absent from every response other than the submitter's own, and there is no queue, export, email or webhook that carries it to a second party, the stored-XSS claim fails. If you find one response carrying the raw marker to another user, this rule is wrong and you have a real stored XSS - name that consumer in the report.",
+   "invalidated_by": "The rule is wrong if any second surface renders the stored value - an admin moderation queue, a different user's listing or profile page, a notification email, an export/CSV/PDF generator, a webhook payload or a third-party integration that re-renders the string as HTML. Any one of those makes it genuine stored XSS, because the hunter now has two distinct steps: store, then a second user's response executes it.",
+   "rejection_rule": "Reject a stored XSS candidate when the submitted payload never appears in any response served to another user or role, because a store-only write with no second-user render is not cross-site script execution.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "xss",
+   "fp_key": "xss.fp.get-search-returns-the-q-parameter-unenc",
+   "hypothesis": "GET /search returns the q parameter unencoded in the HTML body",
+   "looked_vulnerable_because": "q reflected verbatim between HTML tags and a script payload marker appeared unaltered",
+   "test_performed": "Injected a unique marker, confirmed reflection in the body, then rendered the page in a browser and checked whether the script actually executed",
+   "invalidated_by": "The response was served as application/json and the page inserted it via textContent, so the injected markup was parsed as text and never became nodes",
+   "rejection_rule": "Reflection is not execution: confirm the response is parsed as HTML and that the value reaches an execution-capable sink before calling it XSS",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "idor",
+   "fp_key": "idor.fp.cheap-idor-sequential-ids",
+   "hypothesis": "Sequential object IDs returning 200 prove an IDOR",
+   "looked_vulnerable_because": "GET with a sequential ID returned 200 with object data",
+   "test_performed": "requested the same ID with a second account in another tenant and compared response bodies byte for byte",
+   "invalidated_by": "both accounts received byte-identical bodies scoped to their own tenant, so the sequential ID resolved within the caller tenant",
+   "rejection_rule": "a sequential ID with a 200 is not cross-tenant access; require the same ID to resolve differently for a second identity before reporting IDOR",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "idor",
+   "fp_key": "idor.fp.cheap-idor-uuid-guessable",
+   "hypothesis": "A UUID appearing in a response proves the next ID is guessable",
+   "looked_vulnerable_because": "response contained a UUID that looked time-ordered",
+   "test_performed": "requested a neighbouring UUID and compared the response with an authorised control object",
+   "invalidated_by": "the neighbouring UUID returned 404 while the control object returned 200, so the next object was not reachable by guessing",
+   "rejection_rule": "a UUID in a body is not a guessable ID; require a neighbouring identifier to actually resolve a different tenant object before reporting IDOR",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "idor",
+   "fp_key": "idor.fp.fp_rule.public_by_design_and_own_tenant_objects",
+   "hypothesis": "Reject the finding when the object is intentionally public/shared, or when the returned record actually belongs to the reporter's own tenant or account.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Two frequent rejections. (1) Public-by-design: catalogue SKUs, published blog posts, delisted-but-public product rows, shared team boards and public invoice PDFs are readable by any authenticated user - confirm with the app's own UI that no privacy setting exists, and that OWASP's guidance to expose only fields the requester may read is already met. (2) Own-tenant: on multi-tenant SaaS you and the other user may share org_id; verify the ownership field (owner_id, tenant_id, org_id) in the returned payload actually differs before reporting.",
+   "invalidated_by": "The payload's owner/tenant/organisation identifier equals the reporter's session identity or their org, or the resource is documented/public in the product UI with no sharing control.",
+   "rejection_rule": "Reject the finding when the object is intentionally public/shared, or when the returned record actually belongs to the reporter's own tenant or account.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "idor",
+   "fp_key": "idor.fp.get-api-invoice-id-returns-another-user",
+   "hypothesis": "GET /api/invoice/{id} returns another user's invoice data",
+   "looked_vulnerable_because": "HTTP 200 with a fully populated invoice JSON body for an id I did not create",
+   "test_performed": "Re-ran the same request with a second account in a different tenant and compared the response byte for byte",
+   "invalidated_by": "Both accounts received byte-identical bodies; the id is resolved within the caller's tenant server-side, so no other tenant's record was reachable",
+   "rejection_rule": "A 200 with data is not a finding until the same identifier is shown to resolve differently for a second identity; compare bodies, not status codes",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf-parameter-present-but-not-consumed-unauthenticated",
+   "hypothesis": "The client bundle references URL-accepting parameters for import, webhook and avatar features, therefore the application is vulnerable to SSRF",
+   "looked_vulnerable_because": "URL-shaped parameters appear in the shipped JavaScript for several features",
+   "test_performed": "Probed those parameters unauthenticated on the reachable hosts and watched for a server-side effect",
+   "invalidated_by": "The consuming endpoints require an authenticated session. Unauthenticated the parameter was ignored entirely - application shell or 404, no server-side fetch. No outbound request occurred",
+   "rejection_rule": "A URL parameter proves SSRF only when the SERVER acts on it. Probe it unauthenticated and look for a DNS or HTTP effect attributable to your input; an ignored parameter is not SSRF, and a feature that exists only behind a session you cannot obtain is untested rather than vulnerable",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.A file:// scheme in the URL parameter reads local files, proving SSRF",
+   "hypothesis": "A file:// scheme in the URL parameter reads local files, proving SSRF",
+   "looked_vulnerable_because": "Supplying a file scheme returned the contents of a local configuration file",
+   "test_performed": "Classify the finding: confirm the parameter's documented purpose and whether the response came from a file read or a network fetch",
+   "invalidated_by": "The endpoint's purpose is avatar upload and file storage, so a file scheme is a local file inclusion issue against a different trust boundary, not a request forgery",
+   "rejection_rule": "A file:// read is LFI, not SSRF; classify the primitive before reporting, because the two have different root causes, owners and fixes",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.A hostname allowlist is bypassed because a public hostname resolving to an internal address was fetched",
+   "hypothesis": "A hostname allowlist is bypassed because a public hostname resolving to an internal address was fetched",
+   "looked_vulnerable_because": "A public domain that resolves to a private address returned internal content, proving the filter checked the hostname rather than the resolved address",
+   "test_performed": "Re-resolve the hostname from the attacker's own network and confirm the resolution, then compare against a public hostname that resolves publicly",
+   "invalidated_by": "The hostname resolved publicly from the attacker's network but to a private address from inside the organisation's split-horizon DNS, so the internal content came from the target's own resolver, not from a bypass",
+   "rejection_rule": "Internal content behind a public hostname may be split-horizon DNS rather than a filter bypass; resolve the name from both networks before attributing it to validation logic",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.The URL is fetched by the server because the resulting image renders in the page",
+   "hypothesis": "The URL is fetched by the server because the resulting image renders in the page",
+   "looked_vulnerable_because": "A tracking pixel pointed at an attacker URL loaded and the resulting image appeared on the page",
+   "test_performed": "Check whether the URL is referenced in the response HTML as an img src the browser loads, or whether the server itself performed the retrieval",
+   "invalidated_by": "The URL was returned as a plain img src attribute in the HTML and the browser performed the retrieval, so nothing server-side was involved",
+   "rejection_rule": "A URL in an img src is a client-side fetch by definition; SSRF requires evidence the SERVER retrieved it, not that a browser did",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.The URL is validated against an allowlist but internal hosts are reachable through DNS rebinding",
+   "hypothesis": "The URL is validated against an allowlist but internal hosts are reachable through DNS rebinding",
+   "looked_vulnerable_because": "A hostname under attacker control first resolved publicly and later resolved to a loopback address, and the internal service answered",
+   "test_performed": "Check the server's DNS resolution behaviour and whether a connection-time-versus-lookup-time check exists, and confirm the internal response actually came from the target network",
+   "invalidated_by": "The response came from the ATTACKER's own loopback service, which is reachable from the attacker's machine anyway, so nothing internal to the target was disclosed",
+   "rejection_rule": "A rebind that resolves to the attacker's own loopback proves nothing; the rebound address must be inside the victim network for impact to exist",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.The endpoint is blind SSRF because a slow internal host produces a measurable delay",
+   "hypothesis": "The endpoint is blind SSRF because a slow internal host produces a measurable delay",
+   "looked_vulnerable_because": "A request to a blackhole internal address returned after noticeably longer than a public URL",
+   "test_performed": "Repeat both requests many times alternating, and compare against a public host that is deliberately slow",
+   "invalidated_by": "The delay was present on the public-URL baselines too and matched the delay of a deliberately slow public host, so timing reflects the outbound network, not a reachable internal service",
+   "rejection_rule": "A blind SSRF claim from timing needs the delay to track the payload across many samples; a uniformly slow network produces the same symptom with no vulnerability",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.The image-fetch endpoint is vulnerable to SSRF because it returns HTTP 200 for an internal URL",
+   "hypothesis": "The image-fetch endpoint is vulnerable to SSRF because it returns HTTP 200 for an internal URL",
+   "looked_vulnerable_because": "POST /fetch with a loopback address returned HTTP 200 with a non-empty body",
+   "test_performed": "Send a URL on a domain that cannot resolve and a syntactically invalid URL, and compare all three responses",
+   "invalidated_by": "An unresolvable domain and a malformed URL also returned HTTP 200 with the same non-empty placeholder body, so the 200 is the endpoint accepting the parameter, not a successful outbound fetch",
+   "rejection_rule": "A fetch endpoint that returns 200 for unresolvable and malformed URLs is not proving SSRF; the body must contain content that could only come from the target you supplied",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.The server follows redirects, so an allowed host redirecting to a blocked internal address proves SSRF",
+   "hypothesis": "The server follows redirects, so an allowed host redirecting to a blocked internal address proves SSRF",
+   "looked_vulnerable_because": "The allowed host returned a 302 to an internal address and the response body contained the internal content",
+   "test_performed": "Request the allowed host's redirect Location directly from the client and check whether the internal content arrived in the server's response or in the client's own follow",
+   "invalidated_by": "The internal content was returned in the CLIENT's response to the attacker, not in the server's fetch result, so the server returned the redirect and stopped - it did not follow it",
+   "rejection_rule": "Redirect-based SSRF requires the internal content in the SERVER's fetch result; a 302 handed back to your own client is the server refusing to follow, not a bypass",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.The webhook endpoint is exploitable because it delivers a POST to an attacker-controlled URL",
+   "hypothesis": "The webhook endpoint is exploitable because it delivers a POST to an attacker-controlled URL",
+   "looked_vulnerable_because": "Registering a webhook to an attacker URL and triggering the event delivered the expected payload to that URL",
+   "test_performed": "Check whether the delivery is to a registered, authenticated, first-party endpoint or to an arbitrary attacker-chosen destination, and whether the payload contains anything sensitive",
+   "invalidated_by": "The webhook destination must be configured by an authenticated administrator, the delivered payload contained only non-sensitive event metadata, and no internal network was reachable through it",
+   "rejection_rule": "A webhook is not SSRF when only an authenticated owner can set the destination and the delivered data is non-sensitive; the capability is the feature",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.fp_rule.a_scheme_allow_list_on_the_first_request_is_undone_by_the_redirect_policy",
+   "hypothesis": "An SSRF filter that restricts the scheme on the initial URL is not a control on the transfer if the client follows redirects, because the protocol allow-list applies to the follow-up request and is a separate setting from the initial one.",
+   "looked_vulnerable_because": null,
+   "test_performed": "libcurl makes the two-control distinction explicit in its API. CURLOPT_PROTOCOLS_STR takes a comma-separated list of case-insensitive protocol names and limits which protocols may be used in the transfer; by default libcurl accepts all protocols it was built with support for. CURLOPT_REDIR_PROTOCOLS_STR exists separately because that list limits what protocols may be used in a transfer that it follows to in a redirect when CURLOPT_FOLLOWLOCATION is enabled, and by default libcurl allows HTTP, HTTPS, FTP and FTPS on redirects. So an application that carefully sets CURLOPT_PROTOCOLS_STR to http,https and enables redirect-following has expressed two different intentions, and the second one is a default that permits four schemes. The field test is to send your own 302 to a scheme the initial filter forbids and see whether the client reaches it - that distinguishes an SSRF filter that covers the transfer from one that only covers the string it was handed.",
+   "invalidated_by": "The claim is false when CURLOPT_REDIR_PROTOCOLS_STR is set to match the initial list, since the documentation is explicit that protocols denied by CURLOPT_PROTOCOLS_STR are not overridden by it, so a correctly configured pair holds for both the first request and every redirect. It is also false where the client does not follow redirects at all, or follows them with the scheme re-validated against the same allow-list by application code on each hop. And in runtimes other than libcurl the equivalent controls differ - Go's http.Client delegates redirect policy to a CheckRedirect hook that the caller must supply, so the gap here is specific to clients whose redirect scheme policy has a permissive default.",
+   "rejection_rule": "An SSRF filter that restricts the scheme on the initial URL is not a control on the transfer if the client follows redirects, because the protocol allow-list applies to the follow-up request and is a separate setting from the initial one.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.fp_rule.a_url_the_parser_accepted_is_not_proof_the_fetcher_will_reach_that_host",
+   "hypothesis": "A payload that a URL parser accepts with the host you intended does not prove the component that performs the fetch will use that host, because parsing and fetching are separate steps and are frequently performed by different code.",
+   "looked_vulnerable_because": null,
+   "test_performed": "The corpus already carries identify_which_component_parsed as a validation rule; this is its sharpest form. Go's net/url documents that trying to parse a hostname and path without a scheme is invalid but may not necessarily return an error, due to parsing ambiguities - so a payload that produces a parse error is not thereby blocked, and one that produces no error is not thereby going to be fetched as you read it. The split matters because validators typically run on a parsed structure while the fetch is performed by a client, a proxy, a resolver, or a shell-out, and each of those may re-derive the host, re-resolve it, apply its own redirect policy, or interpret a scheme the validator never modelled. The field rule is that the convincing evidence names the component: the fetch is proven by a callback or a response, and the parser disagreement is proven by the validator accepting a value the fetcher then sends somewhere else.",
+   "invalidated_by": "The claim is false when the same component performs both the parse and the fetch and there is no intervening layer - a single library that validates the parsed URL and then dials the same URL object has no differential by construction, and a payload that appears in the outbound request at the intended host is the end of the question. It also fails when the evidence is an actual callback from a server only the attacker controls: that proves the fetch happened, whatever the validator thought. And a parser that rejects the payload outright with an error the application propagates is a genuine block, which is the case the rule is warning you not to mistake for one.",
+   "rejection_rule": "A payload that a URL parser accepts with the host you intended does not prove the component that performs the fetch will use that host, because parsing and fetching are separate steps and are frequently performed by different code.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.fp_rule.oast_callback_is_not_exfil",
+   "hypothesis": "A confirmed blind SSRF callback proves request initiation only; it is not by itself evidence of internal data read or exfiltration.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Do not upgrade a blind SSRF on the strength of a collaborator hit alone. Without a readable response you cannot show what was retrieved, so keep the finding scoped to 'server makes attacker-directed requests' and state the unproven parts explicitly. Escalate only with additional evidence: a reflected internal response, a distinguishable internal state change, or a second-stage result observed out of band. Otherwise the finding is real but its impact ceiling is unknown.",
+   "invalidated_by": "If you can also read internal response content or observe internal state change, the blind callback was an incomplete description of a proven data-access SSRF.",
+   "rejection_rule": "A confirmed blind SSRF callback proves request initiation only; it is not by itself evidence of internal data read or exfiltration.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.fp_rule.rejected_payload_without_egress",
+   "hypothesis": "A payload that a blocklist rejects and which produces no outbound connection is a failed attempt, not a filter bypass.",
+   "looked_vulnerable_because": null,
+   "test_performed": "When a blacklist-style filter rejects 127.0.0.1, localhost, or a sensitive path, treat the rejection as a correct control unless you observe the server still connecting. A 4xx, a validation error, or a silent drop with no collaborator traffic is the expected outcome of working filtering. Report bypasses only when a connection to the blocked resource is demonstrated, and pair every candidate bypass with a baseline request that the filter legitimately refuses.",
+   "invalidated_by": "If a blocked-value request still produces a server-originated connection or internal response, the filter did not prevent the request and a bypass exists.",
+   "rejection_rule": "A payload that a blocklist rejects and which produces no outbound connection is a failed attempt, not a filter bypass.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.fprule.redirect_and_dns_are_separate_defects",
+   "hypothesis": "A server that validates a URL and then follows a redirect to an internal address has a different root cause from one that fetches an internal address directly, and reporting them as a single finding misstates both the cause and the fix.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Two distinct controls are involved: a validator that inspects the supplied URL, and the HTTP client that follows redirects and resolves DNS. A validator rejecting internal addresses and then being defeated by a redirect is a redirect-following defect; a fetcher whose hostname resolves to an internal address after validation is a DNS-resolution defect. Each has a different remediation, so conflating them lets a client patch the validator and leave the bypass intact.",
+   "invalidated_by": "If the same internal address is reachable by supplying it directly in the parameter, redirect-following is not the mechanism and the defect belongs to the validator instead.",
+   "rejection_rule": "A server that validates a URL and then follows a redirect to an internal address has a different root cause from one that fetches an internal address directly, and reporting them as a single finding misstates both the cause and the fix.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssrf",
+   "fp_key": "ssrf.fp.fprule.silence_is_uninformative_without_an_egress_control",
+   "hypothesis": "Absence of an out-of-band callback does not disprove SSRF unless the test host's egress reachability was independently confirmed, because a blocked outbound connection and a failed payload are indistinguishable from outside.",
+   "looked_vulnerable_because": null,
+   "test_performed": "A blind SSRF test produces silence in three different situations: the payload was malformed, the fetch never happened, or the fetch happened and egress blocked the response or the DNS resolution. Before concluding a negative result, confirm the same host receives a callback from a request the application is known to make. Without that control, reporting 'no callback' as a clean result is a false negative dressed as evidence.",
+   "invalidated_by": "If the collaborating host receives callbacks for a request the application certainly makes, a silent result for the SSRF payload becomes meaningful and the negative result holds.",
+   "rejection_rule": "Absence of an out-of-band callback does not disprove SSRF unless the test host's egress reachability was independently confirmed, because a blocked outbound connection and a failed payload are indistinguishable from outside.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "authz",
+   "fp_key": "authz.fp.a-user-identifier-in-the-url-can-be-chan",
+   "hypothesis": "A user identifier in the URL can be changed to another user's identifier",
+   "looked_vulnerable_because": "the URL contained a numeric user ID",
+   "test_performed": "requested the same object with two different test accounts and compared the responses",
+   "invalidated_by": "both accounts received the same shared profile object, so the ID selects a public resource and not a private one",
+   "rejection_rule": "a changeable ID in the URL is not a finding until the same ID returns different private data for two identities",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "authz",
+   "fp_key": "authz.fp.fp_rule.a_permissive_catch_all_match_erases_every_earlier_rule",
+   "hypothesis": "A URL-pattern authorization list whose first rule is permitAll is not a partial protection that 'mostly works' - the first match wins, so every later rule is dead code and the whole prefix is public.",
+   "looked_vulnerable_because": null,
+   "test_performed": "URL-pattern authorization is evaluated as an ordered list where the first matching rule decides, which makes it a hunt for the earliest permissive entry rather than an assessment of the strictest one. A config that permits /api/** and then adds hasRole('ADMIN') for /api/admin/** looks, at a glance in a diff or a code snippet, like admin routes are locked down. They are not: nothing after the first match runs. Spring Security's own guidance frames the safe shape as the reverse - a catch-all deny at the end, described as a good strategy if you do not want to accidentally forget to update your authorization rules, which only works if the earlier entries are narrow. The field habit this should produce: read the rule list top to bottom and find the first entry whose pattern covers the endpoint under test. Confirming the endpoint sits behind a later rule is not evidence; the endpoint sits behind the earliest matching rule.",
+   "invalidated_by": "The claim is false when the framework composes rules conjunctively rather than first-match - Spring's authorizeHttpRequests is explicitly first-match-wins, but other frameworks intersect a global role requirement with per-route permissions, and several stacks have an authenticated() default that ANDs with the specific rule rather than replacing it. It is also false when the permissive pattern does not actually cover the endpoint: a pattern with a trailing-segment wildcard like /api/* may not match /api/admin/users, and path-parameter normalisation differences between the matcher and the servlet container routinely produce a rule that looks like it matches and does not. And a genuinely enforced control exists if the endpoint is additionally covered by a method-level annotation or a database policy, in which case the HTTP rule is not the only gate.",
+   "rejection_rule": "A URL-pattern authorization list whose first rule is permitAll is not a partial protection that 'mostly works' - the first match wins, so every later rule is dead code and the whole prefix is public.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "authz",
+   "fp_key": "authz.fp.fp_rule.authorization_written_per_resolver_is_not_the_same_as_authorization_written_once",
+   "hypothesis": "A field-level check implemented inside one resolver does not evidence an access-control control, because the same rule duplicated across every entry point drifts and leaves one entry unguarded.",
+   "looked_vulnerable_because": null,
+   "test_performed": "This is the graphql.org lesson stated as a hunting rule, and it generalises past GraphQL to any API where the same predicate is repeated per handler. The argument graphql.org makes is that placing the ownership check inside the body resolver means the code has to be duplicated for each entry point into the service, and if the logic is not kept perfectly in sync, users see different data depending on which API they use. For the hunter that means a green check on one resolver is not evidence about the others: the primary query has the check, the batched form of the query does not, the nested selection that reaches the same type through a different path does not, and the REST endpoint that wraps the same repository does not. The productive move is to enumerate every path to the protected type - field, query, mutation, subscription, alias, fragment, batch array - and test each independently rather than accepting the schema as the control.",
+   "invalidated_by": "The claim is false when the check is centralised rather than repeated: a single repository or service method that owns the predicate, a database row-level policy, or a framework directive that is applied by an automated rule to every field of the type. In those cases the duplication problem does not arise and the green check on one resolver is genuinely representative. It is also false as a description of a defect in the schema: a directive present on one field of a type is not, on its own, a vulnerability - the finding needs a concrete field or operation that reaches the data without the check.",
+   "rejection_rule": "A field-level check implemented inside one resolver does not evidence an access-control control, because the same rule duplicated across every entry point drifts and leaves one entry unguarded.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "authz",
+   "fp_key": "authz.fp.the-admin-panel-url-is-linked-in-the-pag",
+   "hypothesis": "The admin panel URL is linked in the page source, so any user can open it",
+   "looked_vulnerable_because": "the URL appeared in JavaScript visible to all users",
+   "test_performed": "requested the admin URL with a low-privilege session and with an admin session and compared the responses",
+   "invalidated_by": "the low-privilege request was denied with 403 while the admin request succeeded, so the URL is disclosed but the function is protected",
+   "rejection_rule": "a disclosed admin URL is not a finding until a low-privilege request for that URL succeeds",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "cmd",
+   "fp_key": "cmd.fp.a-parameter-value-containing-a-semicolon",
+   "hypothesis": "A parameter value containing a semicolon means the shell will execute the trailing text",
+   "looked_vulnerable_because": "the stock check feature built a shell command from product and store IDs",
+   "test_performed": "sent the same request with a semicolon followed by an echo marker and compared the response with the baseline",
+   "invalidated_by": "the marker never appeared and the trailing text was treated as part of the product ID, so the parameter is quoted for the shell",
+   "rejection_rule": "a semicolon in a parameter is not a finding until an injected echo marker appears in the response",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "cmd",
+   "fp_key": "cmd.fp.a-slow-response-to-a-file-request-means",
+   "hypothesis": "A slow response to a file request means an injected sleep command executed",
+   "looked_vulnerable_because": "the endpoint took 2 seconds longer than usual",
+   "test_performed": "measured response times for the baseline, a sleep probe, and a zero-count control across repetitions",
+   "invalidated_by": "the sleep probe and baseline times overlapped, so the delay came from the backend and not from command execution",
+   "rejection_rule": "a slow endpoint is not a finding until a sleep probe is slower than both the baseline and a zero-count control",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "cmd",
+   "fp_key": "cmd.fp.fp_rule.a_404_on_the_injected_path_is_not_evidence_the_endpoint_is_safe",
+   "hypothesis": "A 4xx response to an injected payload is not a defence, because many shells still execute the injected portion and the process status is then swallowed by the application, so a non-2xx proves nothing about whether the injected command ran.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Mechanism: A 4xx response to an injected payload is not a defence, because many shells still execute the injected portion and the process status is then swallowed by the application, so a non-2xx proves nothing about whether the injected command ran. How to apply it in the field: treat this as the fp_rule it is \u2014 a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It is a genuine defence only when the payload never reached a shell, shown by an out-of-band absence of any effect including no DNS or callback attempt; a clean error page with no side-channel observation is inconclusive rather than exculpatory, and should be recorded as an untested negative.",
+   "invalidated_by": "It is a genuine defence only when the payload never reached a shell, shown by an out-of-band absence of any effect including no DNS or callback attempt; a clean error page with no side-channel observation is inconclusive rather than exculpatory, and should be recorded as an untested negative.",
+   "rejection_rule": "A 4xx response to an injected payload is not a defence, because many shells still execute the injected portion and the process status is then swallowed by the application, so a non-2xx proves nothing about whether the injected command ran.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "cmd",
+   "fp_key": "cmd.fp.fp_rule.argv_passing_is_not_injection_even_when_the_argument_contains_shell_metacharacters",
+   "hypothesis": "Concatenating user input into an argument vector without invoking a shell is not command injection, because the process never parses the argument as shell syntax; the finding only becomes real at the point a shell interpreter is explicitly engaged.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Mechanism: Concatenating user input into an argument vector without invoking a shell is not command injection, because the process never parses the argument as shell syntax; the finding only becomes real at the point a shell interpreter is explicitly engaged. How to apply it in the field: treat this as the fp_rule it is \u2014 a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS injection when a shell is invoked explicitly with a single composed string, or when the runtime spawns a shell regardless of the call shape (batch files on Windows being the documented case); it is NOT injection when the value stays a discrete argv element in a call that does not implicitly choose a shell, because metacharacters in an unparsed argument have no meaning.",
+   "invalidated_by": "It IS injection when a shell is invoked explicitly with a single composed string, or when the runtime spawns a shell regardless of the call shape (batch files on Windows being the documented case); it is NOT injection when the value stays a discrete argv element in a call that does not implicitly choose a shell, because metacharacters in an unparsed argument have no meaning.",
+   "rejection_rule": "Concatenating user input into an argument vector without invoking a shell is not command injection, because the process never parses the argument as shell syntax; the finding only becomes real at the point a shell interpreter is explicitly engaged.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "cmd",
+   "fp_key": "cmd.fp.fp_rule.escapeshellcmd_is_not_a_substitute_for_argument_escaping",
+   "hypothesis": "Applying a whole-command metacharacter escaper and calling the argument safe is the classic false negative, because that function is meant for sanitising a command string rather than for quoting a single argument, and the two goals fail in opposite directions.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Mechanism: Applying a whole-command metacharacter escaper and calling the argument safe is the classic false negative, because that function is meant for sanitising a command string rather than for quoting a single argument, and the two goals fail in opposite directions. How to apply it in the field: treat this as the fp_rule it is \u2014 a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS adequate when every attacker-controlled value is passed as a quoted single argument to a function that treats the quote as a boundary; it is NOT adequate when the value is concatenated into a command string and escaped with the command-level routine, because escaping designed for one position does not establish quoting at an argument boundary and can leave separators live.",
+   "invalidated_by": "It IS adequate when every attacker-controlled value is passed as a quoted single argument to a function that treats the quote as a boundary; it is NOT adequate when the value is concatenated into a command string and escaped with the command-level routine, because escaping designed for one position does not establish quoting at an argument boundary and can leave separators live.",
+   "rejection_rule": "Applying a whole-command metacharacter escaper and calling the argument safe is the classic false negative, because that function is meant for sanitising a command string rather than for quoting a single argument, and the two goals fail in opposite directions.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssti",
+   "fp_key": "ssti.fp.a-500-error-page-on-a-parameter-means-th",
+   "hypothesis": "A 500 error page on a parameter means the template engine is exposed",
+   "looked_vulnerable_because": "the endpoint returned a 500 with a stack trace",
+   "test_performed": "triggered the same error through a different endpoint and compared the trace and the template behaviour",
+   "invalidated_by": "both errors showed the same framework trace and no template evaluation occurred, so the 500 was a generic application error",
+   "rejection_rule": "a 500 error is not a finding until template syntax in the parameter is shown to be evaluated",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssti",
+   "fp_key": "ssti.fp.a-parameter-reflecting-template-like-bra",
+   "hypothesis": "A parameter reflecting template-like braces means the template engine evaluates the input",
+   "looked_vulnerable_because": "the response echoed the braces from the parameter",
+   "test_performed": "sent a math expression in the parameter and compared the response with a plain string containing the same characters",
+   "invalidated_by": "the expression was echoed verbatim with no computed result, so the parameter is rendered as data",
+   "rejection_rule": "reflected braces are not a finding until a math expression is shown to be evaluated in the response",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssti",
+   "fp_key": "ssti.fp.fp_rule.a_sandbox_is_not_a_proof_that_the_template_is_safe",
+   "hypothesis": "A sandboxed template environment is not a security proof, since the documentation states the sandbox alone is not a solution for perfect security and that resource-exhaustion and side-effecting objects remain outside what it prevents.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Mechanism: A sandboxed template environment is not a security proof, since the documentation states the sandbox alone is not a solution for perfect security and that resource-exhaustion and side-effecting objects remain outside what it prevents. How to apply it in the field: treat this as the fp_rule it is \u2014 a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS effective for the specific primitive it blocks when attribute and method access are genuinely intercepted, which is why a private-attribute probe is rejected; it is NOT sufficient on its own when the attacker reaches resource exhaustion, a passed-in object with side effects, or an output context the template does not understand, and the report must name which of those was actually shown.",
+   "invalidated_by": "It IS effective for the specific primitive it blocks when attribute and method access are genuinely intercepted, which is why a private-attribute probe is rejected; it is NOT sufficient on its own when the attacker reaches resource exhaustion, a passed-in object with side effects, or an output context the template does not understand, and the report must name which of those was actually shown.",
+   "rejection_rule": "A sandboxed template environment is not a security proof, since the documentation states the sandbox alone is not a solution for perfect security and that resource-exhaustion and side-effecting objects remain outside what it prevents.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssti",
+   "fp_key": "ssti.fp.fp_rule.arithmetic_evaluation_is_evaluation_not_just_reflection",
+   "hypothesis": "A template injection finding is only proved when the response shows the engine evaluating template syntax, not when it shows the payload reflected literally, because a reflection result is explained by ordinary output encoding and proves nothing about the engine.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Mechanism: A template injection finding is only proved when the response shows the engine evaluating template syntax, not when it shows the payload reflected literally, because a reflection result is explained by ordinary output encoding and proves nothing about the engine. How to apply it in the field: treat this as the fp_rule it is \u2014 a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS template injection when a sentinel expression is computed and the computed result appears in the response rather than the expression text; it is NOT when the response contains the payload unchanged, in which case the correct finding is reflected content or XSS at most, and the SSTI claim must be withdrawn.",
+   "invalidated_by": "It IS template injection when a sentinel expression is computed and the computed result appears in the response rather than the expression text; it is NOT when the response contains the payload unchanged, in which case the correct finding is reflected content or XSS at most, and the SSTI claim must be withdrawn.",
+   "rejection_rule": "A template injection finding is only proved when the response shows the engine evaluating template syntax, not when it shows the payload reflected literally, because a reflection result is explained by ordinary output encoding and proves nothing about the engine.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssti",
+   "fp_key": "ssti.fp.fp_rule.template_error_messages_alone_do_not_prove_ssti",
+   "hypothesis": "A template engine error message that names the injected payload does not prove the payload was evaluated; a compiler or render error can equally be triggered by malformed template syntax, so error text alone is ambiguous evidence.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Mechanism: A template engine error message that names the injected payload does not prove the payload was evaluated; a compiler or render error can equally be triggered by malformed template syntax, so error text alone is ambiguous evidence. How to apply it in the field: treat this as the fp_rule it is \u2014 a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It becomes proof when the error is specific to evaluation rather than to parsing, for example a division or type error raised by a syntactically valid expression, which shows the engine executed past parsing; a generic parse error on malformed braces indicates only that the string reached the parser, which is weaker but still real evidence that the template boundary was crossed.",
+   "invalidated_by": "It becomes proof when the error is specific to evaluation rather than to parsing, for example a division or type error raised by a syntactically valid expression, which shows the engine executed past parsing; a generic parse error on malformed braces indicates only that the string reached the parser, which is weaker but still real evidence that the template boundary was crossed.",
+   "rejection_rule": "A template engine error message that names the injected payload does not prove the payload was evaluated; a compiler or render error can equally be triggered by malformed template syntax, so error text alone is ambiguous evidence.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "ssti",
+   "fp_key": "ssti.fp.fprule.arithmetic_probe_reflected_not_evaluated",
+   "hypothesis": "A template expression like {{7*7}} echoed back literally in the response is a false SSTI; the report needs the value 49 to appear where the expression was.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Discard the finding when your arithmetic probe comes back verbatim, braces intact, because the target reflected your input into a page or JSON field without ever handing it to a template engine, which makes the signal reflection noise rather than template injection. The finding survives when the evaluated result appears, when a second engine-specific expression evaluates differently from the literal, or when an out-of-band command executes, since that cannot happen without the engine having parsed your input.",
+   "invalidated_by": "If the literal echo only appears in a field the application later renders client-side through a JavaScript template engine, the server did not evaluate it and the report belongs to the client-side class, not to server-side template injection.",
+   "rejection_rule": "A template expression like {{7*7}} echoed back literally in the response is a false SSTI; the report needs the value 49 to appear where the expression was.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "forged-alg-none-or-hs256-token-rejected-is-no-confusion",
+   "hypothesis": "A forged token with alg:none or an RS256-to-HS256 substitution is accepted, therefore the application is vulnerable to JWT algorithm confusion",
+   "looked_vulnerable_because": "The application exposes user endpoints that authenticate with bearer tokens, so algorithm confusion is worth probing",
+   "test_performed": "Sent forged tokens with alg:none and with the RSA public key supplied as the HMAC secret across the user endpoints, and recorded what the server accepted",
+   "invalidated_by": "No forged identity was accepted. Responses were the application shell or 404, and the service never treated the forged subject as authenticated",
+   "rejection_rule": "Algorithm confusion requires a forged token to be ACCEPTED as a valid identity. Send alg:none and the RS256-as-HS256 variant against a user endpoint and require the response to treat the forged subject as authenticated; a shell or 404 in reply is the disproof",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.Role claim tampering grants admin because a user-role token with role admin is honoured",
+   "hypothesis": "Role claim tampering grants admin because a user-role token with role admin is honoured",
+   "looked_vulnerable_because": "A validly signed token whose role claim was changed from user to admin returned an administrative page containing user listings",
+   "test_performed": "Check whether the page content is identical to the page a genuine admin account receives, and whether any state changed, rather than comparing only the role claim in the response",
+   "invalidated_by": "The user-role token returned the same administrative page shell as before with an empty user list, and the identical page was served with a role of auditor and with the role claim deleted entirely",
+   "rejection_rule": "Role tampering is proven by privileged DATA or an action, not by an admin-shaped page; a shell that renders identically for every role is a routing artefact",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.Signature verification is broken because a token signed with an attacker key is accepted",
+   "hypothesis": "Signature verification is broken because a token signed with an attacker key is accepted",
+   "looked_vulnerable_because": "A token signed with a freshly generated RSA keypair and a matching kid was accepted with HTTP 200",
+   "test_performed": "Re-request with the identical token but a different kid value pointing at a non-existent key, and check whether the error changes at all",
+   "invalidated_by": "The server returned the same 200 and the same body for the valid-looking token, an invalid one, and no token, so nothing in the request path consulted the signature",
+   "rejection_rule": "Forged-token acceptance needs a negative control: if a malformed, a wrongly-keyed and a token-less request all return the same 200, the endpoint never verified anything",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.The API accepts tokens signed with the HS256 algorithm using the RSA public key as the HMAC secret",
+   "hypothesis": "The API accepts tokens signed with the HS256 algorithm using the RSA public key as the HMAC secret",
+   "looked_vulnerable_because": "A token signed HS256 with the server's published RSA public key as the secret was accepted",
+   "test_performed": "Test the same key-confusion token against two endpoints, and confirm the acceptance is not simply an endpoint that ignores the token entirely",
+   "invalidated_by": "The very same token was accepted by an endpoint that also accepts no token at all, and the protected endpoint in the same application rejected it consistently",
+   "rejection_rule": "Algorithm-confusion proof needs a protected endpoint that rejects the forged token; acceptance on a route that is permissive for everyone is not a finding",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.The jwk x5u header is exploitable because a token referencing an attacker-hosted key is accepted",
+   "hypothesis": "The jwk x5u header is exploitable because a token referencing an attacker-hosted key is accepted",
+   "looked_vulnerable_because": "A token whose x5u header pointed at a public URL the attacker controls was accepted, and changing the hosted key changed which key was used",
+   "test_performed": "Re-host the key with a different modulus, re-request, and confirm the response tracks the hosted key rather than a cached copy",
+   "invalidated_by": "After re-hosting, both tokens continued to validate against the ORIGINAL public key, showing the server used a cached key and never fetched the attacker's URL at all",
+   "rejection_rule": "A remote-key header is only proven fetched when changing the hosted key changes the validation outcome; unchanged behaviour proves a cache or a hardcoded key",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.The kid header is injectable because a path traversal value caused a different error",
+   "hypothesis": "The kid header is injectable because a path traversal value caused a different error",
+   "looked_vulnerable_because": "Setting kid to ../../../../dev/null produced HTTP 500 while a normal kid produced 200",
+   "test_performed": "Compare against a kid naming a file that certainly does not exist, and check whether the 500 comes from the file read or from the request route",
+   "invalidated_by": "Any kid naming a missing file produced the same 500, including a nonsense name with no traversal characters, so the failure is a missing key file and not a traversal",
+   "rejection_rule": "A traversal claim needs a control where only the path characters differ; an identical error for a plain missing filename is a missing-file error, not traversal",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.The server accepts unsigned tokens because a token with alg set to none is honoured",
+   "hypothesis": "The server accepts unsigned tokens because a token with alg set to none is honoured",
+   "looked_vulnerable_because": "A token with the alg header changed to none and the signature removed returned HTTP 200 with a valid session instead of 401",
+   "test_performed": "Confirm the same endpoint rejects a completely unsigned token that was never signed, and confirm the 200 response actually establishes a session rather than returning a public page",
+   "invalidated_by": "The identical unsigned token was also accepted with a completely random subject claim, and the endpoint returned the same body for a request with no token at all - the route is public and never read the token",
+   "rejection_rule": "A 200 on a modified token is only a JWT finding if the same 200 does not occur with no token at all; always capture the no-credential baseline for the endpoint first",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.The server ignores the exp claim because an expired token is still accepted",
+   "hypothesis": "The server ignores the exp claim because an expired token is still accepted",
+   "looked_vulnerable_because": "A token with an exp timestamp six months in the past returned HTTP 200 with a working session",
+   "test_performed": "Re-request with a token that has a wildly invalid exp value, and verify the response is a session-bearing response rather than a cached public page",
+   "invalidated_by": "The response was a static public shell identical to the token-less baseline, and the session cookie was never reissued, so the token was parsed but not used for the authorization decision",
+   "rejection_rule": "Expired-token acceptance must be proven by a reissued session or a protected resource, not by a 200 on a route that returns the same body without any token",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.The token signature is not verified because altering the payload without re-signing still works",
+   "hypothesis": "The token signature is not verified because altering the payload without re-signing still works",
+   "looked_vulnerable_because": "Editing the subject claim in an already-issued token and resending it returned HTTP 200",
+   "test_performed": "Take a token that is definitively valid, alter only the subject to a value that should not exist, and compare the returned identity against the original",
+   "invalidated_by": "The response echoed the ORIGINAL subject, not the edited one, proving the server re-read a trusted source such as a session store or a re-issued token rather than trusting the presented claims",
+   "rejection_rule": "Editing a claim is only an attack if the server ACTS on the edited value; if the response still reflects the original identity, the claims are not the source of truth",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.fp_rule.key_headers_present_is_not_a_vuln",
+   "hypothesis": "The mere presence of `jku`, `jwk`, `x5u`, `x5c` or `kid` in legitimately issued tokens is normal key selection, not a vulnerability; only unauthenticated resolution is.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Diff the headers of several legitimate tokens before flagging. If every issued token already carries `kid` and the server still rejects a token signed with your own embedded `jwk` or fetched from your `jku` host, close as not vulnerable - the header is being used as a selector within an already-trusted set. A finding needs the injected key actually used for verification, proven by your forged token being accepted.",
+   "invalidated_by": "Attacker-supplied `jwk`, `jku` and `x5u` key locations are ignored while the server verifies against its own preconfigured key set.",
+   "rejection_rule": "The mere presence of `jku`, `jwk`, `x5u`, `x5c` or `kid` in legitimately issued tokens is normal key selection, not a vulnerability; only unauthenticated resolution is.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.fp_rule.none_alg_obfuscation_attempts_failing",
+   "hypothesis": "Reportable only if a none-alg token is actually honoured; 400/415 responses to `None`, `NONE`, whitespace or unencoded variants are filtering working.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Before reporting, run the full obfuscation set (case variants, `none ` with trailing space, percent/unicode-escaped header bytes, missing vs present trailing dot, alg omitted entirely). If all variants are rejected, close the item as not vulnerable and note the library's default. If exactly one encoding is accepted, the finding is real but the impact still depends on whether that endpoint issues sessions or gates data.",
+   "invalidated_by": "Every `alg:none` variant, including malformed and case-varied headers, returns a client error and never an authenticated response.",
+   "rejection_rule": "Reportable only if a none-alg token is actually honoured; 400/415 responses to `None`, `NONE`, whitespace or unencoded variants are filtering working.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.fprule.alg_none_acceptance_needs_a_credential_free_baseline",
+   "hypothesis": "An unsigned JWT accepted without a signature is only a validated finding when the same unmodified token reaches a protected endpoint carrying no other credential, because a library may ignore alg=none yet still require a session cookie or CSRF token on that route.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Send the unsigned token twice: once with no cookies and no Authorization header, once with a valid session cookie omitted. If the credential-free request returns 401 and only the cookie-bearing one succeeds, nothing was proven about signature enforcement. The distinction is between a parser accepting a token shape and an authorizer granting access.",
+   "invalidated_by": "If a request carrying ONLY the unsigned token and no other credential reaches a resource that a credential-less request demonstrably cannot, signature enforcement is absent and the finding is real.",
+   "rejection_rule": "An unsigned JWT accepted without a signature is only a validated finding when the same unmodified token reaches a protected endpoint carrying no other credential, because a library may ignore alg=none yet still require a session cookie or CSRF token on that route.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.fprule.kid_and_jku_need_a_callback_not_reflection",
+   "hypothesis": "A finding that a kid or jku header value reaches an outbound request is only validated when an attacker-controlled server actually receives the callback, because the header may be parsed, logged and echoed without ever being dereferenced.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Point kid or jku at a host you control and wait for a request. A value appearing in a stack trace or an error message is not proof of an outbound fetch: many stacks echo the header while the actual key lookup uses a static or pre-resolved key set. Only a received request establishes that the value reached a network sink, and without one the SSRF claim rests on reflection alone.",
+   "invalidated_by": "If a request carrying the attacker-controlled kid value arrives at the designated server and the response influences the key actually used for verification, the header is dereferenced and the finding is real.",
+   "rejection_rule": "A finding that a kid or jku header value reaches an outbound request is only validated when an attacker-controlled server actually receives the callback, because the header may be parsed, logged and echoed without ever being dereferenced.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "jwt",
+   "fp_key": "jwt.fp.fprule.unread_claims_prove_nothing",
+   "hypothesis": "Changing an aud or iss claim and observing no behavioural difference is NOT evidence that audience validation is absent, unless the token is otherwise validly signed and reaches an endpoint whose authorization decision depends on that claim.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Audience confusion is a finding only when the relying party fails to check the claim it was supposed to check. Modifying a claim the server never reads yields identical behaviour whether validation is correct or entirely missing, so the observation carries no information. Establish which claims the app demonstrably consumes, mutate one of those, and only then attribute behaviour to claim validation.",
+   "invalidated_by": "If a mutably-signed token carrying a modified aud claim is accepted by a resource belonging to a different relying party, audience validation is genuinely absent and the finding stands.",
+   "rejection_rule": "Changing an aud or iss claim and observing no behavioural difference is NOT evidence that audience validation is absent, unless the token is otherwise validly signed and reaches an endpoint whose authorization decision depends on that claim.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "oauth",
+   "fp_key": "oauth.fp.fp.redirect_host_exact_match",
+   "hypothesis": "A redirect_uri allowlist entry must match the host EXACTLY: example.com does not permit evil-example.com, example.com.evil.tld, or example.com@evil.tld.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Before reporting redirect_uri manipulation, confirm the code actually landed on a host you control: capture the 302/303 Location and the follow-up request to your listener. If the AS rejected every out-of-allowlist host with invalid_redirect_uri, or the only accepted variants stay on the registered host, the finding is a scanner artefact - exact string matching is the required behaviour per BCP 240.",
+   "invalidated_by": "A victim-simulated authorization request returns Location pointing to an attacker-controlled domain carrying code= or access_token=.",
+   "rejection_rule": "A redirect_uri allowlist entry must match the host EXACTLY: example.com does not permit evil-example.com, example.com.evil.tld, or example.com@evil.tld.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "oauth",
+   "fp_key": "oauth.fp.fp.session_and_localstorage_noise",
+   "hypothesis": "A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Re-run every proof in a clean browser profile with no pre-existing cookies: a takeover demo that depends on your authenticated session is invalid. Likewise a token sitting in localStorage is only reportable as a chain when you separately demonstrate script execution on the same origin (a working XSS or an injected script reading it); HttpOnly cookies cannot be read by XSS, so token storage alone is not the impact.",
+   "invalidated_by": "The same result reproduces in an incognito session with no cookies, or no script-execution primitive exists on the origin holding the token.",
+   "rejection_rule": "A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "oauth",
+   "fp_key": "oauth.fp.fp_rule.a_wildcard_redirect_uri_pattern_is_not_the_same_as_a_bypass",
+   "hypothesis": "Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.",
+   "looked_vulnerable_because": null,
+   "test_performed": "A wildcard pattern such as https://*.somesite.example/* looks alarming in a client registration and is routinely reported as 'redirect_uri bypass'. The test that distinguishes a real finding from a configuration smell is whether a URL under an origin the attacker controls satisfies the pattern and is accepted by the live server. The comparison the server performs is the only thing that matters, and RFC 9700's position is that pattern matching is inherently risky to implement and manage correctly - it explicitly advises simplifying to exact matching instead, with a single exception for native apps using a localhost URI, where variable port numbers must be allowed. So the correct framing for a report is: the pattern is broader than necessary per that guidance, AND separately, here is the request the server accepted that it should not have. If you cannot get the server to accept a foreign origin, the finding is the configuration risk, not a demonstrated credential leak.",
+   "invalidated_by": "The claim is false when the wildcard is scoped to a domain the attacker cannot obtain an origin under, or when the pattern syntax the tester assumes is not the syntax the server implements - a regex-based matcher, a strict host-suffix check, or a literal-string comparison that happens to contain an asterisk. It is also false as an account-takeover claim when the authorization server detects the mismatch and shows the user rather than redirecting, which RFC 9700 describes as a legitimate response: it SHOULD only automatically redirect if it trusts the redirection URI, and MAY inform the user otherwise. And a third-party consent screen showing the real client name to the user is a mitigating layer, not a control the attacker can be assumed to defeat.",
+   "rejection_rule": "Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "oauth",
+   "fp_key": "oauth.fp.tokens-stored-in-localstorage-are-readab",
+   "hypothesis": "Tokens stored in localStorage are readable by any script, therefore account takeover",
+   "looked_vulnerable_because": "The access token was visible in browser devtools under Application > Local Storage",
+   "test_performed": "Attempted to read the token from a second origin and checked whether any injected script context could reach it",
+   "invalidated_by": "No script execution was demonstrable on any origin; the token was not readable cross-origin and no XSS existed to read it",
+   "rejection_rule": "Token storage location is only a finding when a script-execution primitive is separately demonstrable; localStorage alone is a hardening gap, not account takeover",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "deser",
+   "fp_key": "deser.fp.a-deserialization-gadget-list-for-the-fr",
+   "hypothesis": "A deserialization gadget list for the framework version means the app is exploitable",
+   "looked_vulnerable_because": "the app used a framework with known deserialization gadgets",
+   "test_performed": "submitted a benign serialized object and a gadget-chain probe with the final gadget removed and compared the responses",
+   "invalidated_by": "both behaved identically with no chained method execution, so the gadget chain was not reachable through this parameter",
+   "rejection_rule": "a gadget list for the framework is not a finding until a probe through the real sink shows chained execution",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "deser",
+   "fp_key": "deser.fp.a-serialized-object-in-a-request-paramet",
+   "hypothesis": "A serialized object in a request parameter that the app accepts means untrusted deserialization",
+   "looked_vulnerable_because": "the app accepted a serialized blob in a cookie",
+   "test_performed": "submitted a serialized object of an unexpected class and a malformed blob and compared the responses and object state",
+   "invalidated_by": "both were rejected with the same invalid-object error and no object was instantiated, so the parameter is schema-validated before parsing",
+   "rejection_rule": "an accepted serialized blob is not a finding until an unexpected-class object is shown to be instantiated",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "deser",
+   "fp_key": "deser.fp.cheap-deser-villain-server-pingback",
+   "hypothesis": "A deserialization error page proves unsafe deserialization is exploitable",
+   "looked_vulnerable_because": "server returned a deserialization error for a malformed serialized payload",
+   "test_performed": "sent a well-formed serialized payload with a known harmless marker and compared the decoded object with a benign request",
+   "invalidated_by": "the server rejected the payload with a type error and never decoded the marker, so no object was deserialized from attacker data",
+   "rejection_rule": "a framework error is not reachability; require the attacker payload to actually be decoded before reporting deserialization",
+   "source": "fp_case (wks.db)"
+  },
+  {
+   "class_id": "deser",
+   "fp_key": "deser.fp.fp_rule.serialization_endpoint_without_a_gadget_chain_is_not_rce",
+   "hypothesis": "An endpoint that accepts a serialised payload is not an insecure-deserialization RCE finding until a gadget chain reachable in the target's own classpath is proven: deserialization without an available gadget is a parse of attacker data, not code execution.",
+   "looked_vulnerable_because": null,
+   "test_performed": "Reachability is the whole test. Elastic's Log4j 2 research is the model: reproducing the deserialization allowlist bypass was necessary but not sufficient, because reaching command execution took two further things the library does not ship - a process that still deserializes the object stream, and a gadget library already sitting on that JVM. So inventory the target: if the deserializing process is not reachable from the endpoint, or the classpath contains no usable gadget, the parse produces a value and nothing more. The PHP side has the same shape: Sonar's phpBB research shows the vulnerability lives in the stream wrapper the runtime applies automatically, so a phar payload only matters where that wrapper sits on a reachable code path. Hunting value: this filters every generic serialized-gadget-reachable scanner hit - base64 blobs, RMI payloads, BinaryFormatter payloads, PHAR wrappers and node-serialize payloads arriving at a server with no exploitable class present.",
+   "invalidated_by": "It IS a finding when a real gadget is present and demonstrably executes - a gadget library on the classpath (commons-collections, spring, ysoserial-style chains), a PHPGGC gadget reachable from a phar stream wrapper, or a typed deserializer that instantiates the attacker-named class. Prove execution with an out-of-band or filesystem marker, not with a successful parse.",
+   "rejection_rule": "An endpoint that accepts a serialised payload is not an insecure-deserialization RCE finding until a gadget chain reachable in the target's own classpath is proven: deserialization without an available gadget is a parse of attacker data, not code execution.",
+   "source": "fp_case (wks.db)"
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "host_header.final.test.unvalidated_dispatches_first_vhost",
+   "kind": "test",
+   "claim": "An unvalidated host header value lets an attacker dispatch requests to the first virtual host on the list, because the web server routes on the client-supplied header instead of an allowed host list.",
+   "body": "Test procedure: record the response for a request with the legitimate Host header as the baseline, then supply an unknown Host value and compare the response and virtual host served against the baseline and against the known first virtual host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A request that returns the first virtual host content for an unknown Host shows the header was not validated.",
+   "disproof": "Refuted when an unknown Host value is rejected or routed to the same host as the legitimate baseline with no fallback to the first virtual host, so the header input did not control dispatch. The distinguishing check is the served content for the unknown Host versus the baseline legitimate Host.",
+   "sources": [
+    {
+     "url": "https://owasp.github.io/www-project-web-security-testing-guide/v41/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection",
+     "quote": "Without proper validation of the header value, the attacker can supply invalid input to cause the web server to: dispatch requests to the first virtual host on the list cause a redirect to an attacker-controlled domain perform web cache poisoning manipulate password reset functionality How to Test Initial testing is as simple as supplying another domain (i.e.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://portswigger.net/web-security/host-header",
+     "quote": "The purpose of the HTTP Host header is to help identify which back-end component the client wants to communicate with.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "host_header.final.variant.x_forwarded_host_bypass",
+   "kind": "variant",
+   "claim": "A host header validation that rejects an invalid Host value is bypassed by supplying the attacker value in X-Forwarded-Host, because the application reads the forwarded host when building hostile output.",
+   "body": "Test procedure: record the response for a legitimate Host with no forwarded header as the baseline, then repeat the request with the same Host but an attacker X-Forwarded-Host and compare the generated link or redirect against the baseline and against a request with no forwarded header as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An attacker value that appears in the response only when X-Forwarded-Host is set shows the fallback header controls the output.",
+   "disproof": "Refuted when an attacker X-Forwarded-Host value never appears in the generated link or redirect and the response matches the baseline with no forwarded header, so the variant does not control output. The distinguishing check is the response for the X-Forwarded-Host probe versus the baseline.",
+   "sources": [
+    {
+     "url": "https://owasp.github.io/www-project-web-security-testing-guide/v41/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection",
+     "quote": "X-Forwarded Host Header Bypass In the event that Host header injection is mitigated by checking for invalid input injected via the Host header, you can supply the value to the X-Forwarded-Host header.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://assistsec.info/en/vulnerabilities/host-header-injection",
+     "quote": "If that value ends up in a password reset link, the recovery token is sent to the attacker's server the moment the victim clicks it.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "host_header.final.test.reset_link_poisoning",
+   "kind": "test",
+   "claim": "A password reset link built from an attacker-controlled host header sends the recovery token to the attacker when the victim clicks, because the reset email contains an absolute link to the attacker host.",
+   "body": "Test procedure: record the password reset link in the email for a legitimate Host baseline, then request a reset with an attacker Host and compare the host in the generated link against the baseline and against a reset with no victim action as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An attacker host that appears in the reset link for a victim address shows the header controlled the link.",
+   "disproof": "Refuted when the reset link for an attacker Host request still points to the legitimate host and no token is sent to the attacker host, so the header did not poison the link. The distinguishing check is the host in the reset link for the attacker-Host request versus the legitimate baseline.",
+   "sources": [
+    {
+     "url": "https://assistsec.info/en/vulnerabilities/host-header-injection",
+     "quote": "If that value ends up in a password reset link, the recovery token is sent to the attacker's server the moment the victim clicks it.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://owasp.github.io/www-project-web-security-testing-guide/v41/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection",
+     "quote": "If the application processes an attacker-controlled domain to create a password reset link, the victim may click on the link in the email and allow the attacker to obtain the reset token, thus resetting the victim\u2019s password.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "host_header.final.validation.virtual_host_routing",
+   "kind": "validation",
+   "claim": "Virtual hosting that dispatches a request to the target virtual host based on the Host header value is proven when different Host values serve different virtual hosts while the same path on each host returns distinct content.",
+   "body": "Test procedure: record the response for a request to one virtual host as the baseline, then repeat the same path with a different Host header and compare the served content against the baseline and against an unrelated host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Distinct content per Host with an unchanged path shows the header selects the virtual host.",
+   "disproof": "Refuted when different Host values with the same path return identical content, so the header does not select a virtual host. The distinguishing check is the content for the second Host versus the baseline first Host.",
+   "sources": [
+    {
+     "url": "https://owasp.github.io/www-project-web-security-testing-guide/v41/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection",
+     "quote": "In an incoming HTTP request, web servers often dispatch the request to the target virtual host based on the value supplied in the Host header.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://portswigger.net/web-security/host-header",
+     "quote": "Virtual hosting One possible scenario is when a single web server hosts multiple websites or applications.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "host_header.final.test.header_script_injection",
+   "kind": "test",
+   "claim": "A host header that reflects unneutralized scripting syntax into browser output executes script in the client context, because the header value is returned without stripping web scripting syntax.",
+   "body": "Test procedure: record the response for a legitimate Host as the baseline, then supply a Host containing scripting syntax and compare whether the syntax appears in the response body or header against the baseline and against a benign header as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Scripting syntax that appears unencoded in the response shows the header was reflected.",
+   "disproof": "Refuted when scripting syntax in the Host is stripped or encoded in the response and never executes in a browser context, so the header did not inject script. The distinguishing check is the response for the syntax Host versus the baseline legitimate Host.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/644.html",
+     "quote": "Description The product does not neutralize or incorrectly neutralizes web scripting syntax in HTTP headers that can be used by web browser components that can process raw headers, such as Flash.",
+     "source_type": "cwe"
+    },
+    {
+     "url": "https://portswigger.net/web-security/host-header",
+     "quote": "Routing traffic via an intermediary Another common scenario is when websites are hosted on distinct back-end servers, but all traffic between the client and servers is routed through an intermediary system.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  }
+ ]
+}

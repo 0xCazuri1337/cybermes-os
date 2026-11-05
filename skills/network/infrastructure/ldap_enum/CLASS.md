@@ -158,7 +158,35 @@ Probe the DSE before probing the tree. Send one SearchRequest with an empty (zer
 
 ## Variations
 
-Not yet researched.
+**An objectClass wildcard variant of LDAP enumeration returns all objects when the search filter uses objectClass star, because the wildcard matches every object class in the directory.**
+
+Test procedure: record the objects returned for a specific objectClass filter as the baseline, then repeat the search with the wildcard objectClass filter and compare the returned objects against the baseline and against a nonexistent class as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Objects of every class returned by the wildcard filter that exceed the baseline show the enumeration variant.
+
+*Disproof:* Refuted when the wildcard filter returns only the baseline class objects and matches the nonexistent-class control, so it did not enumerate all objects. The distinguishing check is the wildcard result count versus the baseline.
+
+**An LDAP enumeration variant lists domain users and groups through LDAP, so ldapsearch queries can enumerate the domain accounts that exist for follow-on targeting.**
+
+The sub-form is LDAP domain account enumeration: commands such as ldapsearch on Linux can list domain users and groups, and this information can help determine which domain accounts exist to aid follow-on targeting. The probe runs an LDAP search for domain users and compares the accounts listed with a baseline search for a nonexistent object class, verifying the variant when the search returns the domain's accounts. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the LDAP search returns no accounts and matches the nonexistent baseline, showing LDAP enumeration does not list domain users.
+
+**An LDAP enumeration variant collects computer account names from Active Directory, so a PowerShell Get-ADComputer query can enumerate the domain's computer accounts through LDAP.**
+
+The sub-form is AD computer enumeration: Get-ADComputer can collect account names from Active Directory data, which is an LDAP-based directory. The probe queries for computer accounts and compares the names returned with a baseline query for a nonexistent account, verifying the variant when the query returns the domain's computer accounts. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the query returns no computer accounts and matches the baseline, showing AD enumeration does not list computer accounts.
+
+**LDAP objectClass enumeration is a variant where LDAP searches on objectClass return directory objects grouped by user, group and computer classes.**
+
+Mechanism: LDAP queries using objectClass as the filter return entries for each object class, enumerating users, groups and computers in the LDAP directory. Record the full request and response pair, including the LDAP search base, filter, and returned attributes, so the finding can be rechecked from the evidence alone. Compare the returned entries against a baseline query for a known object. Boundary of the rule: if the LDAP query returns no entries or requires authentication that the probe did not supply, the described enumeration is not present on this target.
+
+*Disproof:* Refuted when LDAP searches on objectClass return no entries and the directory schema rejects the query, so no objectClass enumeration is exposed.
+
+**NetBIOS domain controller discovery via LDAP is a variant where LDAP and DNS lookups for the domain controller reveal NetBIOS name and DC hostnames.**
+
+Mechanism: domain controller discovery queries LDAP and DNS for _ldap._tcp records and the NetBIOS name, revealing the domain controller hostnames in LDAP enumeration responses. Record the full request and response pair, including the LDAP search base, filter, and returned attributes, so the finding can be rechecked from the evidence alone. Compare the returned entries against a baseline query for a known object. Boundary of the rule: if the LDAP query returns no entries or requires authentication that the probe did not supply, the described enumeration is not present on this target.
+
+*Disproof:* Refuted when LDAP and DNS queries for domain controller discovery return no DC hostnames and the NetBIOS name query returns no response.
 
 ## Technology / Framework Considerations
 
@@ -189,14 +217,53 @@ Discard when the tester bound with a valid domain account: the reconnaissance gu
 Discard when the report cites event 1644 volume or request counts alone: the guide describes 1644 as logging expensive or inefficient queries and treats volume spikes as a workload observation to be correlated. It survives when the same events show unusual search filters targeting sensitive attributes such as admincount.
 
 *Disproof:* Would be wrong for a small forest where any 1644 event is anomalous, since the baseline volume would not make the spike benign.
+**Hypothesis:** A successful anonymous LDAP query is not expected behaviour; discard the enumeration finding when the bind only succeeded with supplied credentials.
+- Invalidated by: Would be wrong in a forest that permits anonymous binds by policy, where the same query without credentials is the anomaly.
+- **Rejection rule:** A successful anonymous LDAP query is not expected behaviour; discard the enumeration finding when the bind only succeeded with supplied credentials.
+
+**Hypothesis:** A high volume of LDAP queries on a domain controller is a capacity signal, not enumeration evidence, unless the filters are unusual.
+- Invalidated by: Would be wrong for a small forest where any 1644 event is anomalous, since the baseline volume would not make the spike benign.
+- **Rejection rule:** A high volume of LDAP queries on a domain controller is a capacity signal, not enumeration evidence, unless the filters are unusual.
+
+**Hypothesis:** LDAP entries returned to an authenticated user prove enumeration for anyone
+- Invalidated by: the anonymous bind returned no entries and the authenticated bind returned the directory, so enumeration required credentials
+- **Rejection rule:** authenticated LDAP access is not public enumeration; require an anonymous or low-privilege bind to return the entries claimed
+
+**Hypothesis:** A search filter that returns entries proves the filter is injectable
+- Invalidated by: both forms returned the same entries, so the filter was treated as data and not as injected syntax
+- **Rejection rule:** a returning search filter is not injection; require the unescaped form to return different entries than the escaped control
 
 ## Validation
+
+**A more advanced LDAP enumeration carried out with BloodHound proves enumeration when the tool collects the graph that manual queries miss.**
+
+Test procedure: record the graph edges with no collection as the baseline, then collect with BloodHound and compare the edges against the baseline and against a single manual query as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Edges that appear only after BloodHound collection show advanced enumeration.
+
+*Disproof:* Refuted when BloodHound collection adds no edges beyond a single manual query and the graph matches the baseline, so advanced enumeration did not occur. The distinguishing check is the collected graph versus the baseline.
+
+**The ldeep tool that enumerates essential information like delegations, groups, machines, trusts, users proves LDAP enumeration when the tool returns directory data without manual queries.**
+
+Test procedure: record the directory contents with no tool as the baseline, then run ldeep and compare the returned delegations and users against the baseline and against a no-tool query as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Essential information that returns only through ldeep shows enumeration.
+
+*Disproof:* Refuted when ldeep returns no delegations, groups or users and the result matches the baseline with no tool, so enumeration did not occur. The distinguishing check is the ldeep output versus the baseline.
+
+**Anonymous LDAP bind to rootDSE is proved by binding anonymously and receiving rootDSE attributes such as namingContexts and server DNS names.**
+
+Mechanism: an anonymous LDAP bind that succeeds and returns rootDSE attributes discloses naming contexts, supported controls and the server DNS name in the LDAP response. Record the full request and response pair, including the LDAP search base, filter, and returned attributes, so the finding can be rechecked from the evidence alone. Compare the returned entries against a baseline query for a known object. Boundary of the rule: if the LDAP query returns no entries or requires authentication that the probe did not supply, the described enumeration is not present on this target.
+
+*Disproof:* Refuted when the anonymous bind is rejected with an LDAP error and no rootDSE attributes are returned, while an authenticated bind with valid credentials succeeds.
 
 **An anonymous LDAP enumeration finding requires both a successful anonymous bind and a SearchRequest whose filter returns directory entries; a successful bind alone returns no entries and is not enumeration.**
 
 The bind establishes the connection's authentication state; the search returns the directory data. RFC 4511 makes the search result conditional on the filter evaluating true for an entry, and the ldapsearch manual describes the same two-step operation: connect, bind, then perform a search. A test that stops after the bind proves only that the server accepted the authentication choice. Record the base DN, scope, filter, requested attributes, and the returned entries. If the server returns an empty result, a size-limit error, or only the rootDSE metadata, the evidence supports a bind or discovery observation but not anonymous directory enumeration.
 
 *Disproof:* The enumeration finding fails when the client only completed a bind, when the search returned no entries or only rootDSE metadata, or when the server rejected the search with a size-limit or access-control error.
+
+**LDAP query enumeration of userPrincipalName and servicePrincipalName is proved by an LDAP search that returns those attributes for domain users.**
+
+Mechanism: LDAP searches filtered on userPrincipalName or servicePrincipalName return the principal names of domain users and service accounts, enumerating LDAP directory objects. Record the full request and response pair, including the LDAP search base, filter, and returned attributes, so the finding can be rechecked from the evidence alone. Compare the returned entries against a baseline query for a known object. Boundary of the rule: if the LDAP query returns no entries or requires authentication that the probe did not supply, the described enumeration is not present on this target.
+
+*Disproof:* Refuted when the LDAP search returns no entries for userPrincipalName or servicePrincipalName and the filter is rejected, so no principal enumeration is exposed.
 
 **The paged-results control lets the server choose how many entries one search sequence returns and echoes its own estimate of the whole result set back in the searchResultDone control, so an LDAP subtree walk that reads neither the echoed size nor the cookie stops on a server-chosen cap while looking exactly like a complete walk, and only re-issuing the identical baseObject and filter at a second page size tells the two apart.**
 
@@ -217,6 +284,7 @@ Not yet researched.
 - **attack.mitre.org** (taxonomy)
   - <https://attack.mitre.org/techniques/T1087/002/>
 - **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/>
   - <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/4e638665-f466-4597-93c4-12f2ebfabab5>
   - <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/96f7b086-1ca3-4764-9a08-33f8f7a543db>
   - <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-signing>

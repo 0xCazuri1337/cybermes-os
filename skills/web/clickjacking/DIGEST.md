@@ -2,7 +2,7 @@
 # Clickjacking / UI Redressing
 
 > surface: `client` · CWE: 1021 · OWASP: A05:2021
-> maturity: **mature** — 16 items, 11 supported, 5 FP rules, 1 chains
+> maturity: **mature** — 23 items, 23 supported, 10 FP rules, 1 chains
 
 A foreign page can frame and overlay the target so the user's click means something they did not intend.
 
@@ -25,6 +25,27 @@ A foreign page can frame and overlay the target so the user's click means someth
 - **A click-redress that does not need a full overlay works by leaving an HTML tag unclosed, so the victim's click on the visible control is parsed as a submit of an attacker-controlled form.**  
   `high_confidence` · score 0.9265 · disproved by: If the returned HTML has the injected attribute and tag balanced by the application's own sanitiser, so that no injected element becomes an ancestor of the page's real form, the technique does not work. Concretely: replay the payload and confirm the attacker `action` is not an ancestor-form target and that clicking the visible control submits to the application's own endpoint, with no request to the attacker's host.
   sources: <https://security.googleblog.com/2011/05/website-security-for-webmasters.html> · <https://github.blog/engineering/platform-security/githubs-csp-journey/>
+- **Framing a login, password-reset or payment-confirmation page is the clickjacking case that causes loss, because the frame-buster, frame-ancestors and SameSite defences are built for embedded-page redress and the real impact comes from the user's action completing inside the active session.**  
+  `high_confidence` · score 0.8355 · disproved by: The claim is wrong, and the framing is not a clickjacking finding, if the framed page performs no state change on click (a pure read or search page); the sensitive action requires re-authentication or a second factor that cannot be satisfied by the single overlaid click; the response denies framing outright through X-Frame-Options or a frame-ancestors directive that excludes the testing origin, which makes the overlay impossible; or the frame is same-origin with the attacker page, which is a scripting bug, not UI redress. Name the state change in the report or the item is a hardening note.
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html> · <https://securelist.com/vulnerabilities-and-exploits-in-q2-2026/121091/>
+- **SVG filters can leak pixels across origins in violation of SOP. Using `feBlend`/`feComposite` as logic gates, an attacker iframe can process underlying page pixels (e.g., Google Docs text exfiltration PoC, $3,133.70 bounty) and drive a clickjacking chain even on pages that *allow* framing, or on non-frame targets via HTML injection where CSS is the only scriptless primitive. DIGEST has no SVG/filter or pixel-leak variant.**  
+  `supported` · score 0.7125 · disproved by: ** Place the SVG-filter PoC over the target. If the filter cannot read underlying pixels (no exfiltrated text / no logic-gate output) in current browsers, or `Intersection Observer v2` detection / framing headers block the overlay, the SVG variant does not reproduce.
+  sources: <https://clickjacktest.com/blog/double-clickjacking> · <https://www.theregister.com/security/2025/12/05/novel-clickjacking-attack-relies-on-css-and-svg/2243317>
+- **Per HTML spec, local frames inherit the origin of the creating document. An attacker can create a local frame that is treated as same-origin with a trusted page, bypassing origin-based content blockers / framing checks that extract origin from `src` alone. Distinct from DIGEST's SAMEORIGIN-intermediate-frame bypass (which needs a real same-origin intermediate page).**  
+  `supported` · score 0.7125 · disproved by: ** Create a local frame via the trusted document and test whether blocker/policy checks treat it as the trusted origin. If the frame is treated as opaque/cross-origin (blocked or isolated) and cannot reach the parent DOM, the inherited-origin bypass does not reproduce.
+  sources: <https://ar5iv.labs.arxiv.org/html/2506.00317> · <https://www.theregister.com/security/2025/12/05/novel-clickjacking-attack-relies-on-css-and-svg/2243317>
+
+## Test
+
+- **A web application that does not restrict frame objects lets an attacker embed the page in an iframe for clickjacking, because the response lacks X-Frame-Options and frame-ancestors controls.**  
+  `high_confidence` · score 0.924 · disproved by: Refuted when the page is blocked from framing and the response matches the baseline with a deny header, so clickjacking was prevented. The distinguishing check is the iframe rendering result versus the baseline.
+  sources: <https://cwe.mitre.org/data/definitions/1021.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html>
+- **A clickjacking test is proven when an invisible actionable page in an iframe is overlaid on a decoy page, because the user's click lands on the hidden target action.**  
+  `high_confidence` · score 0.924 · disproved by: Refuted when the overlay click does not trigger the action and matches the frame-blocked control, so framing was blocked. The distinguishing check is the overlay action result versus the baseline.
+  sources: <https://cwe.mitre.org/data/definitions/1021.html> · <https://portswigger.net/web-security/clickjacking>
+- **Clickjacking via missing X-Frame-Options is proved by framing the target page in an iframe from a cross-origin page and observing the page renders.**  
+  `high_confidence` · score 0.924 · disproved by: Refuted when the page returns X-Frame-Options: DENY or SAMEORIGIN and cross-origin framing is blocked in the browser.
+  sources: <https://cwe.mitre.org/data/definitions/1021.html> · <https://portswigger.net/web-security/clickjacking>
 
 ## Validation
 
@@ -40,6 +61,9 @@ A foreign page can frame and overlay the target so the user's click means someth
 
 ## Fp Rule
 
+- **Reject a clickjacking finding until it is distinguished from the adjacent behaviour this class also covers. "Framing a login, password-reset or payment-confirmation page is the clickjacking case that causes loss, because the frame-buster, frame-ancestors and SameSite defences are built for embedded-page redress and the real impact comes from the..." and "A clickjacking finding is validated only by a differential browser render showing a cross-origin frame actually loaded and a decoy click landing on a framed state-changing control, not by the absence of a frame-protective header." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**  
+  `high_confidence` · score 0.894 · disproved by: This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "A clickjacking finding is validated only by a differential browser ren" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+  sources: <https://blog.cloudflare.com/custom-headers-for-pages/> · <https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html>
 - **This LOOKS like clickjacking (an iframe embeds an authenticated page) but is actually a benign same-origin embed, separated by the frame's document being same-origin with the embedding page.**  
   `high_confidence` · score 0.874 · disproved by: Disproof of the FP verdict: the framed document's origin differs from the embedder's (different host, or different scheme/port), or the framed document can reach into the parent document. Either observation makes the embed cross-origin and the finding real, so this is not a same-origin benign embed. Conversely, a strictly same-origin frame with no parent-DOM reach is confirmed benign.
   sources: <https://github.blog/engineering/platform-security/githubs-csp-journey/> · <https://www.crowdstrike.com/blog/kovter-killer-how-to-remediate-the-apt-of-clickjacking/>
@@ -53,6 +77,27 @@ A foreign page can frame and overlay the target so the user's click means someth
   `high_confidence` · score 0.838 · disproved by: It IS protection when frame-ancestors or an equivalent X-Frame-Options value is actually present and non-permissive; it is NOT when the policy relies on default-src or frame-src alone, since the spec states explicitly that an absent frame-ancestors leaves the resource framable from anywhere.
   sources: <https://tomcat.apache.org/tomcat-9.0-doc/config/filter.html> · <https://www.w3.org/TR/CSP2/>
 
+## Evidence
+
+- **A convincing observation for this class is: Adjacent behaviour that produces the same observable result: A clickjacking finding is validated only by a differential browser render showing a cross-origin frame actually loaded and a decoy click landing on a framed state-changing control, not by the absence of a frame-protective header.**  
+  `high_confidence` · score 0.839 · disproved by: Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (clickjacking.fp_rule.auto.derived) states the full boundary.
+  sources: <https://blog.cloudflare.com/custom-headers-for-pages/> · <https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html>
+
+## Variant
+
+- **Clickjacking via missing CSP frame-ancestors is a variant where no frame-ancestors directive allows any site to frame the page for clickjacking.**  
+  `high_confidence` · score 0.924 · disproved by: Refuted when the CSP frame-ancestors directive lists only self and cross-origin framing is blocked by the browser.
+  sources: <https://cwe.mitre.org/data/definitions/1021.html> · <https://portswigger.net/web-security/clickjacking>
+- **UI redress clickjacking is a variant where a transparent iframe overlays the target page so a click intended for the malicious site hits the framed target.**  
+  `high_confidence` · score 0.924 · disproved by: Refuted when the target page cannot be framed cross-origin and the overlay page shows no framed content.
+  sources: <https://cwe.mitre.org/data/definitions/1021.html> · <https://portswigger.net/web-security/clickjacking>
+- **A clickjacking variant overlays a transparent iframe on a decoy page, so the victim's click lands on the hidden framed application while the visible page shows unrelated content.**  
+  `high_confidence` · score 0.894 · disproved by: Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the framed page refuses to load in the overlay or returns a framing denial, showing the overlay cannot capture the click.
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html> · <https://portswigger.net/web-security/clickjacking>
+- **A clickjacking variant bypasses frame-busting scripts through the HTML5 iframe sandbox attribute, which inhibits the frame buster's behaviour while allowing functionality within the framed page.**  
+  `high_confidence` · score 0.894 · disproved by: Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the sandboxed iframe is still navigated away by the frame buster and matches the unsandboxed baseline, showing the sandbox did not inhibit the protection.
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html> · <https://portswigger.net/web-security/clickjacking>
+
 ## Bypass
 
 - **X-Frame-Options SAMEORIGIN is defeated by an intermediate same-origin frame nested inside an attacker page, because it matches only the top-level document's location, whereas a per-ancestor check inspects every ancestor in the chain.**  
@@ -64,3 +109,19 @@ A foreign page can frame and overlay the target so the user's click means someth
 - **Hypothesis:** The response sets X-Frame-Options but no CSP frame-ancestors, therefore framing protection is incomplete
   - **Invalidated by:** The legacy header cannot express a per-path allowlist and is the intended control where frame-ancestors is absent; the frame was refused. The pairing of both headers is the normal defensive configuration, not a missing one
   - **Rule:** X-Frame-Options without frame-ancestors is the COMMON hardened configuration - frame-ancestors has patchy support, so operators set both. Treat it as a finding only when the framed document actually renders cross-origin
+
+- **Hypothesis:** This LOOKS like clickjacking (an iframe embeds an authenticated page) but is actually a benign same-origin embed, separated by the frame's document being same-origin with the embedding page.
+  - **Invalidated by:** Disproof of the FP verdict: the framed document's origin differs from the embedder's (different host, or different scheme/port), or the framed document can reach into the parent document. Either observation makes the embed cross-origin and the finding real, so this is not a same-origin benign embed. Conversely, a strictly same-origin frame with no parent-DOM reach is confirmed benign.
+  - **Rule:** This LOOKS like clickjacking (an iframe embeds an authenticated page) but is actually a benign same-origin embed, separated by the frame's document being same-origin with the embedding page.
+
+- **Hypothesis:** A frame-ancestors directive that appears in a meta element rather than a response header is not a defence, because the directive must be ignored in a policy defined via meta, so a scanner that parses the HTML and finds it has found nothing enforced.
+  - **Invalidated by:** It IS enforced when the same directive is also present in a real Content-Security-Policy response header, which takes precedence; it is NOT enforced when the meta-tag form is the only place it appears, in which case the page remains framable from any origin and the finding stands. The related server-side gap is that a protection header added only on success responses is missing from error and redirect responses.
+  - **Rule:** A frame-ancestors directive that appears in a meta element rather than a response header is not a defence, because the directive must be ignored in a policy defined via meta, so a scanner that parses the HTML and finds it has found nothing enforced.
+
+- **Hypothesis:** A Content-Security-Policy that defines default-src 'none' but omits frame-ancestors does not prevent framing, because frame-ancestors does not fall back to the default sources, so a hunter cannot treat a strict-looking policy as clickjacking protection.
+  - **Invalidated by:** It IS protection when frame-ancestors or an equivalent X-Frame-Options value is actually present and non-permissive; it is NOT when the policy relies on default-src or frame-src alone, since the spec states explicitly that an absent frame-ancestors leaves the resource framable from anywhere.
+  - **Rule:** A Content-Security-Policy that defines default-src 'none' but omits frame-ancestors does not prevent framing, because frame-ancestors does not fall back to the default sources, so a hunter cannot treat a strict-looking policy as clickjacking protection.
+
+- **Hypothesis:** An embeddable page is only a reportable clickjacking finding when the framed page exposes a state-changing or authenticating interaction an attacker would want to borrow; a framed page with no actionable controls is at most a low-severity hardening note.
+  - **Invalidated by:** It IS reportable when the framed page renders a delete, transfer, approval, or settings control reachable by the forced click; it is NOT when the framed resource is a public read-only view with no interactive elements, since nothing of value can be redressed and the missing control header carries no exploitation path.
+  - **Rule:** An embeddable page is only a reportable clickjacking finding when the framed page exposes a state-changing or authenticating interaction an attacker would want to borrow; a framed page with no actionable controls is at most a low-severity hardening note.

@@ -1,6 +1,6 @@
 # Methodology — Remote Monitoring and Management Abuse
 
-> Derived from 4 verified items. Regenerate with `python -m wks.methodgen --class exposed_rmm --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 17 verified items. Regenerate with `python -m wks.methodgen --class exposed_rmm --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** RMM agents are installed to bypass network controls, so their reachability and credential handling determine their risk.
 
@@ -41,6 +41,13 @@ _No verified validation items yet._ Derived from evidence only, so this section 
 ## 3. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**A legitimately installed RMM agent on a host is not compromise; discard the finding when no unauthorised deployment was shown.**
+
+Discard when the report rests on the tool being present and running: the joint advisory describes abuse of legitimate RMM software, and RMM agents are persistent by design, so installation alone cannot distinguish an administrator's tool from an attacker's. It survives when the agent was installed during the engagement window, or connects to attacker-controlled relay infrastructure.
+
+- *Disproof:* Would be wrong where the installed agent version is one of the known-vulnerable builds and is internet-reachable, since that is an exposure in itself.
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-025a); [netlas.io](https://netlas.io/blog/weaponized_rmm/)
 
 **An internet-exposed ScreenConnect instance is only exploitable below 23.9.8; a patched instance with MFA is not a finding.**
 

@@ -299,3 +299,31 @@ same order (`eval/test_priority_maturity_reconcile.py` asserts it).
 `*.gitbook.io`, `*.readthedocs.io` and static hosts are filtered out of the
 publisher count. Five such hosts are in the `source` table as leads; no active
 item cites one.
+
+
+## OMH plan is the primary planning layer (R42, mandatory)
+
+For hunting, learning, and system-improvement work, the PRIMARY way to plan is the
+OMH plan skill (`omh-plan`) + a declared `omh_todo` checklist — before any delegate,
+wave, or code change starts. Rules:
+
+- Declare the todo list FIRST (numbered, delivery order, exactly one `active`), then work.
+- Advance it as items complete; reconcile it every wave — a completion claim in chat
+  while the checklist shows open items is a contradiction.
+- Use the OMH skill that fits the work (plan for planning, research/measure skills for
+  evidence, verify gates before claiming done) — OMH shapes the plan; the WKS
+  gates above still judge the work.
+- The plan artifact lives in `research/` (e.g. elite-system-plan.md) and is the
+  durable record the checklist points at.
+
+
+## Elite law (added 2026-11-04, score 84 -> 95+ program)
+
+- `Hunt X` runs the full pipeline Recon -> Learn -> Hunt -> Validate -> Report with a
+  FRESH `--hunt-id` per run and `--allow recon --allow probe` preflight; reusing an id
+  is refused (R47). Assert results on `db/wks.db`, never the summary (R45).
+- No readiness number is claimed without a held-out hunt on a fresh target (R44) and,
+  for final claims, an independent peer rating (R46).
+- Every item carries a class-unique verified quote (R43); every finding passes the
+  7-question gate before `report_ready` (R48). Calibration docs and playbooks live in
+  `knowledge/materials/calibration/` and `knowledge/materials/playbooks/`.

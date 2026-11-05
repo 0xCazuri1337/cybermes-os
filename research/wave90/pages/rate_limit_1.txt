@@ -1,0 +1,334 @@
+(() => {
+ const KEY = "ui-mode";
+ const media = window.matchMedia("(prefers-color-scheme: dark)");
+ const isPref = (v) => v === "light" || v === "dark" || v === "auto";
+
+ const readPref = () => {
+ try {
+ const v = localStorage.getItem(KEY);
+ return isPref(v) ? v : "auto";
+ } catch {
+ return "auto";
+ }
+ };
+
+ const resolveMode = (pref) =>
+ pref === "light" || pref === "dark"
+ ? pref
+ : media.matches
+ ? "dark"
+ : "light";
+
+ const applyTheme = () => {
+ const root = document.documentElement;
+ const pref = readPref();
+ const mode = resolveMode(pref);
+ // data-mode drives Nimbus dark-mode CSS; data-theme is kept for
+ // any ported component CSS that still keys off Starlight's attribute.
+ if (mode === "dark") root.setAttribute("data-mode", "dark");
+ else root.removeAttribute("data-mode");
+ root.setAttribute("data-theme", mode);
+ root.style.colorScheme = mode;
+ // Drive the toggle icon from the root attribute (set here, pre-paint)
+ // so it never flashes the SSR default before the toggle script loads.
+ root.setAttribute("data-nb-pref", pref); // selected preference
+ root.setAttribute("data-nb-state", mode); // resolved (light/dark)
+ };
+
+ applyTheme();
+ document.addEventListener("astro:after-swap", applyTheme);
+ // Live OS changes only move the page when the user is following the
+ // system (auto). An explicit light/dark choice is left untouched.
+ media.addEventListener("change", () => {
+ if (readPref() === "auto") applyTheme();
+ });
+
+ // Cross-tab sync.
+ window.addEventListener("storage", (e) => {
+ if (e.key === KEY) applyTheme();
+ });
+
+ window.__nbApplyTheme = applyTheme;
+ })();
+ 
+ [data-nb-cli-control]:not([data-nb-cli-ready]) [data-nb-cli-toggle] {
+ transition: none !important;
+ }
+
+ [data-nb-cli-preference-scope] [data-nb-cli-variant="cf"] {
+ display: none;
+ }
+
+ html[data-nb-cli-preference="cf"]
+ [data-nb-cli-preference-scope]
+ [data-nb-cli-variant="wrangler"] {
+ display: none;
+ }
+
+ html[data-nb-cli-preference="cf"]
+ [data-nb-cli-preference-scope]
+ [data-nb-cli-variant="cf"] {
+ display: block;
+ }
+ 
+ (() => {
+ const root = document.documentElement;
+ const isPreference = (value) => value === "wrangler" || value === "cf";
+ const readStoredPreference = () => {
+ try {
+ const stored = localStorage.getItem("ui-cli-preference");
+ return isPreference(stored) ? stored : undefined;
+ } catch {
+ return undefined;
+ }
+ };
+ const readDefault = (pathname) =>
+ pathname === "/cf" || pathname.startsWith("/cf/") ? "cf" : "wrangler";
+ const resolvePreference = (pathname) => {
+ if (isPreference(window.__nbCliPreferenceOverride)) {
+ return window.__nbCliPreferenceOverride;
+ }
+ const stored = readStoredPreference();
+ if (stored) return stored;
+ return readDefault(pathname);
+ };
+
+ if (!root.dataset.nbCliPreference) {
+ root.dataset.nbCliPreference = resolvePreference(location.pathname);
+ }
+
+ if (!window.__nbCliPreferenceBound) {
+ document.addEventListener("astro:before-swap", (event) => {
+ const newRoot = event.newDocument.documentElement;
+ newRoot.dataset.nbCliPreference = resolvePreference(event.to.pathname);
+ });
+ window.__nbCliPreferenceBound = true;
+ }
+ })();
+ Rate limiting rules · Cloudflare Web Application Firewall (WAF) docs {"@context":"https://schema.org","@type":"TechArticle","@id":"https://developers.cloudflare.com/waf/rate-limiting-rules/#page","headline":"Rate limiting rules","description":"Define rate limits for requests matching an expression and the action when limits are reached.","url":"https://developers.cloudflare.com/waf/rate-limiting-rules/","inLanguage":"en","image":"https://developers.cloudflare.com/waf/rate-limiting-rules/og.png?v=55b209a0deb92182","dateModified":"2026-08-25","publisher":{"@type":"Organization","name":"Cloudflare","description":"One platform for your apps, agents, and workforce. Build, secure, and scale without managing infrastructure","url":"https://www.cloudflare.com/","sameAs":["https://github.com/cloudflare","https://www.linkedin.com/company/cloudflare","https://x.com/cloudflare"],"logo":{"@type":"ImageObject","url":"https://developers.cloudflare.com/logo.svg"},"address":{"@type":"PostalAddress","streetAddress":"101 Townsend St","addressLocality":"San Francisco","addressRegion":"CA","postalCode":"94107","addressCountry":"US"},"contactPoint":[{"@type":"ContactPoint","contactType":"Customer Support","url":"https://support.cloudflare.com/","availableLanguage":["English"]},{"@type":"ContactPoint","contactType":"Sales","url":"https://www.cloudflare.com/contact/","availableLanguage":["English"]}]},"isPartOf":{"@type":"WebSite","@id":"https://developers.cloudflare.com/#website","name":"Cloudflare Docs","url":"https://developers.cloudflare.com/"}} var e=null;async function t(e){let{query:t,limit:n=5}=e,r=await fetch(`https://ai-search.developers.cloudflare.com/api/ai-search/search`,{method:`POST`,headers:{"Content-Type":`application/json`,Accept:`application/json`,"cf-ai-search-source":`snippet-search`},body:JSON.stringify({messages:[{role:`user`,content:t}],stream:!1,ai_search_options:{retrieval:{metadata_only:!0,max_num_results:Math.min(Math.max(1,n),20)}}})});if(!r.ok)throw Error(`Search failed: ${r.status} ${r.statusText}`);let i=await r.json();if(!i.success||!i.result)throw Error(i.error??`Search returned an invalid response`);return i.result.chunks.map(({item:e})=>({title:e.metadata?.title??`Untitled`,url:e.key,snippet:e.metadata?.description??``}))}async function n(t){if(e)return e;let n=await fetch(`https://developers.cloudflare.com/llms.txt`);if(!n.ok)throw Error(`Failed to fetch directory: ${n.status} ${n.statusText}`);let r=await n.text(),i=[],a=``;for(let e of r.split(`
+`)){let t=/^##\s+(.+)$/.exec(e);if(t){a=t[1].trim();continue}let n=/^-\s+\[([^\]]+)\]\(([^)]+)\)(?::\s+(.*))?$/.exec(e);if(n){let e=n[1].trim(),t=n[2].trim().replace(/\/llms\.txt$/,`/`),r=(n[3]??``).trim();i.push({name:e,url:t,description:r,group:a})}}return e=i,i}function r(){if(!(`modelContext`in navigator)||!navigator.modelContext)return;let e=new AbortController,{signal:r}=e;navigator.modelContext.registerTool({name:`search`,title:`Search Cloudflare Docs`,description:`Full-text search across Cloudflare developer documentation. Returns matching pages with titles, URLs, and content snippets. Use this to find documentation on any Cloudflare product or feature.`,inputSchema:{type:`object`,properties:{query:{type:`string`,description:`The search query`},limit:{type:`integer`,description:`Maximum number of results to return (1–20, default 5)`,default:5,minimum:1,maximum:20}},required:[`query`]},execute:t,annotations:{readOnlyHint:!0}},{signal:r}),navigator.modelContext.registerTool({name:`list-directories`,title:`List Cloudflare Docs Products`,description:`Returns a list of all Cloudflare products available in the developer documentation, including each product's name, docs URL, short description, and category group. Use this to discover what products exist before searching or navigating.`,inputSchema:{type:`object`,properties:{}},execute:n,annotations:{readOnlyHint:!0}},{signal:r}),document.addEventListener(`astro:before-swap`,()=>{e.abort()},{once:!0})}document.addEventListener(`astro:page-load`,r),document.readyState===`loading`?document.addEventListener(`DOMContentLoaded`,r):r(); .medium-zoom-overlay{opacity:0;will-change:opacity;transition:opacity .3s;position:fixed;inset:0}.medium-zoom--opened .medium-zoom-overlay{cursor:pointer;cursor:zoom-out;opacity:1}.medium-zoom-image{cursor:pointer;cursor:zoom-in;transition:transform .3s cubic-bezier(.2,0,.2,1)!important}.medium-zoom-image--hidden{visibility:hidden}.medium-zoom-image--opened{cursor:pointer;cursor:zoom-out;will-change:transform;position:relative}@media (prefers-reduced-motion:reduce){.medium-zoom-image,.medium-zoom-overlay{transition:none!important}}
+.banner-card[data-astro-cid-feslum5t]{border:1px solid color-mix(in oklch, var(--_c) 25%, transparent);background:var(--_t)}.banner-card-body[data-astro-cid-feslum5t] p{margin:0}.banner-card-body[data-astro-cid-feslum5t] p+p{margin-top:.375rem}.banner-card-body[data-astro-cid-feslum5t] a{text-underline-offset:2px;text-decoration:underline}.banner-card-body[data-astro-cid-feslum5t] code:not(:where(pre *)){font-family:var(--nb-font-mono);background:color-mix(in oklch, var(--_c) 10%, transparent);border:1px solid color-mix(in oklch, var(--_c) 15%, transparent);border-radius:.25rem;padding:.0625rem .3125rem;font-size:.8125em}.nb-scroll-track[data-astro-cid-yfiougcv]{stroke:var(--nb-border)}.nb-scroll-progress[data-astro-cid-yfiougcv]{stroke:var(--nb-primary);stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1px}
+.aside-card[data-astro-cid-znle5jil]{border:1px solid color-mix(in oklch, var(--_c) 25%, transparent);background:var(--_t)}.aside-card[data-astro-cid-znle5jil]>:first-child,.aside-card[data-astro-cid-znle5jil]>:last-child>:first-child{color:var(--_c)}.aside-card-body[data-astro-cid-znle5jil]{color:var(--nb-foreground)}.aside-card-body[data-astro-cid-znle5jil] p{margin:0}.aside-card-body[data-astro-cid-znle5jil] p+p{margin-top:.375rem}.aside-card-body[data-astro-cid-znle5jil] a{text-underline-offset:2px;text-decoration:underline}.aside-card-body[data-astro-cid-znle5jil] code:not(:where(pre *)){font-family:var(--nb-font-mono);background:color-mix(in oklch, var(--_c) 10%, transparent);border:1px solid color-mix(in oklch, var(--_c) 15%, transparent);border-radius:.25rem;padding:.0625rem .3125rem;font-size:.8125em}.aside-card-body[data-astro-cid-znle5jil] strong{color:inherit;font-weight:600}.aside-card-body[data-astro-cid-znle5jil] .astro-code{margin:.75rem 0}
+[data-nb-collapsible-trigger][data-nb-state=open] [data-nb-caret]{rotate:90deg}[data-nb-sidebar-hidden]{display:none}
+.file-tree[data-astro-cid-mo2qcc7j]{font-family:var(--nb-font-mono);background:var(--nb-card);box-shadow:0 0 0 1px var(--nb-border);border-radius:.5rem;margin:1rem 0;padding:.75rem 1rem;font-size:.875rem;line-height:1}.file-tree[data-astro-cid-mo2qcc7j] p{margin:0;display:inline}.file-tree[data-astro-cid-mo2qcc7j] ul{margin:0;padding:0 0 0 1.25rem;list-style:none}.file-tree[data-astro-cid-mo2qcc7j]>ul{padding-left:0}.file-tree[data-astro-cid-mo2qcc7j] ul ul{position:relative}.file-tree[data-astro-cid-mo2qcc7j] ul ul:before{content:"";background:var(--nb-border);pointer-events:none;width:1px;position:absolute;top:0;bottom:.25rem;left:.4375rem}.file-tree[data-astro-cid-mo2qcc7j] li{color:var(--nb-foreground);margin:0;padding-top:.0625rem;padding-bottom:.0625rem;position:relative}.file-tree[data-astro-cid-mo2qcc7j] details{margin:0}.file-tree[data-astro-cid-mo2qcc7j] summary{cursor:pointer;user-select:none;border-radius:.375rem;align-items:center;gap:.5rem;margin:0 -.375rem;padding:.3125rem .375rem;list-style:none;transition:background .12s;display:flex}.file-tree[data-astro-cid-mo2qcc7j] summary::-webkit-details-marker{display:none}.file-tree[data-astro-cid-mo2qcc7j] summary::marker{content:"";display:none}.file-tree[data-astro-cid-mo2qcc7j] summary:hover{background:var(--nb-accent)}.file-tree[data-astro-cid-mo2qcc7j] [data-file]{cursor:default;border-radius:.375rem;align-items:center;gap:.5rem;margin:0 -.375rem;padding:.3125rem .375rem;display:flex}.file-tree[data-astro-cid-mo2qcc7j] .ft-chev{width:.875rem;height:.875rem;color:var(--nb-muted-foreground);flex-shrink:0;transition:transform .15s}.file-tree[data-astro-cid-mo2qcc7j] details[open]>summary>.ft-chev{transform:rotate(90deg)}.file-tree[data-astro-cid-mo2qcc7j] .ft-icon{width:.875rem;height:.875rem;color:var(--nb-muted-foreground);flex-shrink:0}.file-tree[data-astro-cid-mo2qcc7j] .ft-sp{flex-shrink:0;width:.875rem}.file-tree[data-astro-cid-mo2qcc7j] .ft-label{white-space:nowrap;min-width:0}.file-tree[data-astro-cid-mo2qcc7j] strong{color:var(--nb-foreground);font-weight:600}.file-tree[data-astro-cid-mo2qcc7j] [data-placeholder]{color:var(--nb-muted-foreground);letter-spacing:.1em;align-items:center;gap:.5rem;margin:0 -.375rem;padding:.3125rem .375rem;display:flex}
+.steps[data-astro-cid-sfejetki]{--_start:var(--steps-start,1);counter-reset:step calc(var(--_start) - 1);margin:1.5rem 0}.steps[data-astro-cid-sfejetki] ol{counter-reset:step calc(var(--_start) - 1);margin:0;padding:0;list-style:none}.steps[data-astro-cid-sfejetki] ol>li,.steps[data-astro-cid-sfejetki] [data-step]{counter-increment:step;min-height:1.75rem;margin:0;padding-bottom:1.5rem;padding-left:2.5rem;position:relative}.steps[data-astro-cid-sfejetki] ol>li:last-child,.steps[data-astro-cid-sfejetki] [data-step]:last-child{padding-bottom:0}.steps[data-astro-cid-sfejetki] ol>li>*+*,.steps[data-astro-cid-sfejetki] [data-step]>*+*{margin-top:.5rem}.steps[data-astro-cid-sfejetki] ol>li:before,.steps[data-astro-cid-sfejetki] [data-step]:before{content:counter(step);background:var(--nb-accent);width:1.75rem;height:1.75rem;color:var(--nb-foreground);border:1px solid var(--nb-border-strong);z-index:1;border-radius:.5rem;place-items:center;font-size:.6875rem;font-weight:600;display:grid;position:absolute;top:0;left:0}.steps[data-astro-cid-sfejetki] ol>li:not(:last-child):after,.steps[data-astro-cid-sfejetki] [data-step]:not(:last-child):after{content:"";background:var(--nb-border);width:1.5px;position:absolute;top:1.75rem;bottom:0;left:calc(.875rem - .75px)}.steps[data-astro-cid-sfejetki] ol>li>p:first-child>strong:only-child{color:var(--nb-foreground)}.steps[data-astro-cid-sfejetki] ol>li>p{margin:0}
+summary[data-astro-cid-nziubcoq] p{margin:0;display:inline}
+.prose>.feature:not(.feature+.feature){border-top:none}.feature-description[data-astro-cid-xzyjxe2g] p{margin:0}.feature-description[data-astro-cid-xzyjxe2g] p+p{margin-top:.375rem}.feature-description[data-astro-cid-xzyjxe2g] a{color:var(--color-foreground);text-underline-offset:2px;text-decoration:underline #0000;transition:text-decoration-color .15s}.feature-description[data-astro-cid-xzyjxe2g] a:hover{text-decoration-color:currentColor}
+.glossary-tooltip[data-astro-cid-hklyqugd]{border-bottom:2px dashed var(--nb-border-strong);cursor:help}
+@media (forced-colors:active){[data-nb-cli-toggle][aria-pressed=true]{border:1px solid highlight}}
+ .tunnel-hostname-diagram[data-astro-cid-5m2ligw2]{--map-bg:light-dark(#fafafa,#0f0f10);--map-card:light-dark(#fff,#171719);--map-elevated:light-dark(#fafafa,#111113);--map-line:light-dark(#0000001f,#ffffff24);--map-text:light-dark(#171717,#f5f5f5);--map-strong:light-dark(#525252,#a3a3a3);--map-caption:light-dark(#737373,#a3a3a3);--map-brand:#f6821f;--map-tunnel:light-dark(#4f46e5,#818cf8);--map-gateway:light-dark(#0ea5e9,#38bdf8);--map-host:light-dark(#10b981,#34d399);border:1px solid var(--map-line);background:radial-gradient(circle, var(--map-line) 1px, transparent 1px), var(--map-bg);font-feature-settings:"cv02", "cv03", "cv04", "calt";-webkit-font-smoothing:antialiased;letter-spacing:-.01em;background-size:14px 14px;border-radius:12px;flex-direction:column;gap:12px;margin:1.25rem 0;padding:18px;font-family:Inter Variable,ui-sans-serif,system-ui,sans-serif;display:flex}.tunnel-hostname-diagram[data-astro-cid-5m2ligw2] a[data-astro-cid-5m2ligw2]{color:inherit;text-decoration:none}.flow[data-astro-cid-5m2ligw2]{flex-direction:column;align-items:center;gap:6px;margin:0;padding:0;list-style:none;display:flex}.flow-step[data-astro-cid-5m2ligw2]{width:100%;max-width:360px;display:block}.node-card[data-astro-cid-5m2ligw2]{border:1px solid var(--map-line);background:var(--map-card);color:var(--map-text);border-radius:10px;flex-direction:column;gap:8px;padding:12px 14px;display:flex;box-shadow:0 5px 14px #00000012}.node-header[data-astro-cid-5m2ligw2]{justify-content:center;align-items:center;gap:10px;display:flex}.node-title[data-astro-cid-5m2ligw2]{min-width:0;color:var(--map-text);letter-spacing:-.01em;font-size:14px;font-weight:600}a[data-astro-cid-5m2ligw2].node-title{transition:color .15s}a[data-astro-cid-5m2ligw2].node-title:hover{color:var(--map-brand)}.node-icon[data-astro-cid-5m2ligw2]{border-radius:7px;flex:none;justify-content:center;align-items:center;width:28px;height:28px;font-size:14px;font-weight:600;display:inline-flex}.node-icon[data-astro-cid-5m2ligw2] svg{fill:currentColor;width:18px;height:18px}.client-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-brand) 14%, transparent);color:var(--map-brand)}.gateway-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-gateway) 14%, transparent);color:var(--map-gateway)}.tunnel-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-tunnel) 14%, transparent);color:var(--map-tunnel)}.host-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-host) 14%, transparent);color:var(--map-host)}.node-caption[data-astro-cid-5m2ligw2]{color:var(--map-caption);text-align:center;margin:0;font-size:12px;line-height:1.5}.node-caption[data-astro-cid-5m2ligw2] code[data-astro-cid-5m2ligw2]{border:1px solid var(--map-line);background:var(--map-elevated);color:var(--map-text);white-space:nowrap;border-radius:5px;padding:1px 6px;font-family:Paper Mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;display:inline}.flow-connector[data-astro-cid-5m2ligw2]{color:var(--map-strong);flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:2px 0;display:flex}.connector-label[data-astro-cid-5m2ligw2]{color:var(--map-caption);font-family:Paper Mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:500;line-height:1}.connector-arrow[data-astro-cid-5m2ligw2]{color:var(--map-strong);font-size:18px;line-height:1}.pill-row[data-astro-cid-5m2ligw2]{flex-wrap:wrap;justify-content:center;gap:6px;display:flex}.token-pill[data-astro-cid-5m2ligw2]{border:1px solid color-mix(in srgb, var(--map-gateway) 35%, var(--map-line));background:color-mix(in srgb, var(--map-gateway) 6%, var(--map-card));border-radius:6px;align-items:center;padding:4px 10px;display:inline-flex}.token-pill[data-astro-cid-5m2ligw2] code[data-astro-cid-5m2ligw2]{color:var(--map-gateway);white-space:nowrap;background:0 0;border:0;padding:0;font-family:Paper Mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px}
+ .tunnel-hostname-diagram[data-astro-cid-5m2ligw2]{--map-bg:light-dark(#fafafa,#0f0f10);--map-card:light-dark(#fff,#171719);--map-elevated:light-dark(#fafafa,#111113);--map-line:light-dark(#0000001f,#ffffff24);--map-text:light-dark(#171717,#f5f5f5);--map-strong:light-dark(#525252,#a3a3a3);--map-caption:light-dark(#737373,#a3a3a3);--map-brand:#f6821f;--map-tunnel:light-dark(#4f46e5,#818cf8);--map-gateway:light-dark(#0ea5e9,#38bdf8);--map-host:light-dark(#10b981,#34d399);border:1px solid var(--map-line);background:radial-gradient(circle, var(--map-line) 1px, transparent 1px), var(--map-bg);font-feature-settings:"cv02", "cv03", "cv04", "calt";-webkit-font-smoothing:antialiased;letter-spacing:-.01em;background-size:14px 14px;border-radius:12px;flex-direction:column;gap:12px;margin:1.25rem 0;padding:18px;font-family:Inter Variable,ui-sans-serif,system-ui,sans-serif;display:flex}.tunnel-hostname-diagram[data-astro-cid-5m2ligw2] a[data-astro-cid-5m2ligw2]{color:inherit;text-decoration:none}.flow[data-astro-cid-5m2ligw2]{flex-direction:column;align-items:center;gap:6px;margin:0;padding:0;list-style:none;display:flex}.flow-step[data-astro-cid-5m2ligw2]{width:100%;max-width:360px;display:block}.node-card[data-astro-cid-5m2ligw2]{border:1px solid var(--map-line);background:var(--map-card);color:var(--map-text);border-radius:10px;flex-direction:column;gap:8px;padding:12px 14px;display:flex;box-shadow:0 5px 14px #00000012}.node-header[data-astro-cid-5m2ligw2]{justify-content:center;align-items:center;gap:10px;display:flex}.node-title[data-astro-cid-5m2ligw2]{min-width:0;color:var(--map-text);letter-spacing:-.01em;font-size:14px;font-weight:600}a[data-astro-cid-5m2ligw2].node-title{transition:color .15s}a[data-astro-cid-5m2ligw2].node-title:hover{color:var(--map-brand)}.node-icon[data-astro-cid-5m2ligw2]{border-radius:7px;flex:none;justify-content:center;align-items:center;width:28px;height:28px;font-size:14px;font-weight:600;display:inline-flex}.node-icon[data-astro-cid-5m2ligw2] svg{fill:currentColor;width:18px;height:18px}.client-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-brand) 14%, transparent);color:var(--map-brand)}.gateway-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-gateway) 14%, transparent);color:var(--map-gateway)}.tunnel-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-tunnel) 14%, transparent);color:var(--map-tunnel)}.host-icon[data-astro-cid-5m2ligw2]{background:color-mix(in srgb, var(--map-host) 14%, transparent);color:var(--map-host)}.node-caption[data-astro-cid-5m2ligw2]{color:var(--map-caption);text-align:center;margin:0;font-size:12px;line-height:1.5}.node-caption[data-astro-cid-5m2ligw2] code[data-astro-cid-5m2ligw2]{border:1px solid var(--map-line);background:var(--map-elevated);color:var(--map-text);white-space:nowrap;border-radius:5px;padding:1px 6px;font-family:Paper Mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;display:inline}.flow-connector[data-astro-cid-5m2ligw2]{color:var(--map-strong);flex-direction:column;justify-content:center;align-items:center;gap:2px;padding:2px 0;display:flex}.connector-label[data-astro-cid-5m2ligw2]{color:var(--map-caption);font-family:Paper Mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px;font-weight:500;line-height:1}.connector-arrow[data-astro-cid-5m2ligw2]{color:var(--map-strong);font-size:18px;line-height:1}.pill-row[data-astro-cid-5m2ligw2]{flex-wrap:wrap;justify-content:center;gap:6px;display:flex}.token-pill[data-astro-cid-5m2ligw2]{border:1px solid color-mix(in srgb, var(--map-gateway) 35%, var(--map-line));background:color-mix(in srgb, var(--map-gateway) 6%, var(--map-card));border-radius:6px;align-items:center;padding:4px 10px;display:inline-flex}.token-pill[data-astro-cid-5m2ligw2] code[data-astro-cid-5m2ligw2]{color:var(--map-gateway);white-space:nowrap;background:0 0;border:0;padding:0;font-family:Paper Mono,ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:11px}
+ Skip to content Documentation Index Fetch the complete documentation index at: https://developers.cloudflare.com/waf/llms.txt Use this file to discover all available pages before exploring further. Docs Directory API SDKs Changelog 
+ try {
+ const isLoggedIn = document.cookie.split(";").some((cookie) => {
+ return cookie.trim() === "__cf_logged_in=1";
+ });
+
+ if (isLoggedIn) {
+ document.currentScript?.parentElement?.classList.add("logged-in");
+ }
+ } catch {
+ /* ignore - keeps logged out state */
+ }
+ Search Ctrl K Log in Dashboard WAF / Overview Get started Concepts Traffic detections Overview Attack score Attack Signature Overview Analyze attack signatures Use attack signatures in Security Rules Fields Application Profiles Overview Get started Schema Profiles Analyze profile detections Enforce with Custom Rules Fields Leaked credentials Overview Get started Common API calls Terraform examples Example mitigation rules Malicious uploads Overview Get started Example rules Common API calls Terraform examples AI Security for Apps Overview Get started PII detection Unsafe and custom topic detection Prompt injection detection Token counting Example mitigation rules Log mode vs production mode Available fields Threat intelligence Overview Get started Example rules Available fields Bot score ↗︎ Custom rules Overview Create in the dashboard Create via API Create using Terraform ↗︎ Configure a rule with the Skip action Overview API examples Skip options Common use cases Allow traffic from IP addresses in allowlist only Allow traffic from search engine bots Allow traffic from specific countries only Block Microsoft Exchange Autodiscover requests Block requests by attack score Block Tor traffic Block traffic by geographical location Block traffic from specific countries Block Worker subrequests from other zones Build a sequence rule within custom rules Challenge bad bots Configure token authentication Exempt partners from Hotlink Protection Issue challenge for admin user in JWT claim based on attack score Require a specific cookie Require known IP addresses in site admin area Require specific HTTP headers Require specific HTTP ports Stop R-U-Dead-Yet? (R.U.D.Y.) attacks Update custom rules for customers or partners Custom rulesets Rate limiting rules Overview Request rate calculation Create in the dashboard Create via API Create using Terraform ↗︎ Find appropriate rate limit Rate limiting parameters Rule examples Best practices Troubleshooting Managed rules Overview Deploy in the dashboard Deploy via API Deploy using Terraform ↗︎ Troubleshooting Create exceptions Overview Add an exception in the dashboard Add an exception via API Log the payload of matched rules Overview Configure in the dashboard View the payload content in the dashboard Configure via API Store decrypted matched payloads in logs Command-line operations Overview Generate a key pair Decrypt the payload content Check for exposed credentials Deprecated Overview How it works Configure via API Configure using Terraform Test your configuration Monitor exposed credentials events Upgrade to leaked credentials detection Rulesets reference Cloudflare Managed Ruleset Cloudflare OWASP Core Ruleset Overview Concepts Evaluation example Configure in the dashboard Configure via API Configure in Terraform ↗︎ Cloudflare Exposed Credentials Check Managed Ruleset Deprecated Cloudflare Sensitive Data Detection Additional tools Lists Overview Custom lists Bulk Redirect Lists ↗︎ Managed Lists Create in the dashboard Use lists in expressions Lists API Overview JSON object Endpoints IP Access rules Overview Create a rule Parameters Actions Scrape Shield Overview Email Address Obfuscation Hotlink Protection User Agent Blocking Zone Lockdown Browser Integrity Check Enable security.txt ↗︎ Privacy Pass Replace insecure JS libraries Security Level Validation checks Account-level configuration Overview Custom rulesets Overview Use the dashboard Use the API Use Terraform ↗︎ Rate limiting rulesets Overview Create in the dashboard Create via API Create using Terraform ↗︎ Managed rulesets Overview Deploy in the dashboard Deploy via API Deploy using Terraform ↗︎ Create exceptions ↗︎ Analytics Security Analytics Security Events Security features interoperability Reference Alerts Phases Legacy features WAF managed rules (previous version) Overview Troubleshooting WAF managed rules upgrade Rate Limiting (previous version) Overview Troubleshooting Rate limiting upgrade Firewall rules ↗︎ Firewall rules upgrade Troubleshooting Bing's Site Scan blocked by a managed rule Fake bot detection blocking legitimate requests Issues sharing to Facebook SameSite cookie interaction with Cloudflare Rule phase interactions FAQ Glossary Changelog Overview Changelog Scheduled changes Historical (2024) Historical (2023) Historical (2022) Agent resources Agent setup ↗︎ Cloudflare Skills ↗︎ Code Mode MCP Server ↗︎ Domain-specific MCP Servers ↗︎ MCP WAF llms.txt ↗︎ WAF llms-full.txt ↗︎ Cloudflare Docs llms.txt ↗︎ Cloudflare Docs llms-full.txt ↗︎ 
+ (function () {
+ try {
+ if (!matchMedia("(min-width: 64rem)").matches) return;
+ const sidebar = document.getElementById("desktop-sidebar");
+ if (!sidebar) return;
+ const content = sidebar.querySelector("[data-nb-sidebar]");
+ if (!content) return;
+
+ function setGroupOpen(group, open) {
+ group.setAttribute("data-nb-default-open", open ? "true" : "false");
+ const trigger = group.querySelector("[data-nb-collapsible-trigger]");
+ const panel = group.querySelector("[data-nb-collapsible-content]");
+ const state = open ? "open" : "closed";
+ if (trigger) {
+ trigger.setAttribute("data-nb-state", state);
+ trigger.setAttribute("aria-expanded", String(open));
+ }
+ if (panel) panel.setAttribute("data-nb-state", state);
+ }
+
+ const raw = sessionStorage.getItem("sidebar-state");
+ let state;
+ if (raw) {
+ state = JSON.parse(raw);
+ if (state && content.dataset.nbSidebarHash === state.hash) {
+ const groups = content.querySelectorAll("[data-nb-sidebar-group]");
+ for (let i = 0; i Home / WAF / Rate limiting rules Rate limiting rules Last updated Aug 25, 2026 | Copy as Markdown | View as Markdown | Agent setup 
+ Rate limiting rules allow you to define rate limits for requests matching an expression, and the action to perform when those rate limits are reached. Use rate limiting rules to prevent abuse of your websites and APIs — for example, to protect a login endpoint from brute-force attacks or to cap how many API calls a single client can make in a given time window. 
+ Were you blocked from accessing a website? If you are a visitor who received an error while trying to access a website, please refer to the error 1015 documentation . 
+ In the new security dashboard , rate limiting rules are one of the available types of security rules . Security rules perform security-related actions on incoming requests that match specified filters. 
+ Some Enterprise customers can create rate limiting rulesets at the account level that they can deploy to multiple Enterprise zones. 
+ Rule parameters 
+ Like other rules evaluated by Cloudflare's Ruleset Engine , rate limiting rules have the following basic parameters: 
+ 
+ An expression that specifies the criteria you are matching traffic on using the Rules language . 
+ An action that specifies what to perform when there is a match for the rule and any additional conditions are met. In the case of rate limiting rules, the action occurs when the rate reaches the specified limit. 
+ 
+ Besides these two parameters, rate limiting rules require the following additional parameters: 
+ 
+ Characteristics : The set of parameters that define how Cloudflare tracks the rate for this rule. 
+ Period : The period of time to consider (in seconds) when evaluating the rate. 
+ Requests per period : The number of requests over the period of time that will trigger the rate limiting rule. 
+ Duration (or mitigation timeout): Once the rate is reached, the rate limiting rule blocks further requests for the period of time defined in this field. 
+ Action behavior : By default, Cloudflare will apply the rule action for the configured duration (or mitigation timeout), regardless of the request rate during this period. Some Enterprise customers can configure the rule to throttle requests over the maximum rate, allowing incoming requests when the rate is lower than the configured limit. 
+ 
+ Refer to Rate limiting parameters for more information on mandatory and optional parameters. 
+ Refer to How Cloudflare determines the request rate to learn how Cloudflare uses the parameters above when determining the rate of incoming requests. 
+ Interaction with other app security features 
+ If you are using several app security features like custom rules, Managed Rules, and Super Bot Fight Mode, it is important to understand how these features interact and the order in which they execute. Refer to Security features interoperability for more information. 
+ Important remarks 
+ 
+ 
+ Rate limiting rules are evaluated in order, and some actions like Block will stop the evaluation of other rules. For more details on actions and their behavior, refer to Actions . 
+ 
+ 
+ Rate limiting rules are not designed to allow a precise number of requests to reach your origin server. There may be a delay of up to a few seconds between detecting a request and updating rate counters. Due to this delay, excess requests could still reach the origin before Cloudflare enforces a mitigation action such as blocking or challenging. For more information on how counters work, including their per-data-center scope, refer to Request rate calculation . 
+ 
+ 
+ Applying rate limiting rules to verified bots might affect Search Engine Optimization (SEO). For more information, refer to Improve SEO . 
+ 
+ 
+ 
+ Availability 
+
+ 
+ 
+ 
+ Feature 
+ Free 
+ Pro 
+ Business 
+ Enterprise with app security 
+ Enterprise with Advanced Rate Limiting 
+ 
+ 
+ 
+ 
+ Available fields in rule expression 
+ Path, Verified Bot 
+ Host, URI, Path, Full URI, Query, Verified Bot 
+ Host, URI, Path, Full URI, Query, Method, Source IP, User Agent, Verified Bot 
+ General request fields, request header fields, Verified Bot, Bot Management fields 1 
+ General request fields, request header fields, Verified Bot, Bot Management fields 1 , request body fields 2 
+ 
+ 
+ Cache exclusion 
+ No 
+ No 
+ Yes 
+ Yes 
+ Yes 
+ 
+ 
+ Counting characteristics 
+ IP 
+ IP 
+ IP, IP with NAT support 
+ IP, IP with NAT support 
+ IP, IP with NAT support, Query, Host, Headers, Cookie, ASN, Country, Path, JA3/JA4 Fingerprint 1 , JSON field value 2 , Body 2 , Form input value 2 , Custom 
+ 
+ 
+ Custom counting expression 
+ No 
+ No 
+ Yes 
+ Yes 
+ Yes 
+ 
+ 
+ Available fields in counting expression 
+ N/A 
+ N/A 
+ All rule expression fields, Response code, Response headers 
+ All rule expression fields, Response code, Response headers 
+ All rule expression fields, Response code, Response headers 
+ 
+ 
+ Counting model 
+ Number of requests 
+ Number of requests 
+ Number of requests 
+ Number of requests 
+ Number of requests, complexity score 
+ 
+ 
+ Rate limiting action behavior 
+ Perform action during mitigation period 
+ Perform action during mitigation period 
+ Perform action during mitigation period 
+ Perform action during mitigation period, Throttle requests above rate with block action 
+ Perform action during mitigation period, Throttle requests above rate with block action 
+ 
+ 
+ Counting periods 
+ 10 s 
+ All supported values up to 1 min 3 
+ All supported values up to 10 min 3 
+ All supported values up to 65,535 s 3 
+ All supported values up to 65,535 s 3 
+ 
+ 
+ Mitigation timeout periods 
+ 10 s 
+ All supported values up to 1 h 3 
+ All supported values up to 1 day 3 
+ All supported values up to 1 day 3   4 
+ All supported values up to 1 day 3   4 
+ 
+ 
+ Number of rules 
+ 1 
+ 2 
+ 5 
+ 100 5 
+ 100 
+ 
+ 
+ 
+ Footnotes 
+ 1: Only available to Enterprise customers who have purchased Bot Management . 2: Availability depends on your WAF plan. 3: List of supported counting/mitigation period values in seconds: 
+10, 15, 20, 30, 40, 45, 60 (1 min), 90, 120 (2 min), 180 (3 min), 240 (4 min), 300 (5 min), 480, 600 (10 min), 900, 1200 (20 min), 1800, 2400, 3600 (1 h), 65535, 86400 (1 day). 
+Not all values are available on all plans. 4: Enterprise customers can specify a custom mitigation timeout period via API. 5: Enterprise customers must have application security on their contract to get access to rate limiting rules. The number of rules depends on the exact contract terms. 
+ Footnotes 
+ 
+ 
+ Only available to Enterprise customers who have purchased Bot Management . ↩ ↩ 2 ↩ 3 
+ 
+ 
+ Availability depends on your WAF plan. ↩ ↩ 2 ↩ 3 ↩ 4 
+ 
+ 
+ Supported period values in seconds: 10, 15, 20, 30, 40, 45, 60 (1 min), 90, 120 (2 min), 180 (3 min), 240 (4 min), 300 (5 min), 480, 600 (10 min), 900, 1200 (20 min), 1800, 2400, 3600 (1 h), 65535, 86400 (1 day). ↩ ↩ 2 ↩ 3 ↩ 4 ↩ 5 ↩ 6 ↩ 7 ↩ 8 
+ 
+ 
+ Enterprise customers can specify a custom mitigation timeout period via API. ↩ ↩ 2 
+ 
+ 
+ Enterprise customers must have application security on their contract to get access to rate limiting rules. The number of rules depends on the exact contract terms. ↩ 
+ 
+ 
+ 
+ Note Enterprise customers can preview this product as a non-contract service , which provides full access, free of metered usage fees, limits, and certain other restrictions. 
+ Next steps 
+ Refer to the following resources: 
+ 
+ Create a rate limiting rule in the dashboard for a zone 
+ Create a rate limiting rule via API for a zone 
+ 
+ For Terraform examples, refer to Rate limiting rules configuration using Terraform . 
+ 
+ Related resources 
+ 
+ 
+ Learning Center: What is rate limiting? ↗︎ 
+ 
+ 
+ Cloudflare Rate Limiting (previous version, no longer available) : Documentation for the previous version of rate limiting rules (billed based on usage). 
+ 
+ Previous Custom rulesets Next Request rate calculation astro-island,astro-slot,astro-static-slot{display:contents} (function(){let e=(e,t)=>{let n=async()=>{await(await e())()},r=typeof t.value==`object`?t.value:void 0,i={timeout:r==null?void 0:r.timeout};`requestIdleCallback`in window?window.requestIdleCallback(n,i):setTimeout(n,i.timeout||200)};(self.Astro||(self.Astro={})).idle=e,window.dispatchEvent(new Event(`astro:idle`))})(); (function(){function e(t){"@babel/helpers - typeof";return e=typeof Symbol==`function`&&typeof Symbol.iterator==`symbol`?function(e){return typeof e}:function(e){return e&&typeof Symbol==`function`&&e.constructor===Symbol&&e!==Symbol.prototype?`symbol`:typeof e},e(t)}function t(t,n){if(e(t)!=`object`||!t)return t;var r=t[Symbol.toPrimitive];if(r!==void 0){var i=r.call(t,n||`default`);if(e(i)!=`object`)return i;throw TypeError(`@@toPrimitive must return a primitive value.`)}return(n===`string`?String:Number)(t)}function n(n){var r=t(n,`string`);return e(r)==`symbol`?r:r+``}function r(e,t,r){return(t=n(t))in e?Object.defineProperty(e,t,{value:r,enumerable:!0,configurable:!0,writable:!0}):e[t]=r,e}let i=/* @__PURE__ */ new Set([`__proto__`,`constructor`,`prototype`]);{let e={0:e=>a(e),1:e=>n(e),2:e=>new RegExp(e),3:e=>new Date(e),4:e=>new Map(n(e)),5:e=>new Set(n(e)),6:e=>BigInt(e),7:e=>new URL(e),8:e=>new Uint8Array(e),9:e=>new Uint16Array(e),10:e=>new Uint32Array(e),11:e=>1/0*e},t=t=>{let[n,r]=t;return n in e?e[n](r):void 0},n=e=>e.map(t),a=e=>typeof e!=`object`||!e?e:Object.fromEntries(Object.entries(e).map(([e,n])=>[e,t(n)]));class o extends HTMLElement{constructor(...e){super(...e),r(this,`Component`,void 0),r(this,`hydrator`,void 0),r(this,`hydrate`,async()=>{var e;if(!this.hydrator||!this.isConnected)return;let t=(e=this.parentElement)==null?void 0:e.closest(`astro-island[ssr]`);if(t){t.addEventListener(`astro:hydrate`,this.hydrate,{once:!0});return}let n=this.querySelectorAll(`astro-slot`),r={},i=this.querySelectorAll(`template[data-astro-template]`);for(let e of i){let t=e.closest(this.tagName);t!=null&&t.isSameNode(this)&&(r[e.getAttribute(`data-astro-template`)||`default`]=e.innerHTML,e.remove())}for(let e of n){let t=e.closest(this.tagName);t!=null&&t.isSameNode(this)&&(r[e.getAttribute(`name`)||`default`]=e.innerHTML)}let o;try{o=this.hasAttribute(`props`)?a(JSON.parse(this.getAttribute(`props`))):{}}catch(e){let t=this.getAttribute(`component-url`)||` `,n=this.getAttribute(`component-export`);throw n&&(t+=` (export ${n})`),console.error(`[hydrate] Error parsing props for component ${t}`,this.getAttribute(`props`),e),e}await this.hydrator(this)(this.Component,o,r,{client:this.getAttribute(`client`)}),this.removeAttribute(`ssr`),this.dispatchEvent(new CustomEvent(`astro:hydrate`))}),r(this,`unmount`,()=>{this.isConnected||this.dispatchEvent(new CustomEvent(`astro:unmount`))})}disconnectedCallback(){document.removeEventListener(`astro:after-swap`,this.unmount),document.addEventListener(`astro:after-swap`,this.unmount,{once:!0})}connectedCallback(){if(!this.hasAttribute(`await-children`)||document.readyState===`interactive`||document.readyState===`complete`)this.childrenConnectedCallback();else{let e=()=>{document.removeEventListener(`DOMContentLoaded`,e),t.disconnect(),this.childrenConnectedCallback()},t=new MutationObserver(()=>{var t;((t=this.lastChild)==null?void 0:t.nodeType)===Node.COMMENT_NODE&&this.lastChild.nodeValue===`astro:end`&&(this.lastChild.remove(),e())});t.observe(this,{childList:!0}),document.addEventListener(`DOMContentLoaded`,e)}}async childrenConnectedCallback(){let e=this.getAttribute(`before-hydration-url`);e&&await import(e),this.start()}getRetryImportUrl(e){let t=new URL(e,document.baseURI);return t.searchParams.set(`astro-retry`,Date.now().toString()),t.toString()}async importWithRetry(e){try{return await import(e)}catch(t){return await new Promise(e=>setTimeout(e,1e3)),import(this.getRetryImportUrl(e))}}handleHydrationError(e){let t=this.getAttribute(`component-url`),n=new CustomEvent(`astro:hydration-error`,{cancelable:!0,bubbles:!0,composed:!0,detail:{error:e,componentUrl:t}});this.dispatchEvent(n)&&console.error(`[astro-island] Error hydrating ${t}`,e)}async start(){let e=JSON.parse(this.getAttribute(`opts`)),t=this.getAttribute(`client`);if(Astro[t]===void 0)window.addEventListener(`astro:${t}`,()=>this.start(),{once:!0});else try{await Astro[t](async()=>{let e=this.getAttribute(`renderer-url`);try{let[t,{default:n}]=await Promise.all([this.importWithRetry(this.getAttribute(`component-url`)),e?this.importWithRetry(e):Promise.resolve({default:()=>()=>{}})]),r=this.getAttribute(`component-export`)||`default`;if(r.includes(`.`)){this.Component=t;for(let e of r.split(`.`)){if(i.has(e)||!this.Component||typeof this.Component!=`object`&&typeof this.Component!=`function`||!Object.hasOwn(this.Component,e))throw Error(`Invalid component export path: ${r}`);this.Component=this.Component[e]}}else{if(i.has(r))throw Error(`Invalid component export path: ${r}`);this.Component=t[r]}return this.hydrator=n,this.hydrate}catch(e){return this.handleHydrationError(e),()=>{}}},e,this)}catch(e){this.handleHydrationError(e)}}attributeChangedCallback(){this.hydrate()}}r(o,`observedAttributes`,[`props`]),customElements.get(`astro-island`)||customElements.define(`astro-island`,o)}})(); Was this helpful? Yes No Edit page Report issue Getting started Plans Contact sales Partners Find a partner Startups Under attack? Domain name search Company About Careers Investors Press Press kit Global network Public interest Project Galileo Athenian Project Cloudflare for Campaigns Project Fairshot Impact/ESG Compliance Compliance resources Trust Hub Data Protection Responsible AI Transparency report Report abuse Resources App innovation report Cloudflare Radar Case studies Status Support Events Blog Developers Documentation Learning center Community Solutions SSE and SASE platform Cloudflare AI Cloud AI Security Frontend Development Platform Multi-Tenant Platform Development Web Security Platform Start Building Log In © 2026 Cloudflare, Inc. Privacy policy | Report security issues | Terms of use | Trademark | 
+ window.OptanonWrapper = () => {};
+ Your privacy choices Docs

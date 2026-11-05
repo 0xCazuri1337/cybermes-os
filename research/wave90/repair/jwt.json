@@ -1,0 +1,64 @@
+{
+ "items": [
+  {
+   "item_key": "jwt.test.a_verifier_passes_only_if_the_accepted_algorithm",
+   "kind": "test",
+   "claim": "To decide this case, observe: Send a matrix: correct token (control), payload-tampered token, RS256->HS256, ES256->HS256, alg:none, alg:NONE/None casing, and a token signed by an unrelated key.",
+   "body": "Derived from jwt.validation.allowlist_algorithm_and_key_binding, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.",
+   "disproof": "This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (jwt.validation.allowlist_algorithm_and_key_binding) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "This mechanism provides a way for servers to verify that none of the data within the token has been tampered with since it was issued: As the signature is directly derived from the rest of the token, changing a single byte of the header or payload results in a mismatched signature.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.test.changing_an_aud_or_iss_claim_and_observing_no_be",
+   "kind": "test",
+   "claim": "To decide this case, observe: Audience confusion is a finding only when the relying party fails to check the claim it was supposed to check.",
+   "body": "Derived from jwt.fprule.unread_claims_prove_nothing, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.",
+   "disproof": "This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (jwt.fprule.unread_claims_prove_nothing) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "Issuer and audience confusion ¶ A JWT typically carries the iss (issuer) claim to say who created it and the aud (audience) claim to say which party is expected to consume and validate it.",
+     "source_type": "writeup",
+     "host": "cheatsheetseries.owasp.org"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.validation.algorithm_allowlist_is_the_only_test_that_distinguishes_a_rejecting_verifier",
+   "kind": "validation",
+   "claim": "The pass condition for a verifier is that it rejects every algorithm outside the application's allow-list, which requires the library to pin the accepted set rather than read alg from the token and dispatch on it.",
+   "body": "RFC 8725 states the requirement as a library obligation, not an application preference: libraries MUST enable the caller to specify a supported set of algorithms and MUST NOT use any other algorithms, and the library MUST ensure the alg or enc header specifies the same algorithm actually used for the cryptographic operation. The second clause is the one that matters for testing, because a verifier that correctly rejects an unsupported alg but then performs the operation with a different algorithm than the header names is still broken. The validation design follows from that: hold the key fixed, hold the claims fixed, vary only the alg header across none, HS256, RS256, HS384, HS512, and a non-existent name, and record the response for each. RFC 7519 adds the independent application-level rule that even a successfully validated JWT SHOULD be rejected unless the algorithms used are acceptable to the application - so a 200 on an alg you did not expect is a finding regardless of whether the signature checked out.",
+   "disproof": "The claim is false if the verifier restricts the algorithm set by deployment rather than by request - a JOSE header that is built server-side and the header field stripped or normalised before verification, or an HSM/provider API that accepts only one algorithm identifier. It is also false when the key itself is type-bound, since a key usable with exactly one algorithm (the rule RFC 8725 also states) prevents the confusion regardless of what the header says. And a rejection test needs a credential-free baseline: if your modified token is refused because the session expired or the CSRF cookie is missing, the 401 proves nothing about algorithm handling - the control must be re-run with a valid token and only the alg changed.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html",
+     "quote": "encode ( claims , public_key_bytes , algorithm = \"HS256\" ) Example of validation potentially vulnerable to key type confusion: # If the token is using a MAC, the library might interpret the public key bytes as a MAC secret: decoded = jwt .",
+     "source_type": "writeup",
+     "host": "cheatsheetseries.owasp.org"
+    }
+   ]
+  },
+  {
+   "item_key": "jwt.validation.allowlist_algorithm_and_key_binding",
+   "kind": "validation",
+   "claim": "A verifier passes only if the accepted algorithm set is a server-side allowlist, the key type matches that algorithm, and the whole token is rejected if any check fails.",
+   "body": "Send a matrix: correct token (control), payload-tampered token, RS256->HS256, ES256->HS256, alg:none, alg:NONE/None casing, and a token signed by an unrelated key. Only the control should be accepted. Any 200/302 or authenticated API response for a tampered or downgraded token is a real finding; a uniform 401 with an explicit error is correct behaviour. Also check nested/inner signatures are validated, not just the outer one.",
+   "disproof": "All seven variants except the unmodified control are rejected with the same error, and no variant returns authenticated content or a session cookie.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/jwt",
+     "quote": "JWT algorithm confusion Even if a server uses robust secrets that you are unable to brute-force, you may still be able to forge valid JWTs by signing the token using an algorithm that the developers haven't anticipated.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  }
+ ]
+}

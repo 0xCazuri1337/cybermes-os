@@ -1,0 +1,61 @@
+{
+ "items": [
+  {
+   "item_key": "otp.w283.test.otp_replay_after_successful_verification",
+   "kind": "test",
+   "claim": "A one-time password endpoint that accepts the same OTP code a second time after successful verification proves the OTP is replayable rather than single use.",
+   "body": "OWASP requires OTPs to be single use and invalidated on successful verification, which makes replay the defining probe. Test procedure: request a legitimate OTP for a test account, verify it once and record the success response, then replay the identical OTP code in a second verification request and compare the response status and session state against the first. Also request a resend and check whether the old code still verifies after the new code is issued. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the second verification request is rejected and the session does not advance to authenticated state on replay, or a resend overwrites the old record so the old code no longer verifies The distinguishing check is the response to the replayed code versus the response to a fresh code issued for the same account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
+     "quote": "OTP implementations SHOULD: Enforce a short time-to-live (TTL) Ensure OTPs are single use Apply strict attempt limits Invalidate the OTP on successful verification OTP implementations SHOULD NOT: Log OTP values Store OTPs in long-term plaintext form To further reduce risk and limit exposure, it is RECOMMENDED to: Generate OTPs using a cryptographically secure random number generator Consider 8-digit or longer codes where usability allows On \"resend\", generate a new OTP and overwrite the old record Hashing OTPs ¶ Hashing OTPs is still recommended, but for different reasons than password hashing.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://pages.nist.gov/800-63-3/sp800-63b.html",
+     "quote": "At least one authenticator used at AAL2 SHALL be replay resistant as described in Section 5.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "otp.w283.validation.otp_attempt_limit_online_guessing",
+   "kind": "validation",
+   "claim": "An OTP verification endpoint with no strict attempt limit per account allows online guessing of a short numeric one-time code within its validity window.",
+   "body": "A short numeric OTP has a small keyspace, so the attempt limit is the only thing standing between the endpoint and online guessing. Test procedure: issue one OTP code for a test account, then submit a sequence of incorrect codes for that same account in a single validity window and count how many verification attempts the endpoint accepts before it locks or expires the code. Compare the number of accepted attempts against the code space implied by the code length and record the response for each attempt. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the endpoint stops accepting verification attempts well before the code space is exhausted, or expires the code after a small fixed number of failures The distinguishing check is the count of accepted incorrect-code attempts in one validity window for the same account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
+     "quote": "OTPs typically have a very small keyspace (for example, ~1 million possibilities for a 6-digit code), which means a database attacker can brute-force any OTP hash quickly.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://pages.nist.gov/800-63-3/sp800-63b.html",
+     "quote": "1 Permitted Authenticator Types At AAL2, authentication SHALL occur by the use of either a multi-factor authenticator or a combination of two single-factor authenticators.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "otp.w283.variant.otp_resend_overwrites_old_code",
+   "kind": "variant",
+   "claim": "An OTP resend flow that issues a new code without overwriting the old record leaves every previously issued code valid at the same time, widening the guessing window.",
+   "body": "Overwrite-on-resend is the control that keeps only one live code per account at any moment. Test procedure: request one OTP code for a test account and record it, then trigger resend repeatedly and collect each newly issued code. Verify the oldest collected code after the newest code has been issued and compare the response with a code that was never issued for the account. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the oldest code is rejected once a newer code for the same account has been issued, so only one code is live at a time The distinguishing check is verification of the oldest collected code after a resend, compared with a never-issued code If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html",
+     "quote": "One-Time Password (OTP) Handling and Storage ¶ OTPs are authentication secrets and should be handled with password-like hygiene.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://pages.nist.gov/800-63-3/sp800-63b.html",
+     "quote": "1 Permitted Authenticator Types At AAL2, authentication SHALL occur by the use of either a multi-factor authenticator or a combination of two single-factor authenticators.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

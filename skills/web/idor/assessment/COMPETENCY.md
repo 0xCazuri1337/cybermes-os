@@ -1,6 +1,6 @@
 # Methodology — IDOR / BOLA (Object-Level Authorization)
 
-> Derived from 19 verified items. Regenerate with `python -m wks.methodgen --class idor --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 37 verified items. Regenerate with `python -m wks.methodgen --class idor --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A server fails to verify that the authenticated caller is entitled to the specific object identified by the request, so one user reaches another's data.
 
@@ -9,6 +9,13 @@
 ## 1. Preconditions
 
 _Nothing below is reachable until these hold. Confirm each against the target before spending time on the technique._
+
+**IDOR/BOLA is only possible where a client-supplied identifier selects the object the server acts on, in the path, query string, header or body.**
+
+Enumerate every identifier carrier in the app: path segments (GET /invoices/1043), query params (?invoice_id=1043 or ?customer_number=132355), JSON body fields ("documentId", "owner_id"), headers (X-Account-Id, X-Request-Id), hidden form fields (<input type="hidden" name="user_id" value="12345">) and cookies. If no client-controlled key reaches the data access path, there is no IDOR surface. Static paths with no key (GET /documents/annual-report.pdf) are still IDOR-prone because the filename itself acts as the reference.
+
+- *Disproof:* Every request either carries no object identifier at all, or the identifier is server-generated/signed and cannot be altered without invalidating the request.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/); [portswigger.net](https://portswigger.net/web-security/access-control/idor)
 
 **An IDOR hunt needs a parameter whose user-supplied value directly selects an object such as a picture, a comment, PII or a department, because that handle is what an attacker can repoint.**
 
@@ -38,6 +45,13 @@ HackTricks reference: IDOR (pentesting-web/idor.md)
 ## 2. Reconnaissance signals
 
 _What to look for while mapping the surface, and where each signal tells you the rest of the procedure is worth running._
+
+**A response that differs materially when you substitute another user's object id (200 + their data instead of 403/404) is the primary recon signal for BOLA.**
+
+Take a legitimate request as user A, record status/length/body hash, then replay the exact request in Repeater with the id replaced by an id from account B. OWASP notes the server response is usually enough to tell whether the request succeeded. Diff on more than status: compare Content-Length, JSON keys, presence of other-user PII (email, address, last4), and any owner_id/user_id echoed back. A 200 whose body length matches A's template but contains B's identifiers is a confirmed BOLA, not just an enumeration hint.
+
+- *Disproof:* The substituted-id response is byte-identical in status and body to the own-object response, or returns 403/404 with no B-owned fields anywhere in the payload.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/); [portswigger.net](https://portswigger.net/web-security/access-control)
 
 **Gaps in otherwise sequential id sequences, and object responses that embed foreign owner ids, are recon signals that a collection is enumerable and unfiltered.**
 
@@ -101,6 +115,47 @@ HackTricks reference: IDOR (pentesting-web/idor.md)
 
 - *Disproof:* A hunt that only issues single-id probes, or that never maps roles to endpoints, refutes this pairing as the thing that actually produces IDOR coverage.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/access-control/idor); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md)
+
+**Call `AdminService.DeleteUser` / WS `admin:delete` / enqueue job with victim `object_id` succeeds as low-priv.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: gRPC / WebSocket / background-job BFLA (2024-2025)
+
+- *Disproof:* Non-HTTP transports return PERMISSION_DENIED/close with diff for low-priv vs admin; jobs validate tenant_id on dequeue.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html); [github.com](https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md); [portswigger.net](https://portswigger.net/web-security/access-control)
+
+**Ideally, User IDs should be randomly generated to prevent the creation of predictable or sequential IDs, which could pose a security risk, especially in systems where User IDs might be exposed or inferred from external sources.**
+
+ack and forth between the client and server when transmitting and receiving requests. Sessions should be unique per user and computationally very difficult to predict. The Session Management Cheat Sheet contains further guidance on the best practices in this area. 
+ Authentication General Guidelines ¶ 
+ User IDs ¶ 
+ The primary function of a User ID is to uniquely identify a user within a system. Ideally, User IDs should be randomly generated to prevent the creation of predictable or sequential IDs, which could pose a security risk, especially in systems where User IDs might be exposed or inferred from external sources. 
+ Usernames ¶ 
+ Usernames are easy-to-remember identifiers chosen by the user and used for identifying themselves when logging into a system or service. The terms User ID and username might be used interchangeably if the username chosen by the user also serves as their unique identifier within the system. 
+ Users should be permitted to use their email address as a username, provided the email is
+
+- *Disproof:* Refuted when: the response is byte-identical to the baseline when the same request is made without the crafted input. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Ideally, User IDs should be randomly generated to prevent the creation of predic”) does not occur under a test that isolates that control.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/access-control)
+
+**`GET /api/obj/{id}` as B, then replay as A without Authorization (or swapping X-Tenant-ID / tenant slug / subdomain) returns B's object.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Cross-tenant / cache-key confusion (2024-2025)
+
+- *Disproof:* A gets 401/403 or own-tenant object on every key variation; cache key includes Authorization+tenant.
+- *Evidence:* high_confidence — [breachvex.com](https://breachvex.com/learn/idor); [gist.github.com](https://gist.github.com/mq1n/6452eebe6f8c0c66f24dd84ffc6ea1ae); [github.com](https://github.com/dmbs335/the-map/blob/main/02-auth/idor-bola.md)
+
+**`POST /api/batch {ids:[mine,victim]}` or import archive with foreign keys binds victim objects to caller's project.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Batch / bulk & import foreign-key IDOR (2024-2025)
+
+- *Disproof:* Entire batch fails atomic 403/404 and import drops/rejects all foreign keys.
+- *Evidence:* high_confidence — [github.com](https://github.com/anamorsyai/bugbounty-writeup-study-lab/blob/main/study/01-IDOR-BOLA.md); [portswigger.net](https://portswigger.net/web-security/access-control/idor)
+
+**Token/URL issued to tenant A reaches tenant B object.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Signed-URL / share-token tenant swap + stale signature reuse (2024-2025)
+
+- *Disproof:* Cross-tenant replay returns 403 and signature includes tenant+principal+expiry, fully bound.
+- *Evidence:* high_confidence — [github.com](https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md); [securestartkit.com](https://securestartkit.com/blog/supabase-storage-multi-tenant-rls-2026)
 
 **The system's authorization functionality does not prevent one user from gaining access to another user's data or record by modifying the key value identifying the data.**
 
@@ -170,6 +225,13 @@ IDOR false positives come from testing against identifiers that do not exist. If
 - *Disproof:* The claim is wrong if the enumeration you used did return objects you do not own - a leaked identifier in a listing response, an export, a sitemap, a sequential id visible in a public page, or a second account you control. In that case the differential is already available and a 404 on some other id is irrelevant. It is also wrong if the endpoint applies authorisation before existence: a handler that checks ownership first and returns 403 for anything not owned, existing or not, produces 404s for nonexistent ids precisely because the check ran - so the 404 is evidence of the check in that ordering. And a 404 can come from a tenant lookup that scopes by account as well as by id, which is a real object gate, so the status code alone never settles it.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/639.html); [docs.djangoproject.com](https://docs.djangoproject.com/en/5.0/topics/db/queries/)
 
+**Cross-tenant read is only proven when user A retrieves an object created and exclusively owned by user B, with the two accounts fully separated.**
+
+Register User A and User B, both low-privilege and in the same role. As B, create a distinctive object (a draft document titled IDOR_CANARY_B_<random>, a support ticket, an invoice for a unique amount). Record B's object id. Replay the request as A with that id and confirm the response body contains the canary string and B's identity fields, not merely a 200. OWASP prescribes exactly this A/B method and requires it across read, create, update, delete, export and admin actions. Attach full request/response pairs for both accounts.
+
+- *Disproof:* As A the request returns 403/404 or an empty record, and the canary string never appears in any A-visible response; or B's object turns out to be shared/public by design.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/access-control/idor); [wstg.owasp.org](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/12-API_Testing/01-Testing_GraphQL/)
+
 **Cross-tenant write is proven only when user A's mutation changes state on B's object and B observes the change in their own authenticated session.**
 
 As B, capture a mutable field on B's object (note title, shipping address, workflow state, visibility flag). As A, issue the write against B's id: PATCH /invoices/8830 {"status":"approved"}, or the GraphQL mutation deleteReports(reportKeys:["<B_DOCUMENT_ID>"]). Do not stop at a 200 - log back in as B in a clean browser and screenshot the mutated field, or confirm via an audit-log/read API. Write IDOR escalates severity because it turns a read bug into integrity loss and deletion.
@@ -191,6 +253,13 @@ Two frequent rejections. (1) Public-by-design: catalogue SKUs, published blog po
 ## 6. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
+
+**When object scoping is delegated to PostgreSQL row-level security, the policy is not the control if the connecting role is a superuser, has BYPASSRLS, or is the table owner - each of those silently ignores every policy on the table.**
+
+This is the strongest architectural bypass in object-level authorization and it is invisible from HTTP behaviour alone, because it shows up as 'the data is right' in every test. PostgreSQL states it plainly: superusers and roles with the BYPASSRLS attribute always bypass the row security system, table owners normally bypass it too, and the owner can opt in with FORCE ROW LEVEL SECURITY. Policy expressions run with the privileges of the user running the query, which adds the second-order case: a policy that calls a security-definer function can read data the calling user could not. When you are assessing an application that relies on the database for tenant isolation, the questions are therefore about the connection role, not about the policy text. Reachability of a privileged role - a migration account reused at runtime, an admin tooling endpoint that runs under the same credentials, a superuser connection string in a config file or an SSRF-reachable internal service - converts a 'protected' table into a fully readable one.
+
+- *Disproof:* The claim is false if the application connects as an unprivileged role with no BYPASSRLS attribute and does not own the table, in which case the policy is genuinely the effective control and every query is filtered by it. It is also false if FORCE ROW LEVEL SECURITY is set on the table, which pulls the owner back under the policy. And it is not by itself a remotely exploitable IDOR: the bypass requires the attacker to be able to make the server issue queries under the privileged role, which is an additional condition - a role configuration weakness rather than a broken object check. Table-level whole-table operations such as TRUNCATE and REFERENCES are also outside policy scope, but that is a different capability from reading another tenant's row.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/639.html); [portswigger.net](https://portswigger.net/web-security/access-control/idor); [postgresql.org](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
 
 **The most common bypass is a check that runs after the object is already used, or a path where method/owner fields are never validated at all.**
 

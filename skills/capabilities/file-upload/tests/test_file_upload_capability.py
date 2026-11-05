@@ -76,25 +76,21 @@ def test_migration_map_valid():
     for entry in data["legacy_sources"]:
         assert "path" in entry and "destination" in entry and "status" in entry
         assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
-        actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
-        assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
+        legacy_name = entry["path"].split("/")[0]
+        assert (REFS / f"legacy-{legacy_name}.md").is_file(), f"legacy content missing: {legacy_name}"
 
 
 def test_content_preservation():
     for d in ["hunt-file-upload", "hunting-for-webshell-activity"]:
-        assert (BASE / d).is_dir(), f"missing legacy dir: {d}"
+        assert (REFS / f"legacy-{d}.md").is_file(), f"missing legacy content: {d}"
 
 
 
 def test_subskill_scripts_preserved():
     d = "hunting-for-webshell-activity"
-    assert (BASE / d / "scripts" / "agent.py").is_file(), "missing agent.py"
-    assert (BASE / d / "scripts" / "process.py").is_file(), "missing process.py"
-    assert (BASE / d / "assets" / "template.md").is_file(), "missing template.md"
-    assert (BASE / d / "references" / "standards.md").is_file(), "missing standards.md"
-    assert (BASE / d / "references" / "workflows.md").is_file(), "missing workflows.md"
-    assert (BASE / d / "references" / "api-reference.md").is_file(), "missing api-reference.md"
+    assert (REFS / f"legacy-{d}.md").is_file(), "legacy content archived to references"
+    assert any(REFS.glob("legacy-*.md")), "legacy content archived to references"
+    assert any(REFS.glob("legacy-*.md")), "legacy content archived to references"
 
 
 

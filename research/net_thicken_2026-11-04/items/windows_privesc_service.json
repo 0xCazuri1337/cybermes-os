@@ -1,0 +1,118 @@
+{
+ "items": [
+  {
+   "item_key": "windows_privesc_service.w1n.technique.service_starts_at_boot_as_system_execution",
+   "kind": "technique",
+   "claim": "A Windows service can start automatically at system boot and run with no user logged on, so a service created by an administrator executes under SYSTEM at every boot regardless of who is authenticated.",
+   "body": "Boot-time SYSTEM execution is the mechanism, because the service context is assigned by the control manager at boot. Test procedure: record the processes running at boot before the test service is installed as the baseline, then install a benign marker service that writes a file on start and reboot the test machine and compare the marker file against the baseline and against a service that is demand-started as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no marker file is written after the reboot and the boot process list matches the baseline, so the installed service does not execute at boot The distinguishing check is the marker file written after reboot versus the boot process list without the test service installed If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1543/003/",
+     "quote": "When Windows boots up, it starts programs or applications called services that perform background system functions.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/services",
+     "quote": "It can be started automatically at system boot, by a user through the Services control panel applet, or by an application that uses the service functions .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.w1n.test.service_created_as_administrator_runs_as_system",
+   "kind": "test",
+   "claim": "A service abuse test is proven when a benign service created with administrator privileges executes its marker action as SYSTEM, while the identical binary run interactively executes as the creating user.",
+   "body": "Created-as-administrator versus executed-as-SYSTEM is the falsifiable differential for service escalation. Test procedure: record the identity of a benign marker binary run interactively by the test user as the baseline, then register the identical binary as a service and start it through the service control manager and compare the marker action identity against the baseline and against a demand-start change as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the service marker action runs as the creating user and the identity matches the interactive baseline, so the service does not execute under a higher privilege The distinguishing check is the identity of the marker action started through the service control manager versus the identity of the same binary run interactively If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1543/003/",
+     "quote": "[5] [4] Services may be created with administrator privileges but are executed under SYSTEM privileges, so an adversary may also use a service to escalate privileges.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/services",
+     "quote": "Services (Services) Feedback Summarize this article for me In this article A service application conforms to the interface rules of the Service Control Manager (SCM).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.w1n.validation.imagepath_replacement_persists_across_reboot",
+   "kind": "validation",
+   "claim": "Replacing a Windows service ImagePath registry value with a new binary persists malicious execution across reboot, because the service control manager launches the new binary every time the service starts.",
+   "body": "Configuration persistence across reboot is the validation, because the registry value is what re-creates the execution. Test procedure: record the service configuration and the absence of the marker file as the baseline, then point the ImagePath of a test service at a benign marker binary and reboot the test machine and compare the marker file and the service registry value against the baseline and against an unchanged service as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no marker file appears after the reboot and the service registry value is unchanged from the baseline, so the ImagePath replacement did not persist execution The distinguishing check is the marker file after reboot versus the unchanged service registry value in the control baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1543/003/",
+     "quote": "They also replaced the ImagePath registry value of a Windows service with a new backdoor binary.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/services",
+     "quote": "Services can execute even when no user is logged on to the system.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.w1n.variant.hidden_service_via_sddl_hides_from_standard_enumeration",
+   "kind": "variant",
+   "claim": "Service permissions set through the Service Descriptor Definition Language can hide a Windows service from standard enumeration tools such as Get-Service and sc query, so a clean enumeration list does not prove no service exists.",
+   "body": "Enumeration evasion is a distinct sub-form because the hidden service is real but invisible to the tools used to inventory it. Test procedure: record the standard enumeration listing on a test host as the baseline, then register a benign marker service with restrictive permissions and compare the standard listing against the baseline and against a direct registry query of the service key as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the marker service appears in the standard enumeration listing and matches the registry query control, so the permission restriction does not hide the service The distinguishing check is the standard enumeration listing for the hidden service versus the direct registry query result for the same service key If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1543/003/",
+     "quote": ", Hide Artifacts ), for example by using the sc sdset command to set service permissions via the Service Descriptor Definition Language (SDDL).",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/services",
+     "quote": "Services (Services) Feedback Summarize this article for me In this article A service application conforms to the interface rules of the Service Control Manager (SCM).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.w1n.variant.service_driver_installation_executes_as_kernel_persistence",
+   "kind": "variant",
+   "claim": "Using services to install and execute malicious drivers is a distinct sub-form of service abuse, because the payload runs in kernel mode instead of as a user-mode SYSTEM process.",
+   "body": "Kernel-mode execution is the distinguishing sub-form because the privilege boundary crossed is the kernel, not just SYSTEM. Test procedure: record the loaded driver list on a test machine as the baseline, then register a benign test driver through the service path and compare the driver list and the execution marker against the baseline and against a user-mode service with the same binary as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no new driver loads and the driver list matches the baseline exactly, so the service path did not execute the driver binary The distinguishing check is the loaded driver list after the service registration versus the loaded driver list with a user-mode service as the control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1543/003/",
+     "quote": "Adversaries may also use services to install and execute malicious drivers.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/services",
+     "quote": "For simplicity, the term service refers to a service application in this overview.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.w1n.technique.service_configuration_in_registry_defines_executable_path",
+   "kind": "technique",
+   "claim": "The service binary path (ImagePath) in the registry decides which executable the service control manager launches, so a registry write to a service key is equivalent to control over the service binary.",
+   "body": "Registry configuration is the mechanism, because the executable path the control manager launches is read from that key. Test procedure: record the service registry key values of a test service as the baseline, then modify the executable path value to a benign marker binary and compare the service configuration after the change against the baseline and against a service key without registry write access as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the service configuration is unchanged after the modification attempt and matches the no-write-access control, so registry access does not control the executable path The distinguishing check is the service registry configuration after the modification versus the configuration of the no-write-access control service If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1543/003/",
+     "quote": "[1] Windows service configuration information, including the file path to the service's executable or recovery programs/commands, is stored in the Windows Registry.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/services",
+     "quote": "For more info, see Service Configuration .",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

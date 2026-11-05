@@ -311,21 +311,73 @@ PortSwigger's funds-transfer example is the shortest complete proof. The functio
 
 *Disproof:* The server rejects values below a stated lower bound, coerces the amount to an unsigned or fixed-point type before the comparison, or re-derives the amount server-side rather than trusting the submitted parameter.
 
-**Where one server-side script dispatches on the presence of a parameter, deleting the parameter name selects a different branch, so an attacker reaches code paths the UI never exposes.**
-
-PortSwigger names the mistaken assumption and the reachability consequence. One misconception is that users will always supply values for mandatory input fields; browsers may prevent ordinary users from submitting a form without a required input, but attackers can tamper with parameters in transit, and this even extends to removing parameters entirely. This is a particular issue in cases where multiple functions are implemented within the same server-side script, in which case the presence or absence of a particular parameter may determine which code is executed; removing parameter values may allow an attacker to access code paths that are supposed to be out of reach. The test procedure matters because the two deletions behave differently: remove one parameter at a time so all relevant code paths are reached, and try deleting the name of the parameter as well as the value, because the server will typically handle both cases differently. Follow multi-stage processes to completion, because tampering with a parameter in one step may have an effect on another step further along in the workflow. Include cookies in the sweep.
-
-*Disproof:* Every branch is selected by an explicit, validated parameter value rather than by parameter presence, and omitting a mandatory field is rejected with a validation error before any state is read or written.
-
 **When a workflow grants a durable credit at an intermediate step and does not roll it back on cancellation, an attacker accumulates credit by repeatedly starting a transaction and abandoning it without ever paying.**
 
 WSTG's loyalty-points example is the canonical shape: a user starts a transaction linked to their account, points are added to the account, and the user then cancels out of the transaction or removes items from the basket and tenders. The system either should not apply points/credits to the account until it is tendered, or points/credits should be rolled back if the point/credit increment does not match the final tender. The attack is to start transactions and cancel them to build their point levels without actually buying anything. This differs from a price or coupon manipulation, which corrupts one transaction; here the credit is granted by a step the attacker is free to abandon, so the balance accumulates monotonically across attempts and the loss is real money at redemption. Detection shape: a long series of abandoned carts or orders correlated with a rising points, credit, or reservation balance on one account is the signal, and the confirming test is a single start-then-cancel followed by a balance read that shows the credit persisted.
 
 *Disproof:* The intermediate step reserves rather than grants the credit, and the reservation is released when the transaction is cancelled, so the account balance is unchanged after a start-then-abandon cycle.
 
+**Business Logic Abuse Top 10 (2025) formalises CWOB — running a workflow's final step before prior steps complete across distributed commands / unguarded sub-states — and MTV — deferring/omitting transition checks so later endpoints can be called directly. Not covered by DIGEST's single-user skip-step test.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: BL-1 Concurrent Workflow Order Bypass + Missing Transition Validation (OWASP BLA 2025)
+
+*Disproof:* ** The server enforces a state machine on every transition (concurrent final-step call is rejected / queued until prerequisites commit); a direct final-step submission leaves state unchanged.
+
+**Kettle's HTTP/2 single-packet attack plus the Aug 2024 `@ryotkak`/h2spacex extension (10,000 requests in ~166ms) collapses the race window from hours to seconds, making single-use / limit-overrun (coupon, voucher, credit) reliably exploitable where sequential testing shows nothing.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: BL-2 HTTP/2 single-packet race acceleration (2024)
+
+*Disproof:* ** Parallel burst and sequential baseline produce identical rejection and the read-back counter advances by exactly one (server serialises / idempotency key) — no overrun differential.
+
+**25% of mitigated attacks were sophisticated bots abusing business logic; 44% of advanced bot traffic targeted APIs (2024), with AI-assisted low-and-slow price/parameter tampering via misconfigured third-party integrations — at scale, mimicking legitimate users, distinct from manual logic flaws.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: BL-3 Automated API business-logic abuse by bots (2024-2025)
+
+*Disproof:* ** Bot traffic shows no unauthorised workflow / abnormal API sequence and the persisted total/balance matches the server-recomputed baseline; the echoed client figure is display-only.
+
+**** A payment state machine where `capture` and `refund` are separate endpoints with only an application-level “not already refunded” check lets two concurrent requests — one capture, one refund — both pass the check before either persists state, producing both a captured payment and a refunded credit.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: R2 — Concurrent capture + refund on the same payment object (double-spend across two endpoints)
+
+*Disproof:* ** If concurrent capture+refund always results in exactly one persisted end-state (either captured or refunded, never both, verified by a follow-up fetch of the payment state), there is no cross-endpoint race on that object.
+
 ## Variations
 
-Not yet researched.
+**A business logic variant reaches an unanticipated application state, so repeating or reordering a request that the designers never considered causes the application to handle the state unsafely.**
+
+The sub-form is unanticipated state handling: flaws result from failing to anticipate unusual application states and consequently failing to handle them safely. The probe replays a state-changing request twice and compares the resulting state with a single-request baseline, verifying the variant when the replayed request changes state a second time or returns an inconsistent state. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the replayed request is idempotent and returns the same state as the baseline, showing the state machine handles repetition safely.
+
+**A business logic variant skips a workflow step, so a transaction completes without going through the intended purchase process because the application never enforces the step sequence on the server.**
+
+The sub-form is workflow skipping: an attacker deviates from expected user behaviour and completes a transaction without the intended purchase workflow, and the application fails to handle the out-of-sequence state. The probe requests the final workflow endpoint directly with a fresh session and compares the result with a full-workflow baseline, verifying the variant when the direct request completes the transaction. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the direct final-step request is rejected as out of sequence and only the full workflow completes, showing the sequence is enforced.
+
+**Business logic price bypass is a variant where a negative quantity or price in a request changes the order total in the user favor.**
+
+Mechanism: business logic must validate price and quantity, so a negative price that lowers the order total proves price manipulation. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a negative price is rejected and the order total is computed from the server-side product price.
+
+**A business logic variant trusts a client-supplied price or total, so editing the price field in the request changes what the server charges for the same item.**
+
+Client-side trust is a distinct sub-form because the arithmetic happens in the browser while the server merely records the result. Test procedure: start a checkout for a test item and record the server-quoted total as the baseline, then resubmit the identical checkout with the price parameter changed to a lower value. Compare the charged total and the order confirmation against the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the server recomputes the total from its own price data and ignores the submitted price, so the charged total matches the baseline The distinguishing check is the charged total for the edited-price request versus the server-quoted baseline total for the same item If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A business logic variant forges requests with unconventional input such as an unexpected currency or quantity unit, which the server processes under different rules than the intended ones.**
+
+Unconventional input is a distinct sub-form because the request is well-formed and in-domain, but outside the combinations the workflow was designed for. Test procedure: record the baseline response for a normal request in the primary currency, then resend the identical request with the currency changed to a minor unit and again with the quantity expressed in a different unit. Compare the resulting totals against the baseline and note whether the server converted or silently mispriced. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the unconventional currency and unit values are rejected or converted correctly and the total matches the baseline after conversion, so the server normalizes the input The distinguishing check is the resulting total for the minor-unit request versus the baseline total for the same purchase in the primary currency If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A business logic variant replays a single-use coupon or voucher across multiple orders, showing the server does not track consumption of the benefit.**
+
+Single-use redemption is a distinct sub-form because the flaw is a missing state transition rather than a missing input check. Test procedure: apply a single-use coupon to a test order and record the discounted total as the baseline, then apply the identical coupon code to a second order for the same account. Compare the second discounted total against an order without the coupon and against a never-issued coupon code. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the second application of the coupon is rejected and the second order is charged at full price, so consumption is tracked server-side The distinguishing check is the discounted total of the second order using the same coupon versus the total without any coupon If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Technology / Framework Considerations
 
@@ -375,9 +427,21 @@ Discard the report that says the endpoint validates nothing only when you could 
 Discard the race-condition report when the double effect appeared in a single interleaved pair and does not recur over dozens of repetitions, because one anomalous outcome is indistinguishable from scheduler noise and from your own client's retry. The finding survives when the duplicate credit, double spend, or double fulfilment reproduces at a rate well above your baseline and when server state, read back from a fresh session, confirms both effects were committed.
 
 *Disproof:* If the server enforces a uniqueness constraint or an idempotency key on the endpoint, the second request returning 409 Conflict is the control working, and the race claim is a false positive produced by a client that did not read the rejection as a rejection.
+**Hypothesis:** A checkout total that changes when the quantity changes means the price calculation is flawed
+- Invalidated by: the total was deterministic and out-of-domain quantities were rejected, so the change was the intended calculation and not a flaw
+- **Rejection rule:** a changing total is not a finding until an out-of-domain value is shown to produce an incorrect total
+
+**Hypothesis:** Applying two coupons both returning 200 proves coupon stacking
+- Invalidated by: the persisted total applied only the best coupon and the second was recorded as rejected, so no stacking persisted
+- **Rejection rule:** a 200 per coupon is not stacking; require the persisted order total to reflect both discounts before reporting
+
 **Hypothesis:** An order endpoint that echoes a client-supplied discount or total in the response body allows business-logic manipulation of the charge.
 - Invalidated by: The authoritative total is recomputed server-side at settlement from the stored price table; the echoed client figure is rendered for display and never read by the ledger, so the money charged was unaffected.
 - **Rejection rule:** A client figure echoed back is not a business-logic flaw until you show it is the value that is charged, credited, or debited. Find the authoritative computation in the settlement or ledger path first; a reflection no downstream consumer trusts is a UI-integrity issue at most.
+
+**Hypothesis:** Submitting a value outside the range a legitimate user would enter is a probe, not a finding, unless it changes a persisted outcome or reaches a code path the UI does not expose.
+- Invalidated by: The server normalises, clamps or type-coerces the out-of-range value to a semantically in-range value, and no persisted record, balance, or reached code path differs from the one produced by the corresponding legal input.
+- **Rejection rule:** Submitting a value outside the range a legitimate user would enter is a probe, not a finding, unless it changes a persisted outcome or reaches a code path the UI does not expose.
 
 ## Validation
 
@@ -387,11 +451,11 @@ The control comes first and it is the whole test. Take the single-use or rate-li
 
 *Disproof:* Refuted when a sequential two-request baseline produces the identical rejection as the parallel burst, or when the read-back counter advanced by exactly one across the concurrent burst with origin timestamps showing the requests were serialised; without a sequential-versus-parallel differential there is no overrun.
 
-**To decide this case, observe: Discard the race-condition report when the double effect appeared in a single interleaved pair and does not recur over dozens of repetitions, because one anomalous outcome is indistinguishable from scheduler noise and from your own client's retry.**
+**A business logic flaw is proven when a negative quantity or price parameter produces a credit or a reduced total, showing the server accepts values outside the intended domain.**
 
-Derived from bizlogic.fprule.single_interleaved_pair_is_not_a_race, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+Domain validation on numeric parameters is where business rules most often go unenforced, because the type check passes while the value is impossible. Test procedure: add a test item to the cart with a normal quantity and record the total as the baseline, then resubmit the same request with a negative quantity and then with a negative unit price. Compare the resulting totals and any credit applied against the baseline total. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
 
-*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (bizlogic.fprule.single_interleaved_pair_is_not_a_race) states the full boundary.
+*Disproof:* Refuted when negative quantities and prices are rejected or clamped to zero and the total never decreases below the baseline, so the domain is enforced server-side The distinguishing check is the cart total after a negative-quantity request versus the baseline cart total for the same item If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 **To decide this case, observe: Now issue multiple requests to that same endpoint in quick succession and see whether you can overrun the limit, which is the procedure the web-security curriculum describes.**
 
@@ -417,6 +481,18 @@ Derived from bizlogic.fprule.absent_business_rule_needs_a_stated_rule, which sta
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (bizlogic.fprule.absent_business_rule_needs_a_stated_rule) states the full boundary.
 
+**Business logic workflow bypass is proved by skipping a required step in a workflow and observing the final step succeed without that step.**
+
+Mechanism: business logic workflows require steps in order, so skipping a required step and still reaching the final step proves workflow bypass. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when skipping the required step causes the final step to fail and the workflow state remains at the skipped step.
+
+**A business logic flaw is proven when a transaction completes without going through the intended purchase workflow steps, such as payment or confirmation, and the resulting order is accepted.**
+
+Workflow enforcement is the core business logic invariant, and skipping steps is the cleanest test because the server must reject out-of-order submissions. Test procedure: walk the intended purchase workflow for a test account and record the state after each step, then replay the final submission request directly, skipping the intermediate steps. Compare the resulting order state and the response against the full-workflow baseline and against a submission with invalid parameters. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the skipped-step submission is rejected and no order is created, so the server enforces the workflow order The distinguishing check is the order state after a direct final-step submission versus the order state after the full intended workflow If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
 ## Impact
 
 Not yet researched.
@@ -427,13 +503,23 @@ Not yet researched.
 
 ## References
 
+- **aniljaiswal.com** (research)
+  - <https://aniljaiswal.com/blog/idempotency-keys-payment-apis>
+- **breachvex.com** (research)
+  - <https://breachvex.com/learn/business-logic>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/178.html>
   - <https://cwe.mitre.org/data/definitions/837.html>
   - <https://cwe.mitre.org/data/definitions/840.html>
   - <https://cwe.mitre.org/data/definitions/841.html>
+- **deepstrike.io** (research)
+  - <https://deepstrike.io/blog/bot-attack-statistics>
+- **factlen.com** (research)
+  - <https://factlen.com/news/how-client-generated-idempotency-keys-and-atomic-locks-prevent-duplicate-api-deb-36899-def33bcb>
 - **httpwg.org** (standard)
   - <https://httpwg.org/specs/rfc9110.html>
+- **owasp.github.io** (research)
+  - <https://owasp.github.io/www-project-top-10-for-business-logic-abuse/>
 - **portswigger.net** (cheatsheet)
   - <https://portswigger.net/web-security/logic-flaws>
   - <https://portswigger.net/web-security/logic-flaws/examples>
@@ -442,8 +528,13 @@ Not yet researched.
   - <https://projectdiscovery.io/blog/from-detection-to-validation-fixing-broken-vulnerability-workflows>
   - <https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught>
 - **wstg.owasp.org** (research)
-  - <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/02-Test_Ability_to_Forge_Requests>
   - <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/05-Test_Number_of_Times_a_Function_Can_Be_Used_Limits>
   - <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/06-Testing_for_the_Circumvention_of_Work_Flows>
+- **www.imperva.com** (research)
+  - <https://www.imperva.com/resources/reports/Imperva_2025_BadBotReport_v09.pdf>
+- **www.semanticscholar.org** (research)
+  - <https://www.semanticscholar.org/paper/Business-Logic-Vulnerabilities-in-the-Digital-Era:-Metin-Wynn/9b25bb54cba0f0b02aa7258fb5cfdcdfd5a99554>
+- **www.sourcery.ai** (research)
+  - <https://www.sourcery.ai/security/categories/race_conditions>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

@@ -1,0 +1,118 @@
+{
+ "items": [
+  {
+   "item_key": "windows_privesc_token.w1n.technique.token_stealing_runs_process_under_another_security_context",
+   "kind": "technique",
+   "claim": "Copying an access token from a privileged process and applying it to a new process makes the new process run under the victim process security context, which is how token stealing converts a medium-privilege foothold into SYSTEM execution.",
+   "body": "Token stealing is the core mechanism because the context travels with the token rather than with the binary. Test procedure: record the security context of a new process started by the test account as the baseline using identity and group listing, then copy a token from a privileged process the test context can access and start the same process under the copied token and compare the resulting context against the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the new process runs under the original test account context and the context listing matches the baseline, so the copied token was not applied to the process The distinguishing check is the security context of the process started under the copied token versus the security context of the baseline process started normally If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "quote": "An adversary can use built-in Windows API functions to copy access tokens from existing processes; this is known as token stealing.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges",
+     "quote": "h) Feedback Summarize this article for me In this article The AdjustTokenPrivileges function enables or disables privileges in the specified access token .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.w1n.test.token_impersonation_verified_by_new_process_context_compare",
+   "kind": "test",
+   "claim": "A token impersonation test is proven when a process started after impersonation carries the security context of the impersonated account, while the same process started without impersonation carries the original context.",
+   "body": "Context inheritance is the falsifiable observable, because the process context is what distinguishes impersonation from an ordinary process start. Test procedure: start a probe process normally and record its effective identity and groups as the baseline, then impersonate the token of a different account and start the identical process and compare the effective identity and groups against the baseline and against a process started without impersonation as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the process started after impersonation shows the original account identity and groups identical to the baseline, so the impersonation token was not adopted by the process The distinguishing check is the effective identity and groups of the impersonated-context process versus the baseline process started without impersonation If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "quote": "When this occurs, the process also takes on the security context associated with the new token.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges",
+     "quote": "If the DisableAllPrivileges parameter is FALSE , the AdjustTokenPrivileges function enables, disables, or removes these privileges for the token.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.w1n.validation.adjusttokenprivilege_enables_disabled_privilege_in_token",
+   "kind": "validation",
+   "claim": "AdjustTokenPrivileges with DisableAllPrivileges set to FALSE enables a disabled privilege already present in a token, so a process holding the privilege in disabled state can turn it on without any new grant.",
+   "body": "Enable-versus-grant is the distinction, because the call can only act on privileges the token already has. Test procedure: record the enabled and disabled privileges of a test token with the token information function as the baseline, then call the privilege adjustment with the disabled privilege requested for enabling and compare the resulting privilege state against the baseline and against a token that never held the privilege as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the privilege stays disabled after the adjustment call and the state matches the baseline exactly, so the call did not enable the requested privilege The distinguishing check is the privilege state after the adjustment call versus the privilege state recorded in the baseline token information If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "quote": "However, adversaries commonly use token stealing to elevate their security context from the administrator level to the SYSTEM level.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges",
+     "quote": "If it is FALSE , the function modifies privileges based on the information pointed to by the NewState parameter.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.w1n.variant.runas_creates_impersonation_token_without_admin_account",
+   "kind": "variant",
+   "claim": "The runas command and the Windows API can create impersonation tokens for any standard user, so creating a token for a victim account needs no administrator account.",
+   "body": "Token creation on a standard context is a distinct sub-form because it does not steal an existing token, it mints a new logon session. Test procedure: record the token context available to a standard test user as the baseline, then use the runas command with the test credentials to create a logon session and compare the new session token context against the baseline and against a session created with invalid credentials as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no new logon session token is created for the test account and the token context matches the baseline, so the runas path does not mint a token for a standard user The distinguishing check is the token context of the session created by runas versus the baseline token context available to the standard test user If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "quote": "[1] Any standard user can use the runas command, and the Windows API functions, to create impersonation tokens; it does not require access to an administrator account.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges",
+     "quote": "Enabling or disabling privileges in an access token requires TOKEN_ADJUST_PRIVILEGES access.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.w1n.variant.stolen_token_authenticates_to_remote_system",
+   "kind": "variant",
+   "claim": "A token obtained on a compromised host can authenticate to a remote system as the token account where that account holds the needed permissions, so token reuse turns local token theft into lateral movement.",
+   "body": "Remote token reuse is a distinct sub-form because the token crosses the host boundary instead of spawning a local process. Test procedure: record the response of a remote authentication attempt with the original test credentials as the baseline, then attempt the identical remote authentication with the token captured on the compromised host and compare the authentication result and the resulting remote session identity against the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the remote authentication with the captured token is rejected and no remote session identity is produced, so the token does not authenticate to the remote system The distinguishing check is the remote session identity for the captured-token authentication versus the remote session identity for the baseline test credentials If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "quote": "An adversary can then use a token to authenticate to a remote system as the account for that token if the account has appropriate permissions on the remote system.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges",
+     "quote": "Remarks The AdjustTokenPrivileges function cannot add new privileges to the access token.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.w1n.technique.adjusttokenprivilege_cannot_add_privileges_not_in_token",
+   "kind": "technique",
+   "claim": "The AdjustTokenPrivileges function can only enable or disable privileges the token already holds and can never add a new privilege, so a token without SeDebugPrivilege cannot gain it by adjustment alone.",
+   "body": "The cannot-add rule is the boundary that separates broken privilege checks from genuine privilege grants. Test procedure: record the privileges held by a test token as the baseline with the token information function, then call the adjustment requesting a privilege the token does not hold and compare the resulting token privileges against the baseline and against a token that does hold the privilege as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the token gains the requested privilege after the adjustment call and the resulting privilege list differs from the baseline, so the adjustment added a privilege the token did not hold The distinguishing check is the privilege list after the adjustment call versus the baseline privilege list of the same token If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "quote": "A user can manipulate access tokens to make a running process appear as though it is the child of a different process or belongs to someone other than the user that started the process.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-adjusttokenprivileges",
+     "quote": "It can only enable or disable the token's existing privileges.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

@@ -334,6 +334,14 @@ def classify_from_context(*, hunt_id: str | None = None,
         return EVAL_TEST
 
     if hunt_id:
+        # RECEIPT BEFORE KIND (R49 F3): a validated authorization receipt
+        # decides origin. `kind="lab"` alone must not auto-EVAL_TEST before
+        # the receipt check, or every lab hunt with a real user grant can
+        # never be reportable. The receipt is checked first below by moving
+        # the backed-check ahead of the kind test (kept here as the
+        # EVAL_TEST fallback for unbAcked lab/test/eval hunts).
+        if authorization_backed:
+            return PRODUCTION_HUNT
         kind = (hunt_kind or "").lower()
         if kind in ("lab", "authorized_lab", "test", "eval", "fixture"):
             return EVAL_TEST

@@ -1,0 +1,49 @@
+{
+ "items": [
+  {
+   "item_key": "cmd.test.the_convincing_command_injection_evidence_is_a_r",
+   "kind": "test",
+   "claim": "To decide this case, observe: Mechanism: The convincing command-injection evidence is a request/response pair where an injected unique marker string comes back verbatim in the command output or in an out-of-band callback, which separates real execution from a blocked or merely reflected payload.",
+   "body": "Derived from cmd.validation.prove_execution_with_a_unique_marker_in_the_output_not_a_timeout, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.",
+   "disproof": "This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (cmd.validation.prove_execution_with_a_unique_marker_in_the_output_not_a_timeout) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/os-command-injection",
+     "quote": "Exploiting blind OS command injection by redirecting output You can redirect the output from the injected command into a file within the web root that you can then retrieve using the browser.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "cmd.validation.outbound-callback-with-baseline-control-confirms-execution",
+   "kind": "validation",
+   "claim": "A command-injection report is confirmed when the baseline request produces no connection to a test listener and the variant produces exactly one unsolicited connection, and is falsified when the baseline produces the same connection.",
+   "body": "Validation protocol, in order. First establish the control: issue the benign request (valid hostname, no metacharacter) and confirm your listener receives nothing. Then issue the variant with the separator and a probe directed at your listener, and confirm exactly one connection arrives inside the request's latency window. Black Hills used precisely this control - a ping they captured with tcpdump on their own external server - and it is the step most often skipped, which is why testers concluded nothing worked while already holding confirmed injection. The falsification side is equally load-bearing: if the endpoint's normal behaviour already contacts that host (asset lookup, monitoring agent, webhook), the callback is noise and proves nothing. So the control is mandatory, and if you cannot run one, the honest report says unconfirmed rather than confirmed. Keep the probe to a single outbound connection and tear the listener down immediately - this is a reachability test, not a payload drop. Note the alternative validation channel if egress is blocked: command output shaped as a valid header line appears in the response headers rather than the body, which Black Hills exploited when only /etc/passwd returned.",
+   "disproof": "The benign baseline request produces the same inbound connection to your listener. Then the callback is application behaviour rather than proof of injected execution, and the finding is not validated.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/78.html",
+     "quote": "Type Value Behavior-Property Improper Behavior-Type Neutralization Input-Type Special Elements Other OS Command Common-Name OS Command Injection Alternate Terms Shell injection Roles: Attack-Focused Shell metacharacters OS Command Injection Roles: Common-Name, Attack-Focused Common Consequences This table specifies different individual consequences associated with the weakness.",
+     "source_type": "writeup",
+     "host": "cwe.mitre.org"
+    }
+   ]
+  },
+  {
+   "item_key": "cmd.validation.prove_execution_with_a_unique_marker_in_the_output_not_a_timeout",
+   "kind": "validation",
+   "claim": "The convincing command-injection evidence is a request/response pair where an injected unique marker string comes back verbatim in the command output or in an out-of-band callback, which separates real execution from a blocked or merely reflected payload.",
+   "body": "Mechanism: The convincing command-injection evidence is a request/response pair where an injected unique marker string comes back verbatim in the command output or in an out-of-band callback, which separates real execution from a blocked or merely reflected payload. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: If the marker never appears anywhere the attacker can observe, there is no proof of execution and the report must stay at attempted-injection; a delay or an error message that echoes the payload back does not demonstrate that a process ran, because the echo alone is explained by reflection into the response.",
+   "disproof": "If the marker never appears anywhere the attacker can observe, there is no proof of execution and the report must stay at attempted-injection; a delay or an error message that echoes the payload back does not demonstrate that a process ran, because the echo alone is explained by reflection into the response.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/78.html",
+     "quote": "Note that proper output encoding, escaping, and quoting is the most effective solution for preventing OS command injection, although input validation may provide some defense-in-depth.",
+     "source_type": "writeup",
+     "host": "cwe.mitre.org"
+    }
+   ]
+  }
+ ]
+}

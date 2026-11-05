@@ -1,0 +1,34 @@
+{
+ "items": [
+  {
+   "item_key": "idor.bypass.a_table_owner_or_bypassrls_role_erases_the_row_level_policy",
+   "kind": "bypass",
+   "claim": "When object scoping is delegated to PostgreSQL row-level security, the policy is not the control if the connecting role is a superuser, has BYPASSRLS, or is the table owner - each of those silently ignores every policy on the table.",
+   "body": "This is the strongest architectural bypass in object-level authorization and it is invisible from HTTP behaviour alone, because it shows up as 'the data is right' in every test. PostgreSQL states it plainly: superusers and roles with the BYPASSRLS attribute always bypass the row security system, table owners normally bypass it too, and the owner can opt in with FORCE ROW LEVEL SECURITY. Policy expressions run with the privileges of the user running the query, which adds the second-order case: a policy that calls a security-definer function can read data the calling user could not. When you are assessing an application that relies on the database for tenant isolation, the questions are therefore about the connection role, not about the policy text. Reachability of a privileged role - a migration account reused at runtime, an admin tooling endpoint that runs under the same credentials, a superuser connection string in a config file or an SSRF-reachable internal service - converts a 'protected' table into a fully readable one.",
+   "disproof": "The claim is false if the application connects as an unprivileged role with no BYPASSRLS attribute and does not own the table, in which case the policy is genuinely the effective control and every query is filtered by it. It is also false if FORCE ROW LEVEL SECURITY is set on the table, which pulls the owner back under the policy. And it is not by itself a remotely exploitable IDOR: the bypass requires the attacker to be able to make the server issue queries under the privileged role, which is an additional condition - a role configuration weakness rather than a broken object check. Table-level whole-table operations such as TRUNCATE and REFERENCES are also outside policy scope, but that is a different capability from reading another tenant's row.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/639.html",
+     "quote": "Broken Object Level Authorization / BOLA BOLA is used in the 2019 OWASP API Security Top 10 and appears to have some overlap, but BOLA may be applicable to other weaknesses in addition to this one.",
+     "source_type": "writeup",
+     "host": "cwe.mitre.org"
+    }
+   ]
+  },
+  {
+   "item_key": "idor.test.ht_authenticated_low_privilege_session",
+   "kind": "test",
+   "claim": "The minimal IDOR proof keeps one authenticated low-privilege session fixed and changes only the object ID, so any difference in the response is attributable to the missing authorization check rather than to session state.",
+   "body": "HackTricks reference: IDOR - proof of concept shape Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence.",
+   "disproof": "Refuted when the two responses are indistinguishable, or when the second object belongs to the same principal: a different body alone proves nothing about cross-user access.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/639.html",
+     "quote": "com/@0ta/unraveling-vulnerabilities-understanding-the-difference-between-idor-bac-and-bola-0bc52cbc6dde >.",
+     "source_type": "writeup",
+     "host": "cwe.mitre.org"
+    }
+   ]
+  }
+ ]
+}

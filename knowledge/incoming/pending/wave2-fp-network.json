@@ -1,0 +1,468 @@
+{
+ "fp_cases": [
+  {
+   "class_id": "ad_group_policy",
+   "fp_key": "ad_group_policy.fp.wave2.1",
+   "hypothesis": "A GPO that applies to all users proves group policy abuse",
+   "test_performed": "checked the GPO scope and the accounts it actually applies to, and compared a member and a non-member login",
+   "invalidated_by": "the GPO applied only to a dedicated break-glass group and the ordinary users it was said to affect never received it",
+   "rejection_rule": "a GPO's existence is not abuse; require the policy to actually apply to the accounts claimed before reporting group policy abuse"
+  },
+  {
+   "class_id": "ad_group_policy",
+   "fp_key": "ad_group_policy.fp.wave2.2",
+   "hypothesis": "A writable SYSVOL share proves GPO hijacking",
+   "test_performed": "checked whether the share allowed writing the GPO files themselves and compared a read-only and a write attempt on the policy folder",
+   "invalidated_by": "the share was read-only for ordinary users and writes to the policy folder were denied, so no policy could be modified",
+   "rejection_rule": "a visible SYSVOL share is not hijacking; require write access to the policy files, not merely read access to the share"
+  },
+  {
+   "class_id": "windows_privesc_token",
+   "fp_key": "windows_privesc_token.fp.wave2.1",
+   "hypothesis": "A token with SeImpersonatePrivilege proves token impersonation is possible",
+   "test_performed": "checked whether any service actually impersonates a client and compared a token that could be impersonated with one that could not",
+   "invalidated_by": "no service impersonated clients on the host and the token was never duplicated, so the privilege existed but was never exercised",
+   "rejection_rule": "a privilege in a token is not impersonation; require a service that actually impersonates a client before claiming token abuse"
+  },
+  {
+   "class_id": "windows_privesc_token",
+   "fp_key": "windows_privesc_token.fp.wave2.2",
+   "hypothesis": "A SYSTEM token on a low-privilege process proves privilege escalation",
+   "test_performed": "compared the integrity level and the token owner of the process with a known SYSTEM process",
+   "invalidated_by": "the process ran as a service account with a restricted token and never held a SYSTEM token, so no escalation path existed",
+   "rejection_rule": "a process name that looks privileged is not a SYSTEM token; require the token itself to show a SYSTEM owner and high integrity"
+  },
+  {
+   "class_id": "linux_privesc",
+   "fp_key": "linux_privesc.fp.wave2.1",
+   "hypothesis": "A SUID binary on the system proves privilege escalation",
+   "test_performed": "checked whether the SUID binary accepted attacker-controlled input and compared its behaviour with a non-SUID copy",
+   "invalidated_by": "the SUID binary took no user input and ran a fixed internal command, so its privileges could not be redirected",
+   "rejection_rule": "a SUID bit is not escalation; require the privileged binary to act on attacker-controlled input before reporting linux privilege escalation"
+  },
+  {
+   "class_id": "linux_privesc",
+   "fp_key": "linux_privesc.fp.wave2.2",
+   "hypothesis": "A writable file in a cron job proves cron exploitation",
+   "test_performed": "checked whether the cron job executed the writable file and compared a run with the file present and with it absent",
+   "invalidated_by": "the cron job ran a fixed script by absolute path and never executed the writable file, so the writable file was not in the execution path",
+   "rejection_rule": "a writable file near a cron job is not exploitation; require the job to actually execute the attacker-writable path"
+  },
+  {
+   "class_id": "winrm",
+   "fp_key": "winrm.fp.wave2.1",
+   "hypothesis": "WinRM answering on a port proves remote code execution",
+   "test_performed": "authenticated with a low-privilege account and compared what the session could execute with an administrative session",
+   "invalidated_by": "the low-privilege session could run only read-only inventory commands and administrative execution was denied, so no code execution occurred",
+   "rejection_rule": "a listening WinRM service is not execution; require a low-privilege session to actually run attacker-chosen code before reporting"
+  },
+  {
+   "class_id": "winrm",
+   "fp_key": "winrm.fp.wave2.2",
+   "hypothesis": "A WinRM listener open to the network proves unauthenticated access",
+   "test_performed": "sent a WinRM request with no credentials and compared it with an authenticated request",
+   "invalidated_by": "the unauthenticated request was rejected and only the authenticated request received a response, so authentication was enforced",
+   "rejection_rule": "an open listener is not unauthenticated access; require an unauthenticated request to succeed before claiming exposed WinRM"
+  },
+  {
+   "class_id": "ad_ldap",
+   "fp_key": "ad_ldap.fp.wave2.1",
+   "hypothesis": "LDAP answering on a port proves directory disclosure",
+   "test_performed": "bound anonymously and compared the entries returned with an authenticated bind",
+   "invalidated_by": "the anonymous bind returned no entries and the authenticated bind returned the directory, so no disclosure occurred without credentials",
+   "rejection_rule": "a listening LDAP service is not disclosure; require an anonymous or low-privilege bind to actually return directory entries"
+  },
+  {
+   "class_id": "ad_ldap",
+   "fp_key": "ad_ldap.fp.wave2.2",
+   "hypothesis": "A DN with special characters in it proves LDAP injection",
+   "test_performed": "sent the DN and its escaped form through the application and compared the entries resolved",
+   "invalidated_by": "both forms resolved to the same entry, so the special characters were treated as data and not as filter syntax",
+   "rejection_rule": "special characters in a DN are not injection until the unescaped form resolves a different entry than the escaped control"
+  },
+  {
+   "class_id": "ad_delegation",
+   "fp_key": "ad_delegation.fp.wave2.1",
+   "hypothesis": "A service with a SPN proves delegation abuse",
+   "test_performed": "checked whether the service was configured for delegation and compared its delegation settings with a non-delegated service",
+   "invalidated_by": "the service had no delegation configured and forwarded no credentials, so its SPN alone enabled no delegation",
+   "rejection_rule": "a service principal name is not delegation; require delegation to actually be configured on the account before reporting"
+  },
+  {
+   "class_id": "ad_delegation",
+   "fp_key": "ad_delegation.fp.wave2.2",
+   "hypothesis": "Kerberos tickets in a log prove unconstrained delegation",
+   "test_performed": "checked which accounts the tickets were issued to and compared constrained and unconstrained settings",
+   "invalidated_by": "the tickets were ordinary service tickets and no account was configured for unconstrained delegation, so no delegation occurred",
+   "rejection_rule": "tickets in a log are not delegation; require an account configured for unconstrained delegation before claiming delegation abuse"
+  },
+  {
+   "class_id": "password_attacks",
+   "fp_key": "password_attacks.fp.wave2.1",
+   "hypothesis": "A password policy with no lockout proves brute force will succeed",
+   "test_performed": "attempted repeated logins from one source and compared the response after the policy threshold with the response before it",
+   "invalidated_by": "the source was throttled and later attempts were rejected, so the absence of account lockout did not leave brute force open",
+   "rejection_rule": "a password policy without lockout is not proof of brute force success; require repeated attempts to actually remain unthrottled"
+  },
+  {
+   "class_id": "password_attacks",
+   "fp_key": "password_attacks.fp.wave2.2",
+   "hypothesis": "One weak password found proves the whole directory is weak",
+   "test_performed": "checked the account the weak password belonged to and compared its privileges with the domain's other accounts",
+   "invalidated_by": "the weak password belonged to a single low-privilege test account and no other account shared it, so the directory as a whole was not shown weak",
+   "rejection_rule": "one weak password is not a directory-wide weakness; require the weakness to be shown on accounts of the privilege claimed"
+  },
+  {
+   "class_id": "service_enumeration",
+   "fp_key": "service_enumeration.fp.wave2.1",
+   "hypothesis": "A banner that names a service proves the service is vulnerable",
+   "test_performed": "compared the banner version with the vendor advisory and checked whether the version was affected",
+   "invalidated_by": "the banner version was not listed in the advisory and no affected behaviour was observed, so the banner alone proved no vulnerability",
+   "rejection_rule": "a service banner is not a vulnerability; require the named version to match an advisory and the affected behaviour to be observed"
+  },
+  {
+   "class_id": "service_enumeration",
+   "fp_key": "service_enumeration.fp.wave2.2",
+   "hypothesis": "An open port proves the service behind it is exploitable",
+   "test_performed": "sent a benign request to the service and compared its response with the vendor's documented normal response",
+   "invalidated_by": "the service responded normally to the benign request and showed no anomalous behaviour, so the open port alone proved no exploitability",
+   "rejection_rule": "an open port is not exploitability; require anomalous behaviour or a matched advisory before reporting an exploitable service"
+  },
+  {
+   "class_id": "segmentation_analysis",
+   "fp_key": "segmentation_analysis.fp.wave2.1",
+   "hypothesis": "Two hosts that can ping each other prove no segmentation exists",
+   "test_performed": "checked whether the hosts could actually reach the services in the restricted segment and compared reachability to a public and a restricted service",
+   "invalidated_by": "the restricted service was unreachable and only the public service responded, so ping reachability did not imply segment access",
+   "rejection_rule": "ICMP reachability is not network access; require the restricted service itself to be reachable before claiming segmentation failure"
+  },
+  {
+   "class_id": "segmentation_analysis",
+   "fp_key": "segmentation_analysis.fp.wave2.2",
+   "hypothesis": "A firewall rule that mentions a subnet proves the subnet is exposed",
+   "test_performed": "tested the actual traffic path and compared what the rule allowed with what a probe from the subnet could reach",
+   "invalidated_by": "the probe from the subnet could not reach the restricted port despite the rule mentioning the subnet, so the rule did not expose it",
+   "rejection_rule": "a firewall rule's text is not exposure; require a probe from the claimed subnet to actually reach the restricted service"
+  },
+  {
+   "class_id": "ad_ntlm",
+   "fp_key": "ad_ntlm.fp.wave2.1",
+   "hypothesis": "NTLM authentication traffic on the network proves NTLM relay is possible",
+   "test_performed": "checked whether the NTLM messages could be relayed to a target that accepted them and compared a relay attempt with a direct authentication",
+   "invalidated_by": "the target rejected relayed authentication and required channel binding, so the presence of NTLM traffic did not make relay possible",
+   "rejection_rule": "NTLM traffic is not relayability; require a target that actually accepts relayed authentication before reporting NTLM relay"
+  },
+  {
+   "class_id": "ad_ntlm",
+   "fp_key": "ad_ntlm.fp.wave2.2",
+   "hypothesis": "A server that offers NTLM proves it will accept relayed credentials",
+   "test_performed": "attempted a relayed authentication against the server and compared it with a direct authentication from the legitimate client",
+   "invalidated_by": "the relayed authentication was rejected while the direct authentication succeeded, so the server did not accept relayed credentials",
+   "rejection_rule": "offering NTLM is not accepting relay; require a relayed authentication to succeed before claiming NTLM relay exposure"
+  },
+  {
+   "class_id": "tunneling_pivoting",
+   "fp_key": "tunneling_pivoting.fp.wave2.1",
+   "hypothesis": "DNS traffic to an external resolver proves DNS tunnelling",
+   "test_performed": "checked the DNS queries for encoded payloads and compared them with ordinary resolution for the same domains",
+   "invalidated_by": "the queries contained only ordinary names and no encoded data, so no tunnelling payload was present",
+   "rejection_rule": "external DNS traffic is not tunnelling; require encoded or unusual query data that carries a payload before reporting DNS tunnelling"
+  },
+  {
+   "class_id": "tunneling_pivoting",
+   "fp_key": "tunneling_pivoting.fp.wave2.2",
+   "hypothesis": "A host that can reach the internet proves pivoting is possible",
+   "test_performed": "checked whether the host could reach a controlled external address and compared its outbound reachability with a host behind the same control",
+   "invalidated_by": "the controlled address was unreachable and outbound traffic was filtered, so no external pivot was actually available",
+   "rejection_rule": "internet reachability in principle is not pivoting; require a controlled external endpoint to actually be reachable before reporting a pivot"
+  },
+  {
+   "class_id": "pass_the_hash",
+   "fp_key": "pass_the_hash.fp.wave2.1",
+   "hypothesis": "A hash in memory proves pass-the-hash will succeed",
+   "test_performed": "checked whether the hash could be used to authenticate and compared an authentication attempt with the hash against one without it",
+   "invalidated_by": "the authentication attempt with the hash was rejected and the account's protocol did not accept it, so the hash was not usable",
+   "rejection_rule": "a hash in memory is not usable credential material; require an authentication attempt with it to succeed before reporting pass-the-hash"
+  },
+  {
+   "class_id": "pass_the_hash",
+   "fp_key": "pass_the_hash.fp.wave2.2",
+   "hypothesis": "LSA access by an administrator proves credential dumping occurred",
+   "test_performed": "checked whether any credential material was actually extracted and compared the administrator's access with a dump attempt",
+   "invalidated_by": "no credential material was extracted and the dump attempt was blocked, so administrator access alone did not dump credentials",
+   "rejection_rule": "access to a credential store is not dumping; require credential material to actually be extracted before reporting credential access"
+  },
+  {
+   "class_id": "ad_enumeration",
+   "fp_key": "ad_enumeration.fp.wave2.1",
+   "hypothesis": "LDAP entries returned to an authenticated user prove enumeration is possible for anyone",
+   "test_performed": "bound anonymously and compared the entries returned with the authenticated bind",
+   "invalidated_by": "the anonymous bind returned no entries while the authenticated bind returned the directory, so enumeration required credentials",
+   "rejection_rule": "authenticated directory access is not public enumeration; require an unauthenticated or low-privilege bind to return the entries claimed"
+  },
+  {
+   "class_id": "ad_enumeration",
+   "fp_key": "ad_enumeration.fp.wave2.2",
+   "hypothesis": "A list of user names in a page proves the directory can be enumerated",
+   "test_performed": "checked whether the names came from the directory and compared the page's names with a direct directory query",
+   "invalidated_by": "the names were a static list in the page and the directory returned no entries to the same query, so the page did not enumerate the directory",
+   "rejection_rule": "a name list on a page is not directory enumeration; require the directory itself to return the entries to the claimed identity"
+  },
+  {
+   "class_id": "service_enumeration_detail",
+   "fp_key": "service_enumeration_detail.fp.wave2.1",
+   "hypothesis": "A service that allows anonymous access proves it is misconfigured",
+   "test_performed": "connected anonymously and compared what the anonymous session could read with an authenticated session",
+   "invalidated_by": "the anonymous session could read only the public help text and no configuration or data, so anonymous access exposed nothing sensitive",
+   "rejection_rule": "anonymous access is not misconfiguration until it exposes data or control beyond the public surface; compare anonymous and authenticated views"
+  },
+  {
+   "class_id": "service_enumeration_detail",
+   "fp_key": "service_enumeration_detail.fp.wave2.2",
+   "hypothesis": "A default banner proves default credentials will work",
+   "test_performed": "checked the service's authentication and compared a default-credential attempt with a wrong-credential attempt",
+   "invalidated_by": "the default credential was rejected and the service required a changed credential, so the banner did not imply working defaults",
+   "rejection_rule": "a default banner is not a working default credential; require the default credential to actually authenticate before reporting"
+  },
+  {
+   "class_id": "rdp",
+   "fp_key": "rdp.fp.wave2.1",
+   "hypothesis": "RDP answering on a port proves remote desktop compromise",
+   "test_performed": "connected with a low-privilege account and compared what the session could access with an administrative session",
+   "invalidated_by": "the low-privilege session was denied at the desktop and could access no files or applications, so no compromise occurred",
+   "rejection_rule": "a listening RDP service is not compromise; require a low-privilege session to actually reach a desktop or resource before reporting"
+  },
+  {
+   "class_id": "rdp",
+   "fp_key": "rdp.fp.wave2.2",
+   "hypothesis": "RDP with network-level authentication proves it is secure",
+   "test_performed": "checked whether the authentication could be bypassed and compared a session with valid and with invalid credentials",
+   "invalidated_by": "the invalid-credential session was rejected before any desktop was reached, so authentication was enforced on the tested path",
+   "rejection_rule": "network-level authentication is not proof of security by itself; require a bypass or a weak credential to actually succeed before claiming exposure"
+  },
+  {
+   "class_id": "container_escape",
+   "fp_key": "container_escape.fp.wave2.1",
+   "hypothesis": "A privileged container proves host compromise",
+   "test_performed": "checked whether the container could actually reach the host and compared its mount and capability set with a privileged container that had no host path",
+   "invalidated_by": "the container had no host filesystem mount and its capabilities did not include host access, so no escape path existed",
+   "rejection_rule": "a privileged flag is not an escape; require a host mount or capability that actually reaches the host before reporting container escape"
+  },
+  {
+   "class_id": "container_escape",
+   "fp_key": "container_escape.fp.wave2.2",
+   "hypothesis": "A container with a host path mount proves escape is possible",
+   "test_performed": "checked whether the host path was writable and compared access to the host path with access to an ordinary container path",
+   "invalidated_by": "the host path was mounted read-only and writes were denied, so the mount did not allow host modification",
+   "rejection_rule": "a host path mount is not escape until it is writable or executable in a way that reaches the host; test the actual access"
+  },
+  {
+   "class_id": "adcs_abuse",
+   "fp_key": "adcs_abuse.fp.wave2.1",
+   "hypothesis": "A certificate authority that issues certificates proves AD CS abuse",
+   "test_performed": "checked which templates the authority would issue and compared a request for a privileged template with a request for an ordinary one",
+   "invalidated_by": "the privileged template request was denied and only ordinary templates were issued, so no abuse path was available",
+   "rejection_rule": "a certificate authority issuing certificates is not abuse; require a privileged template to actually be issued before reporting AD CS abuse"
+  },
+  {
+   "class_id": "adcs_abuse",
+   "fp_key": "adcs_abuse.fp.wave2.2",
+   "hypothesis": "A template that allows requesters to supply a subject proves certificate forgery",
+   "test_performed": "requested a certificate with a supplied subject and compared the issued certificate's subject with the request",
+   "invalidated_by": "the authority ignored the supplied subject and issued the certificate under the requester's own identity, so no forgery occurred",
+   "rejection_rule": "a template option is not forgery until a certificate is issued under a subject the requester does not own; compare issued and requested subjects"
+  },
+  {
+   "class_id": "ldap_enum",
+   "fp_key": "ldap_enum.fp.wave2.1",
+   "hypothesis": "LDAP entries returned to an authenticated user prove enumeration for anyone",
+   "test_performed": "bound anonymously and compared the entries returned with an authenticated bind",
+   "invalidated_by": "the anonymous bind returned no entries and the authenticated bind returned the directory, so enumeration required credentials",
+   "rejection_rule": "authenticated LDAP access is not public enumeration; require an anonymous or low-privilege bind to return the entries claimed"
+  },
+  {
+   "class_id": "ldap_enum",
+   "fp_key": "ldap_enum.fp.wave2.2",
+   "hypothesis": "A search filter that returns entries proves the filter is injectable",
+   "test_performed": "sent the filter and its escaped form and compared the entries returned by each",
+   "invalidated_by": "both forms returned the same entries, so the filter was treated as data and not as injected syntax",
+   "rejection_rule": "a returning search filter is not injection; require the unescaped form to return different entries than the escaped control"
+  },
+  {
+   "class_id": "dns_enum",
+   "fp_key": "dns_enum.fp.wave2.1",
+   "hypothesis": "A DNS server that answers queries proves zone enumeration is possible",
+   "test_performed": "requested a zone transfer and compared it with an ordinary record lookup",
+   "invalidated_by": "the zone transfer was refused and only ordinary lookups were answered, so the zone could not be enumerated",
+   "rejection_rule": "a DNS server answering queries is not zone exposure; require a zone transfer or equivalent enumeration to actually succeed"
+  },
+  {
+   "class_id": "dns_enum",
+   "fp_key": "dns_enum.fp.wave2.2",
+   "hypothesis": "Subdomain names in a certificate prove subdomain enumeration",
+   "test_performed": "checked whether the names could be resolved and compared the certificate names with live DNS answers",
+   "invalidated_by": "none of the certificate names resolved and the DNS server returned no records for them, so enumeration produced no live subdomains",
+   "rejection_rule": "names in a certificate are not live enumeration; require the DNS server to actually resolve the claimed subdomains"
+  },
+  {
+   "class_id": "windows_privesc_hijack",
+   "fp_key": "windows_privesc_hijack.fp.wave2.1",
+   "hypothesis": "A writable directory in the PATH proves DLL hijacking",
+   "test_performed": "checked whether any privileged process loaded a library from that directory and compared its library search with a process that did not use the directory",
+   "invalidated_by": "no privileged process loaded from the directory and the search order did not include it, so no hijacking path existed",
+   "rejection_rule": "a writable directory is not hijacking until a privileged process actually searches it; trace the privileged process's search order"
+  },
+  {
+   "class_id": "windows_privesc_hijack",
+   "fp_key": "windows_privesc_hijack.fp.wave2.2",
+   "hypothesis": "A service with a writable binary path proves service hijacking",
+   "test_performed": "checked whether the service executed the writable binary and compared the service's binary path with the writable file",
+   "invalidated_by": "the service ran a different binary by absolute path and never executed the writable file, so the writable file was not a hijack path",
+   "rejection_rule": "a writable file near a service is not hijacking; require the service to actually execute the writable path"
+  },
+  {
+   "class_id": "credential_access",
+   "fp_key": "credential_access.fp.wave2.1",
+   "hypothesis": "Access to LSASS by an administrator proves credentials were dumped",
+   "test_performed": "checked whether credential material was extracted and compared the access attempt with a successful extraction",
+   "invalidated_by": "no credential material was extracted and the attempt was blocked, so administrator access alone did not dump credentials",
+   "rejection_rule": "access to a credential store is not dumping; require credential material to actually be extracted before reporting credential access"
+  },
+  {
+   "class_id": "credential_access",
+   "fp_key": "credential_access.fp.wave2.2",
+   "hypothesis": "A credential file on disk proves credential theft",
+   "test_performed": "checked whether the file contained usable credentials and compared its contents with a known-good credential",
+   "invalidated_by": "the file contained expired and revoked credentials that no longer authenticated, so no usable credential was present",
+   "rejection_rule": "a credential-looking file is not theft until its contents actually authenticate; test the credentials, not just their presence"
+  },
+  {
+   "class_id": "ad_acl_abuse",
+   "fp_key": "ad_acl_abuse.fp.wave2.1",
+   "hypothesis": "A user with GenericAll on an object proves account takeover",
+   "test_performed": "checked whether the permission could actually be exercised and compared an attempt to use it with a control attempt",
+   "invalidated_by": "the attempt to use the permission was denied by a second control, so GenericAll alone did not yield takeover",
+   "rejection_rule": "a powerful ACL entry is not takeover until it can actually be exercised; test the permission, not just its presence"
+  },
+  {
+   "class_id": "ad_acl_abuse",
+   "fp_key": "ad_acl_abuse.fp.wave2.2",
+   "hypothesis": "An ACL that lists many principals proves the object is over-exposed",
+   "test_performed": "checked which principals could actually act on the object and compared the listed principals with those that succeeded",
+   "invalidated_by": "only one listed principal could act and the rest were denied by effective permissions, so the listing overstated the exposure",
+   "rejection_rule": "an ACL listing is not effective exposure; require a listed principal to actually act before reporting ACL abuse"
+  },
+  {
+   "class_id": "smb",
+   "fp_key": "smb.fp.wave2.1",
+   "hypothesis": "SMB signing disabled proves SMB relay will succeed",
+   "test_performed": "attempted a relayed SMB authentication and compared it with a direct authentication",
+   "invalidated_by": "the relayed authentication was rejected and signing was required on the target, so relay would not succeed",
+   "rejection_rule": "disabled signing on one host is not relayability; require a relayed authentication to the actual target to succeed"
+  },
+  {
+   "class_id": "smb",
+   "fp_key": "smb.fp.wave2.2",
+   "hypothesis": "A public SMB share proves data exposure",
+   "test_performed": "connected anonymously and compared the files visible anonymously with an authenticated session",
+   "invalidated_by": "the anonymous session saw only an empty public folder and no data files, so the share exposed nothing sensitive",
+   "rejection_rule": "a public share is not exposure until it actually contains readable data; list the anonymous view, not just the share name"
+  },
+  {
+   "class_id": "exposed_services",
+   "fp_key": "exposed_services.fp.wave2.1",
+   "hypothesis": "A service on a public port proves the service is exposed to attack",
+   "test_performed": "sent a benign request and compared the service's response with its documented normal response",
+   "invalidated_by": "the service responded normally and showed no anomalous behaviour, so the public port alone proved no attack surface beyond the service itself",
+   "rejection_rule": "a public port is not attack exposure by itself; require anomalous behaviour or a matched advisory before reporting an exposed service risk"
+  },
+  {
+   "class_id": "exposed_services",
+   "fp_key": "exposed_services.fp.wave2.2",
+   "hypothesis": "An admin panel on a public port proves administrative access is exposed",
+   "test_performed": "requested the admin panel without credentials and compared it with an authenticated request",
+   "invalidated_by": "the unauthenticated request was rejected and only the authenticated request reached the panel, so administrative access was not exposed",
+   "rejection_rule": "a public admin panel URL is not exposed access; require an unauthenticated request to actually reach administrative functionality"
+  },
+  {
+   "class_id": "ad_kerberos",
+   "fp_key": "ad_kerberos.fp.wave2.1",
+   "hypothesis": "Kerberos tickets on the network prove Kerberos relay is possible",
+   "test_performed": "checked whether tickets could be relayed to a target that accepted them and compared a relay attempt with a direct authentication",
+   "invalidated_by": "the target rejected relayed tickets and required fresh authentication, so the presence of tickets did not make relay possible",
+   "rejection_rule": "Kerberos traffic is not relayability; require a target that actually accepts relayed tickets before reporting Kerberos relay"
+  },
+  {
+   "class_id": "ad_kerberos",
+   "fp_key": "ad_kerberos.fp.wave2.2",
+   "hypothesis": "A service with a SPN proves Kerberoasting will succeed",
+   "test_performed": "requested a service ticket and compared whether the ticket could be cracked and used",
+   "invalidated_by": "the service ticket was rejected for offline cracking policy and the account used a long random password, so no usable ticket was obtained",
+   "rejection_rule": "a service principal name is not a crackable ticket; require a ticket to actually be obtained and shown crackable before reporting Kerberoasting"
+  },
+  {
+   "class_id": "exposed_rmm",
+   "fp_key": "exposed_rmm.fp.wave2.1",
+   "hypothesis": "An RMM agent on a host proves remote access is exposed",
+   "test_performed": "connected without the RMM's authentication and compared it with an authenticated RMM session",
+   "invalidated_by": "the unauthenticated connection was rejected and no session was established, so the agent did not expose remote access",
+   "rejection_rule": "an RMM agent's presence is not exposed access; require an unauthenticated or low-privilege RMM session to actually be established"
+  },
+  {
+   "class_id": "exposed_rmm",
+   "fp_key": "exposed_rmm.fp.wave2.2",
+   "hypothesis": "An RMM port open to the network proves the host can be taken over",
+   "test_performed": "attempted to use the RMM port with invalid credentials and compared it with a valid session",
+   "invalidated_by": "the invalid-credential attempt was rejected and no desktop or shell was reached, so the open port did not yield takeover",
+   "rejection_rule": "an open RMM port is not takeover; require a session that actually reaches a desktop or shell before reporting exposed RMM"
+  },
+  {
+   "class_id": "windows_privesc_service",
+   "fp_key": "windows_privesc_service.fp.wave2.1",
+   "hypothesis": "A service running as SYSTEM proves privilege escalation",
+   "test_performed": "checked whether the service could be reconfigured or its binary replaced and compared its permissions with a service the tester could modify",
+   "invalidated_by": "the service binary and configuration were writable only by administrators, so the tester could not redirect its execution",
+   "rejection_rule": "a SYSTEM service is not escalation until its execution can be redirected; check write permissions on the binary and configuration"
+  },
+  {
+   "class_id": "windows_privesc_service",
+   "fp_key": "windows_privesc_service.fp.wave2.2",
+   "hypothesis": "A service with an unquoted path proves service hijacking",
+   "test_performed": "checked whether a program could actually be planted at the ambiguous path and compared the service's real startup behaviour",
+   "invalidated_by": "the service started its real binary by a quoted absolute path and no planted program was executed, so the unquoted path was not exploitable",
+   "rejection_rule": "an unquoted path is not hijacking until a planted program is actually executed by the service; test the startup behaviour"
+  },
+  {
+   "class_id": "internal_recon",
+   "fp_key": "internal_recon.fp.wave2.1",
+   "hypothesis": "Hosts responding to ping prove the internal network is mapped",
+   "test_performed": "checked whether the responding hosts' services were actually reachable and compared ping reachability with service reachability",
+   "invalidated_by": "only the hosts' public services responded and their internal services were unreachable, so ping did not map the internal network",
+   "rejection_rule": "ping reachability is not network mapping; require internal services to actually be reachable before claiming internal reconnaissance"
+  },
+  {
+   "class_id": "internal_recon",
+   "fp_key": "internal_recon.fp.wave2.2",
+   "hypothesis": "A list of internal host names proves internal reconnaissance succeeded",
+   "test_performed": "checked whether the names resolved and compared the list with live responses from those hosts",
+   "invalidated_by": "none of the names resolved and the hosts did not respond, so the list alone did not map the internal network",
+   "rejection_rule": "a host name list is not reconnaissance until the hosts actually respond; verify live responses, not just names"
+  },
+  {
+   "class_id": "lateral_movement",
+   "fp_key": "lateral_movement.fp.wave2.1",
+   "hypothesis": "A host reachable from another host proves lateral movement is possible",
+   "test_performed": "attempted to authenticate from the first host to the second and compared it with a direct authentication",
+   "invalidated_by": "the authentication from the first host was rejected and the second host required its own credentials, so no movement occurred",
+   "rejection_rule": "host reachability is not movement; require an authentication from one host to succeed on another before reporting lateral movement"
+  },
+  {
+   "class_id": "lateral_movement",
+   "fp_key": "lateral_movement.fp.wave2.2",
+   "hypothesis": "Shared credentials on two hosts prove lateral movement will occur",
+   "test_performed": "checked whether the shared credentials actually authenticated on the second host and compared a login attempt with a control",
+   "invalidated_by": "the shared credential was rejected on the second host, so the credential's presence did not enable movement",
+   "rejection_rule": "shared credential material is not movement until it actually authenticates on the target host; test the login"
+  }
+ ]
+}

@@ -128,6 +128,36 @@ When an application uses an unkeyed header (for example X-Forwarded-Host, X-Forw
 
 *Disproof:* No poisoning when the response is not cacheable (no-store, or private without s-maxage/proxy-revalidate), when the Authorization request triggers a shared-cache prohibition, when the header is part of the cache key (Vary or the configured key), or when the origin rejects the header.
 
+**A pre-authentication HTML cache poisoning vulnerability that reflects attacker-controlled input into a cached response lets a single unauthenticated request contaminate a shared cache and serve attacker content to later, unrelated visitors.**
+
+The detector's signal is not the attacker request but the cache hit that request creates, so a hunter should compare cached response bodies against what the origin dynamically returns for the same path and probe the reflection points that reach the cache. This matters because edge networks cache origin responses automatically unless Cache-Control overrides it, which is why a single pre-auth request has effects beyond its own session. The claim is falsified by an edge configured so responses are never automatically cached and per-request cache keys are used.
+
+*Disproof:* A cache layer configured with per-request cache keys and no reflected header or body reaching a stored response would refute the claim.
+
+**When a site excludes a *specific* query parameter (e.g. `utm_*`, `_`) from the cache key via regex/substitution, URL-parsing quirks (second `?`, `!&`, separator left in key) let the attacker partially exclude *arbitrary* parameters, poisoning a reflected parameter without changing the cache key.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CP-1 Cache Parameter Cloaking (2025)
+
+*Disproof:* ** The cache key is not rewritten by regex — the request is rewritten or the full query string is in the key; a cloaked request (`?q=help?_=payload&!&search=1`) hashes differently from the baseline and returns a miss / different key.
+
+**Systems that forward GET bodies but exclude method/body from the cache key (Cloudflare, Varnish without `builtin.vcl` body-strip, Rack::Cache) let a `GET` with a form body override the URL parameter the origin reads, poisoning any parameter on a cacheable page (e.g. GitHub report-abuse redirect, Zendesk).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CP-2 Fat GET / unkeyed method+body (2025 reaffirmed)
+
+*Disproof:* ** The CDN strips GET/HEAD bodies or the origin ignores GET bodies / rejects them with 4xx that is not cached; a fat-GET canary does not appear in a later clean cached response.
+
+**No external CDN is needed: Next.js Pages Router misclassifies SSR as SSG via internal header `x-now-route-matches` + `__nextDataReq=1`, forcing `Cache-Control: s-maxage=31536000` on a dynamic response; reflected values (User-Agent, cookies) are then cached internally and served to all visitors (CVE-2024-46982). Related: 204-response caching DoS (CVE-2025-49826) and RSC-payload caching via missing `Vary` (15.3.0-15.3.3).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CP-3 Internal framework cache poisoning — Next.js (2024-2025)
+
+*Disproof:* ** Patched version, App Router only, or Vercel deployment where the header is stripped; a crafted request returns `private,no-store` and a second clean request does not receive the poisoned JSON/204.
+
+**A fork branch name interpolated into a `pull_request_target` workflow shell step poisoned `actions/cache`; the release build restored the poisoned cache and published a crypto-miner wheel to PyPI via legitimate Trusted Publishing — provenance/Sigstore attestation reported "valid" because the payload was baked in before signing (Ultralytics v8.3.41/42, Dec 2024). Second wave used an unrevoked legacy PyPI token.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: SC-2 GitHub Actions cache poisoning with valid provenance (2024)
+
+*Disproof:* ** The cache is not restored across trust boundaries / branch names are not interpolated into shell, and the published hash matches a clean rebuild; or the token was revoked and provenance covers the actual bytes.
+
 ## Variations
 
 **A 'fat GET' request - a GET carrying a message body - is not exempt from caching, and many caches key the entry on the URI plus query string only; the body is therefore outside the cache key and a body parameter can change the response while remaining unkeyed.**
@@ -135,6 +165,12 @@ When an application uses an unkeyed header (for example X-Forwarded-Host, X-Forw
 Varnish's builtin.vcl strips the body for GET requests because GET with a body is questionable, but some applications and frameworks genuinely accept a body on GET. An attacker sends GET /js/geolocate.js?callback=setCountryCookie with a Content-Length body of callback=arbitraryFunction; the cache key is derived from the query-string callback only, and the stored response contains the body-controlled function name, served to every user who later requests the URI. Practical checks: confirm proxy_cache_methods includes GET and HEAD, observe the stored response with and without the body, then replay a clean request and confirm the marker. Sources: PortSwigger Web Cache Entanglement plus RFC 9111.
 
 *Disproof:* If the cache strips the body before lookup (Varnish builtin.vcl), if proxy_cache_methods excludes GET with a body, if the response is not cacheable, or if the body parameter is part of the key, the primitive does not hold.
+
+**A bypass variant is a fixed-time cache entry: once the poisoned response is stored, later requests are served the same bytes until the entry expires without re-contacting the origin.**
+
+Poison the cache with a marker in an unkeyed input, then issue two clean requests with the same cache key at different times and compare each response against the poisoned baseline. If both clean responses carry the marker and the origin build of the page does not, the fixed-entry reuse is proved. Record the cache entry apparent lifetime by repeating the clean request after the entry should have expired and comparing the body.
+
+*Disproof:* Not a finding if clean requests return a fresh origin body, or if the marker appears only in the single poisoned request.
 
 **When a reverse proxy converts HEAD to GET for caching purposes, an attacker can seed a cache entry with a HEAD request whose headers are unkeyed, because the stored entry is filed under a key derived from GET semantics.**
 
@@ -153,6 +189,12 @@ With conversion on, a HEAD probe carrying an unkeyed header (X-Forwarded-Host, X
 Example (Varnish-style hash): a regex removes "?_=[^&]+&" from the hash URL, so the key does not contain the payload parameter but the origin still parses and reflects it. Semicolon trick: utm_content=foo;callback=arbitraryFunction - the cache keys only callback=setCountryCookie while the origin uses the last callback, overwriting the function on every imported script. Practical checks: compare the X-Cache-Key with the request and replay a clean request with the same key, then confirm the marker in the response. Sources: PortSwigger Web Cache Entanglement plus RFC 9111.
 
 *Disproof:* If the cache and the origin parse the input identically, if the payload stays inside the key, or if the response is not cacheable, the entry is keyed and no poisoning occurs.
+
+**A bypass variant of web cache poisoning is achieved by manipulating an unkeyed header the cache ignores when deciding whether to serve the stored response.**
+
+Probe candidate headers one at a time by adding a random marker value to each and comparing the response against the baseline without the header. If one header changes the response, send the poisoned request and then a clean request with the same cache key and compare the two bodies. If the clean response carries the marker, the unkeyed-header bypass is proved. Record the exact header name, the marker value, and both response bodies.
+
+*Disproof:* Not a finding if no header changes the response under any cache key, or if the changed response is not served to a later clean request.
 
 ## Technology / Framework Considerations
 
@@ -196,6 +238,39 @@ The observation is a header or query parameter reflected into the response body 
 
 *Disproof:* A second request carrying a different cache key and none of the injected input is served a response containing the primed header or parameter value, proving the value crossed from one client's request into another client's cached response.
 
+**Calling a reflected host value 'web cache poisoning' overstates it unless a caching layer actually keys on that host value, so the report must show a cache in front or a backend that caches by the supplied host before the class can be claimed.**
+
+Mechanism: Calling a reflected host value 'web cache poisoning' overstates it unless a caching layer actually keys on that host value, so the report must show a cache in front or a backend that caches by the supplied host before the class can be claimed. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS cache poisoning when a shared cache keys responses on the attacker-supplied host or absolute URL and later serves that poisoned entry to other visitors; it is NOT when the response carries no-store or private cache directives, or when the application is fronted only by a per-user browser cache the attacker cannot write to.
+
+*Disproof:* It IS cache poisoning when a shared cache keys responses on the attacker-supplied host or absolute URL and later serves that poisoned entry to other visitors; it is NOT when the response carries no-store or private cache directives, or when the application is fronted only by a per-user browser cache the attacker cannot write to.
+**Hypothesis:** A cached response that contains one user's data and is served to a different user proves the cache key omits the identity context, but reporting it as web cache poisoning is a category error when the attacker contributed no input of their own to the stored response.
+- Invalidated by: It IS poisoning if the attacker's own request contributed something to the stored response - a header value, a query parameter, or a body field that the origin reflected or used - and that contribution was excluded from the key while the entry was then replayed to other users. Show the attacker's marker in the stored body or in a generated URL and the poisoning classification is restored.
+- **Rejection rule:** A cached response that contains one user's data and is served to a different user proves the cache key omits the identity context, but reporting it as web cache poisoning is a category error when the attacker contributed no input of their own to the stored response.
+
+**Hypothesis:** Treating a Set-Cookie header on a response as proof that the response was not stored in a shared cache is a false negative, because cacheability is decided by the Cache-Control response directives and not by the presence of a cookie in the response.
+- Invalidated by: It IS a genuine non-cacheable response if Cache-Control carries no-store, or carries private with no s-maxage or proxy-revalidate override, or the request that stored it carried an Authorization header and no directive permitting shared storage. In that case the response cannot be replayed from a shared cache and a poisoning attempt against it will not persist. Demonstrate the directive, not the Set-Cookie header, and the reasoning holds.
+- **Rejection rule:** Treating a Set-Cookie header on a response as proof that the response was not stored in a shared cache is a false negative, because cacheability is decided by the Cache-Control response directives and not by the presence of a cookie in the response.
+
+**Hypothesis:** A reflected value on a response that the cache is never told to store (no-store/private, or a Vary/keying that always separates the responses) is not web cache poisoning: poisoning requires a shared cache to store the attacker's response and serve it to a different, uncorrupted victim request.
+- Invalidated by: It IS poisoning when the attacker-supplied value is stored and then replayed verbatim to an independent victim request that did not send it - evidenced by a second request (fresh client, no attacker header) returning the attacker's payload, or an Age/X-Cache hit on an entry seeded by the attacker's request. The second, uncorrupted request is the whole test.
+- **Rejection rule:** A reflected value on a response that the cache is never told to store (no-store/private, or a Vary/keying that always separates the responses) is not web cache poisoning: poisoning requires a shared cache to store the attacker's response and serve it to a different, uncorrupted victim request.
+
+**Hypothesis:** A reflected X-Forwarded-Host value in one response proves cache poisoning
+- Invalidated by: the clean request received normal content and the reflected value appeared only in the attacker response, so nothing was cached
+- **Rejection rule:** a reflected header in one response is not poisoning; poisoning requires the poisoned content to be served from cache to a later unrelated request
+
+**Hypothesis:** A 200 for a nonsense path proves the cache key can be poisoned
+- Invalidated by: both responses were uncached misses containing their own content, so the nonsense path created no cache entry a later request could receive
+- **Rejection rule:** a 200 on a nonsense path is routing, not a poisoned cache key; require a cache hit on the poisoned URL by a clean request before reporting
+
+**Hypothesis:** An unkeyed header that changes a response proves the cache is poisonable
+- Invalidated by: both responses were misses computed fresh for their own header value, so the header influenced the origin but was not stored under a shared key
+- **Rejection rule:** an unkeyed header influencing the origin is not poisoning until the stored entry is replayed to a request that did not send that header; test the replay, not just the influence
+
+**Hypothesis:** A cache hit on a private page proves cache deception rather than poisoning
+- Invalidated by: the anonymous request received a login page and a cache miss, so no private body was stored or replayed
+- **Rejection rule:** a cache hit is not deception or poisoning by itself; the stored body must be shown to cross the identity boundary that the origin enforces
+
 ## Validation
 
 **Cache poisoning is proven only by replaying a clean request that carries none of the attacker's markers and observing the poisoned payload in the response, because the defining property is that the harmful response reaches a request the attacker did not craft.**
@@ -222,11 +297,35 @@ Derived from cache_poisoning.validation.replay_and_ttl, which states the false-p
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (cache_poisoning.validation.replay_and_ttl) states the full boundary.
 
+**Web cache poisoning is proved using the cache equivalent-request behavior: a later request the cache considers equivalent receives the stored poisoned copy without contacting the back-end.**
+
+Send a poisoned request with a distinctive marker in an unkeyed input and record the response. Then send an equivalent request that the cache treats as matching, without the marker, and compare the status, headers, and body against the poisoned response. If the equivalent request returns the marker bytes, the cache served the stored copy without back-end interaction. Hash the proof by saving both raw requests and both raw responses.
+
+*Disproof:* Not a finding if the equivalent request contacts the back-end and returns a clean body, or if the two responses differ only in volatile headers such as date or request id.
+
+**Web cache poisoning is proved when a harmful HTTP response elicited from the back-end through an unkeyed input is served from the cache to a second, clean request that never carried the payload.**
+
+Identify an unkeyed header or parameter, then send a baseline request without the payload and a second request carrying the payload in the unkeyed input. Compare the status code, headers, and body bytes of both responses, then replay a third clean request with the same cache key as the poisoned request. If the third clean response reflects the payload, the poisoned response was cached and served to other users. Record the raw request and response for the poisoned and clean requests.
+
+*Disproof:* Not a finding if the poisoned response is never served to a clean request, or if changing the unkeyed input never changes the response body on any request with the same cache key.
+
+**A poisoned web cache is proved when one cached response containing a payload is delivered as the distribution vehicle for a second vulnerability such as script injection or redirection.**
+
+Elicit a response that reflects the test payload under an unkeyed input, confirm the reflection in the raw response, then issue a clean request with the same cache key and compare the returned body. If the clean response carries the same injected script or redirect target, the poisoned cache is proved to distribute the second vulnerability. Record which header or parameter carried the payload and the differing response bytes.
+
+*Disproof:* Not a finding if the injected script or redirect target never appears in the response served to a clean request, or if the only reflection is of a value the application intentionally renders from user data.
+
 **A route that is later marked Cache-Control: no-store can still serve previously stored poisoned entries, so a re-test performed only after the fix will report clean and mask an ongoing exposure.**
 
 OWASP calls out the operational trap: purging previously stored entries is required when changing a route to no-store, because the directive does not delete old entries. The consequence for a hunter's methodology is direct. If a team responds to a poisoning report by adding no-store and the reporter re-tests, the new requests are never stored but the entries written before the change are still in the CDN or reverse-proxy tier and are still being served to real users. The correct verification has two parts - confirm the header now appears on the response, and separately confirm that the previously poisoned URL no longer returns the marker. Only the second part demonstrates the exposure is actually closed.
 
 *Disproof:* If the cache tier was purged as part of the fix, or the entries had already expired under their original freshness lifetime, or the marker is no longer reachable on the previously poisoned URL, then the response to the old poisoned request was itself affected and the re-test is meaningful. Note that a purge is exactly what a competent fix includes, so this item describes the verification requirement, not an assumption that the fix is incomplete.
+
+**Web cache poisoning is proved only when both phases are shown: an elicited harmful response is first produced, then that same response is served from the cache to later requests.**
+
+First send a request carrying the candidate payload and compare its response against a baseline request without the payload to prove the first phase elicits a harmful response. Then replay a clean request with the poisoned state cache key and compare its body against the poisoned response. If the clean request receives the harmful bytes, both phases are proved end to end. Save the raw requests and responses for the baseline, poisoned, and clean requests.
+
+*Disproof:* Not a finding if the first phase produces only a benign reflection, or if the second phase serves a fresh back-end response rather than the cached poisoned bytes.
 
 ## Impact
 
@@ -238,11 +337,16 @@ Not yet researched.
 
 ## References
 
+- **advisories.gitlab.com** (research)
+  - <https://advisories.gitlab.com/pkg/npm/next/>
 - **cheatsheetseries.owasp.org** (writeup)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html>
+- **fastly.com** (writeup)
+  - <https://www.fastly.com/blog/cache-me-if-you-can-http-cache-api-edition>
 - **helpnetsecurity.com** (writeup)
   - <https://www.helpnetsecurity.com/2025/01/23/web-cache-vulnerability-scanner-detecting-web-cache-poisoning/>
 - **httpwg.org** (standard)
+  - <https://httpwg.org/specs/rfc9110.html>
   - <https://httpwg.org/specs/rfc9111.html>
 - **labs.watchtowr.com** (research)
   - <https://labs.watchtowr.com/cache-me-if-you-can-sitecore-experience-platform-cache-poisoning-to-rce/>
@@ -251,6 +355,8 @@ Not yet researched.
 - **portswigger.net** (research)
   - <https://portswigger.net/kb/papers/c3wwniai/web-cache-entanglement.pdf>
   - <https://portswigger.net/research/practical-web-cache-poisoning>
+  - <https://portswigger.net/research/web-cache-entanglement>
+  - <https://portswigger.net/web-security/web-cache-poisoning>
   - <https://portswigger.net/web-security/web-cache-poisoning/exploiting-design-flaws>
   - <https://portswigger.net/web-security/web-cache-poisoning/exploiting-implementation-flaws/lab-web-cache-poisoning-internal>
 - **proofpoint.com** (research)
@@ -258,10 +364,16 @@ Not yet researched.
 - **rfc-editor.org** (standard)
   - <https://www.rfc-editor.org/rfc/rfc9110.html>
   - <https://www.rfc-editor.org/rfc/rfc9111.html>
-- **snyk.io** (writeup)
+- **safeguard.sh** (research)
+  - <https://safeguard.sh/resources/blog/ultralytics-pypi-compromise-december-2024>
+- **snyk.io** (docs)
   - <https://snyk.io/blog/cache-poisoning-in-popular-open-source-packages/>
   - <https://snyk.io/blog/how-to-avoid-web-cache-poisoning-attacks/>
+- **socket.dev** (research)
+  - <https://socket.dev/blog/ultralytics-pypi-package-compromised-through-github-actions-cache-poisoning>
 - **zaproxy.org** (docs)
   - <https://www.zaproxy.org/docs/alerts/40039/>
+- **zhero-web-sec.github.io** (research)
+  - <https://zhero-web-sec.github.io/research-and-things/nextjs-cache-and-chains-the-stale-elixir>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

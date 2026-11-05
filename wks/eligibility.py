@@ -104,8 +104,27 @@ def _id_of(item: Any) -> int | None:
         return int(v) if v is not None else None
 
 
+def _claim_of(item: Any) -> str | None:
+    if isinstance(item, dict):
+        v = item.get("claim")
+        return str(v) if v else None
+    try:
+        return str(item["claim"]) if "claim" in item.keys() else None
+    except Exception:
+        v = getattr(item, "claim", None)
+        return str(v) if v else None
+
+
 def has_open_conflict(con: Any, item: Any = None, class_id: str | None = None) -> bool:
-    """Whether ``item``/``class_id`` has an open conflict."""
+    """Whether ``item``/``class_id`` has an open conflict.
+
+    A claim-vs-claim conflict blocks its class.  A ``fabricated-evidence``
+    conflict with no item linkage (item_a/item_b both NULL) names no item,
+    so it must not block a whole class of unrelated items; it blocks only
+    the item whose claim it cites (claim_a = item.claim).  Blocking 100+
+    items because one unnamed evidence flag exists made the class
+    unretrievable and let cross-class mentions of the class name win.
+    """
     if class_id is None:
         class_id = _class_of(item)
     iid = _id_of(item) if item is not None else None
@@ -125,9 +144,23 @@ def has_open_conflict(con: Any, item: Any = None, class_id: str | None = None) -
         ).fetchone()
         if int(n["n"] if hasattr(n, "keys") else n[0]) > 0:
             return True
+        # fabricated-evidence conflicts cite the item by its claim text
+        # (claim_a may drop the final period, so match on a shared prefix)
+        claim = _claim_of(item)
+        if claim:
+            for crow in con.execute(
+                "SELECT claim_a FROM conflict WHERE status='open' "
+                "AND topic='fabricated-evidence' AND class_id=?",
+                (class_id,),
+            ).fetchall():
+                ca = crow["claim_a"] if hasattr(crow, "keys") else crow[0]
+                if ca and (claim == ca or claim.startswith(ca) or ca.startswith(claim)):
+                    return True
     if class_id is not None:
         n = con.execute(
-            "SELECT count(*) n FROM conflict WHERE status='open' AND class_id=?",
+            "SELECT count(*) n FROM conflict WHERE status='open' AND class_id=? "
+            "AND NOT (topic='fabricated-evidence' AND item_a IS NULL "
+            "AND item_b IS NULL)",
             (class_id,),
         ).fetchone()
         if int(n["n"] if hasattr(n, "keys") else n[0]) > 0:

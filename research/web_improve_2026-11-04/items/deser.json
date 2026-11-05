@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "deser.w283.test.deser_untrusted_serialized_object_instantiated",
+   "kind": "test",
+   "claim": "An insecure deserialization flaw is proven when user-controlled serialized data causes the application to instantiate an object of an unexpected class during deserialization.",
+   "body": "Instantiating an unexpected class is the defining test because the application must deserialize before it can check what it received. Test procedure: submit a legitimate serialized object for a test account and record the baseline response and object state, then submit a serialized object of a different class available to the application in the same parameter. Compare the response and the resulting object state against the baseline and against a malformed serialized blob as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the unexpected-class object is rejected before instantiation and the response matches the malformed-blob control, so deserialization is restricted to expected types The distinguishing check is the response and object state for the unexpected-class payload versus the malformed-blob control response If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/deserialization",
+     "quote": "Alarmingly, objects of any class that is available to the website will be deserialized and instantiated, regardless of which class was expected.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
+     "quote": "Cookie Theft Mitigation Credential Stuffing Prevention Cross-Site Request Forgery Prevention Cross Site Scripting Prevention Cryptographic Storage DOM Clobbering Prevention DOM based XSS Prevention Database Security Denial of Service Dependency Graph SBOM Deserialization Deserialization Table of contents Introduction What is Deserialization Guidance on Deserializing Objects Safely PHP Clear-box Review Python Opaque-box Review Clear-box Review Java Clear-box Review Opaque-box Review Prevent Data Leakage and Trusted Field Clobbering Prevent Deserialization of Domain Objects Harden Your Own java.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "deser.w283.validation.deser_checks_after_deserialization_too_late",
+   "kind": "validation",
+   "claim": "An insecure deserialization flaw is supported when a post-deserialization check fails to prevent the attack, because the malicious object already executed during the deserialization process itself.",
+   "body": "Post-deserialization checks are the classic false defence, and the test is whether code ran before the check could stop it. Test procedure: submit a serialized object that triggers observable behaviour during deserialization and record the baseline response, then submit the same object with the application's post-deserialization check disabled or bypassed by collating the check order in code review. Compare whether the deserialization-time behaviour occurred in both cases. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no deserialization-time behaviour occurs for the malicious object in either configuration, so the check runs before any attacker code can execute The distinguishing check is the presence of deserialization-time behaviour for the malicious object with the check present versus with the check absent If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/deserialization",
+     "quote": "These checks are also fundamentally flawed as they rely on checking the data after it has been deserialized, which in many cases will be too late to prevent the attack.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
+     "quote": "Cookie Theft Mitigation Credential Stuffing Prevention Cross-Site Request Forgery Prevention Cross Site Scripting Prevention Cryptographic Storage DOM Clobbering Prevention DOM based XSS Prevention Database Security Denial of Service Dependency Graph SBOM Deserialization Deserialization Table of contents Introduction What is Deserialization Guidance on Deserializing Objects Safely PHP Clear-box Review Python Opaque-box Review Clear-box Review Java Clear-box Review Opaque-box Review Prevent Data Leakage and Trusted Field Clobbering Prevent Deserialization of Domain Objects Harden Your Own java.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "deser.w283.variant.deser_pickle_unpickling_arbitrary_code",
+   "kind": "variant",
+   "claim": "A deserialization variant uses Python pickle unpickling of untrusted data to execute arbitrary code, because unpickling can be directed to call a subprocess with attacker-chosen commands.",
+   "body": "Pickle unpickling is a distinct sub-form because the code execution primitive is built into the format itself rather than a gadget chain. Test procedure: submit a legitimate pickled object and record the baseline response, then submit a crafted pickled object that invokes a harmless marker command during unpickling. Compare the response and any marker output against the baseline and against a malformed pickle blob as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the crafted pickle is rejected before unpickling and no marker command executes, so untrusted pickle data is not unpickled The distinguishing check is the presence of marker command output for the crafted pickle versus its absence for the malformed-blob control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
+     "quote": "Unpickling can execute arbitrary code; never unpickle untrusted data.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/502.html",
+     "quote": "An attacker can construct a illegitimate, serialized object \"AuthToken\" that instantiates one of Python's subprocesses to execute arbitrary commands.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "deser.w283.variant.deser_gadget_chain_remote_execution",
+   "kind": "variant",
+   "claim": "A deserialization variant chains gadget objects so that deserialization itself invokes a sequence of methods ending in remote code execution, even though the application never calls the malicious method directly.",
+   "body": "Gadget chaining is a distinct sub-form because the attack completes before deserialization finishes, so no application-level check can intervene. Test procedure: submit a legitimate serialized object and record the baseline response, then submit a serialized gadget chain whose methods invoke each other during deserialization. Compare the response and any execution marker against the baseline and against a chain with the final gadget removed as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the gadget chain is rejected before any chained method executes and the response matches the truncated-chain control, so deserialization cannot drive method invocation The distinguishing check is the execution marker for the full gadget chain versus the execution marker for the truncated-chain control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/deserialization",
+     "quote": "This means that the deserialization process itself can initiate an attack, even if the website's own functionality does not directly interact with the malicious object.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
+     "quote": "What is Deserialization ¶ Serialization is the process of turning some object into a data format that can be restored later.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "deser.w283.variant.deser_transient_field_sensitive_data_exposure",
+   "kind": "variant",
+   "claim": "A deserialization variant exposes sensitive fields that were supposed to stay private, because serialized data retains all object attributes including fields the developer intended to be transient.",
+   "body": "Transient-field handling is a distinct sub-form because the flaw is data exposure rather than code execution, but it shares the deserialization root cause. Test procedure: serialize an object containing a sensitive field and record the serialized form, then deserialize it in a fresh request and compare the restored object state against the original. Check whether the sensitive field survived the round trip or was nulled as a transient field should be. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the sensitive field is nulled after the round trip, so transient marking works and the field is not retained in serialized data The distinguishing check is the restored object state for the sensitive field after the round trip versus the original object state before serialization If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html",
+     "quote": "For example, the class myAccount , the variables 'profit' and 'margin' were declared as transient to prevent them from being serialized.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/502.html",
+     "quote": "An attempt to serialize and then deserialize a class containing transient fields will result in NULLs where the transient data should be.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

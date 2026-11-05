@@ -1,6 +1,6 @@
 # Methodology — Request Smuggling / HTTP Desync
 
-> Derived from 23 verified items. Regenerate with `python -m wks.methodgen --class smuggling --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 33 verified items. Regenerate with `python -m wks.methodgen --class smuggling --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Front-end and back-end disagree about where one request ends, so one request becomes two.
 
@@ -40,6 +40,15 @@ Exploitation of edge appliances commonly begins with a request for a static admi
 ## 3. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**This component was vulnerable to this request smuggling attack, which could enable modifying request headers and/or URL sent to customer origins.**
+
+ss HTTP / 1.1 // 
+ Host : victim . example . com 
+ Thus, the smuggled request could inject headers and its URL into a subsequent valid request sent on the same connection to a Pingora reverse proxy service. CDN request smuggling and hijacking On April 11, 2025, Cloudflare was in the process of rolling out a Pingora proxy component with caching support enabled to a subset of CDN free plan traffic. This component was vulnerable to this request smuggling attack, which could enable modifying request headers and/or URL sent to customer origins. As previously noted, the security researcher reported that they were also able to cause visitors to Cloudflare sites to make subsequent requests to their own malicious origin and observe which site URLs the visitor was originally attempting to access. During our investigation, Cloudflare found that certain origin servers would be susceptible to this secondary attack effect. The smuggled request i
+
+- *Disproof:* Refuted when the Pingora component rejects the smuggled request or does not modify the URL and headers sent to the customer origin. Settle it by sending a smuggled request with an injected header and comparing the origin-bound request; if headers and URL arrive unchanged, the component is not vulnerable to this smuggling path.
+- *Evidence:* high_confidence — [blog.cloudflare.com](https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora); [crowdstrike.com](https://www.crowdstrike.com/blog/http-iframe-injecting-linux-rootkit/)
 
 **The three canonical attack orientations are CL.TE (front-end uses Content-Length, back-end uses Transfer-Encoding), TE.CL (front-end uses Transfer-Encoding, back-end uses Content-Length), and TE.TE (both support Transfer-Encoding but one is induced not to process it).**
 
@@ -86,6 +95,27 @@ HackTricks reference: HTTP Response Smuggling / Desync (pentesting-web/http-resp
 - *Disproof:* Refuted if every hop applies identical dechunking and honours a consistent Content-Length on responses, or if the front end rejects the mismatched response before a second hop can re-frame it.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/444.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/http-response-smuggling-desync.md)
 
+**** When a front end treats `Content-Length: 0` (or an early `100 Continue` response) as “body is empty” while the back end still reads `Content-Length` bytes (or vice versa), a 0.CL or CL.0 desync hides a smuggled request even on stacks that correctly reject conflicting `Content-Length`+`Transfer-Encoding` pairs.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: M1 — 0.CL / CL.0 desync via `Expect: 100-continue` (Kettle, Black Hat 2025)
+
+- *Disproof:* ** If sending `Expect: 100-continue` with `Content-Length: 0` and a body always yields a clean `100`/`400` and no second response on the connection, and a 0.CL probe produces identical responses to the baseline for the same connection reuse, there is no 0.CL/CL.0 desync at that hop.
+- *Evidence:* high_confidence — [i.blackhat.com](https://i.blackhat.com/BH-USA-25/Presentations/US-25-Kettle-HTTP1-Must-Die-The-Desync-Endgame-wp.pdf); [www.nccgroup.com](https://www.nccgroup.com/research/what-the-13-looks-like-a-case-study/); [www.vulnsy.com](https://www.vulnsy.com/cheat-sheets/http-request-smuggling)
+
+**** An intermediary that accepts an h2c Upgrade request from the client but forwards it downstream as a plain HTTP/1.1 request (stripping or mishandling `Connection`/`Upgrade`/`HTTP2-Settings`) lets an attacker smuggle a second request inside the upgrade body that a strict H2 parser would have rejected.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: M2 — h2c `Upgrade` smuggling (upgrade request smuggled as HTTP/1.1 `Connection: Upgrade` + `Upgrade: h2c`)
+
+- *Disproof:* ** If every Upgrade request is either rejected or completed downstream as a real HTTP/2 upgrade (backend sees `HTTP2-Settings` / PREFACE and no smuggled body executed), and a downgraded smuggled body produces no poisoned second response on connection reuse, there is no h2c Upgrade smuggling at that hop.
+- *Evidence:* high_confidence — [github.com](https://github.com/blacklanternsecurity/red-run/blob/c8e44973851eb28fbe5ee63dfbfd58ca85a4b669/skills/web/request-smuggling/SKILL.md); [tryhackme.com](https://tryhackme.com/room/http2requestsmuggling)
+
+**** A back end that rejects obfuscated `Transfer-Encoding` headers but a front end that normalises chunk extensions (e.g. `Transfer-Encoding: chunked; x=`) differently can still be desynchronised; this survived fixes that block simple TE obfuscations like `Transfer-Encoding :`, tab/space variants, and duplicate TE headers alone.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: M3 — Chunk-extension / TE-obfuscation desync (2024–2025 weaponised variants)
+
+- *Disproof:* ** If refusals are identical for chunk-extension probes and for the classic TE-obfuscation set (same 400, no second response on reused connection), and both hops resolve the same body boundary for chunk-extended messages, there is no chunk-extension differential.
+- *Evidence:* high_confidence — [i.blackhat.com](https://i.blackhat.com/BH-USA-25/Presentations/US-25-Kettle-HTTP1-Must-Die-The-Desync-Endgame-wp.pdf); [www.vulnsy.com](https://www.vulnsy.com/cheat-sheets/http-request-smuggling)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
@@ -114,6 +144,13 @@ This is the header-name analogue of the CL/TE case and it is the single most ove
 
 - *Disproof:* It IS a real disagreement if the header demonstrably reaches the back-end - present in the origin's received headers or honoured as a distinct parameter there - and is simultaneously ignored, dropped, or treated as a duplicate by the front-end. Capture both hops or read both logs; if the header exists in only one, the layers never disagreed, and the header-name variant of this finding should be discarded rather than reported.
 - *Evidence:* high_confidence — [nginx.org](https://nginx.org/en/docs/http/ngx_http_core_module.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9112.html)
+
+**A front-end returning 400 for a request carrying both Transfer-Encoding and Content-Length is behaving exactly as HTTP/1.1 message parsing requires and must be logged as a negative control rather than as an unexploitable smuggling attempt.**
+
+RFC 9112 states that when both fields are present the Transfer-Encoding overrides the Content-Length, that such a message might indicate an attempt to perform request smuggling, and that it ought to be handled as an error. 'Ought to be handled as an error' means the rejection is the correct behaviour, so a 400 tells you the front-end normalises or refuses the ambiguity - it does not tell you the front-end and back-end disagree. The hunter's mistake is to file a 400 as a partial success because it feels like the payload reached something. It did not: it was discarded at the framing layer, before any request was forwarded, so no desynchronisation occurred. The useful next question is which layer decided, not what the status code was.
+
+- *Disproof:* It IS a real finding if the front-end accepts the ambiguous request and forwards it while the back-end resolves the conflict the other way - which you demonstrate by smuggling a second request and observing a response the attacker never sent. The disproof is the successful desynchronisation, not the absence of one: a 400 is only a clean negative when the request genuinely never reached the back-end, verifiable by the fact that no second request appears in back-end logs.
+- *Evidence:* high_confidence — [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9112.html); [tomcat.apache.org](https://tomcat.apache.org/tomcat-9.0-doc/config/http.html)
 
 **Request smuggling is prevented by using HTTP/2 end to end and disabling HTTP downgrading if possible; making the front-end server normalize ambiguous requests and the back-end server reject any that remain, closing the TCP connection in the process; and never assuming that requests will not have a body.**
 

@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "cmd.w283.test.cmd_echo_marker_inband",
+   "kind": "test",
+   "claim": "An in-band OS command injection exists when a shell metacharacter in a parameter causes an injected echo marker string to appear in the HTTP response body.",
+   "body": "The echo marker is the standard in-band confirmation that the injected command executed, because the separator chains it after the intended command. Test procedure: send a baseline request with a benign product identifier and record the response, then resend the same request with a command separator followed by an echo of a unique marker string inserted in the same parameter. Compare the response body for the marker and for the trailing original argument being executed as a command. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the marker string does not appear in the response and the trailing argument is not executed as a command, so the parameter is treated as data rather than shell syntax The distinguishing check is the presence of the unique echo marker in the response body for the probe request but not for the baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/os-command-injection",
+     "quote": "The application implements no defenses against OS command injection, so an attacker can submit the following input to execute an arbitrary command: & echo aiwefwlguh & If this input is submitted in the productID parameter, the command executed by the application is: stockreport.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/78.html",
+     "quote": "However, if the program does not remove command separators from the HOSTNAME argument, attackers could place the separators into the arguments, which allows them to execute their own program after nslookup has finished executing.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cmd.w283.validation.cmd_blind_time_delay_confirmation",
+   "kind": "validation",
+   "claim": "A blind OS command injection is confirmed when an injected ping command measurably delays the HTTP response time compared with the baseline request to the same endpoint.",
+   "body": "Time delay is the blind confirmation channel when the application never returns command output in the response. Test procedure: measure the response time of several baseline requests to the endpoint, then send the same request with an injected ping to the loopback address with a fixed packet count and measure the response time again. Compare the median probe time against the median baseline time and repeat with a zero-count control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the probe response time is indistinguishable from the baseline response time across repetitions, so the injected command did not execute The distinguishing check is the median response time of the ping probe versus the median baseline response time for the identical request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/os-command-injection",
+     "quote": "Detecting blind OS command injection using time delays You can use an injected command to trigger a time delay, enabling you to confirm that the command was executed based on the time that the application takes to respond.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/78.html",
+     "quote": "Description The product constructs all or part of an OS command using externally-influenced input from an upstream component, but it does not neutralize or incorrectly neutralizes special elements that could modify the intended OS command before it is sent to a downstream component.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cmd.w283.variant.cmd_backtick_inline_execution_unix",
+   "kind": "variant",
+   "claim": "On Unix systems a command injection variant uses backtick or dollar-parenthesis inline execution inside the original command, so the injected command runs as part of the argument rather than as a chained command.",
+   "body": "Inline execution is a distinct sub-form because it does not need a command separator and survives where separators are filtered. Test procedure: send a baseline request and record the response, then embed the echo marker inside backticks and inside dollar-parentheses in the same parameter in two separate probe requests. Compare each probe response for the marker and note which syntax executed, keeping the rest of the request identical. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when neither the backtick form nor the dollar-parenthesis form produces the echo marker in the response, so inline execution syntax is not interpreted by the shell The distinguishing check is the echo marker in the response to the backtick probe and to the dollar-parenthesis probe versus the baseline response If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/os-command-injection",
+     "quote": "com Ways of injecting OS commands You can use a number of shell metacharacters to perform OS command injection attacks.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/78.html",
+     "quote": "Technical Nuance There are at least two subtypes of OS command injection: The application intends to execute a single, fixed program that is under its own control.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "cmd.w283.variant.cmd_out_of_band_dns_exfiltration",
+   "kind": "variant",
+   "claim": "An out-of-band OS command injection variant encodes command output into a DNS lookup to an attacker-controlled domain, confirming execution even when the HTTP response never shows command output.",
+   "body": "Out-of-band confirmation works where both in-band output and response timing are unavailable, at the cost of requiring DNS egress. Test procedure: send a baseline request, then send the same request with an injected nslookup to a unique subdomain under a domain the tester controls, and watch for the DNS query arriving. Repeat with the command output embedded in the lookup name and compare which queries are observed. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no DNS query for the unique subdomain is observed after the probe request, so the injected nslookup command did not execute on the server The distinguishing check is the presence or absence of the unique attacker-domain DNS query after the probe request measured against the baseline window If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/os-command-injection",
+     "quote": "Exploiting blind OS command injection using out-of-band (OAST) techniques You can use an injected command that will trigger an out-of-band network interaction with a system that you control, using OAST techniques.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/78.html",
+     "quote": "However, if the program does not remove command separators from the HOSTNAME argument, attackers could place the separators into the arguments, which allows them to execute their own program after nslookup has finished executing.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

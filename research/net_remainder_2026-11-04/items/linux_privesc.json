@@ -1,0 +1,324 @@
+{
+ "items": [
+  {
+   "item_key": "linux_privesc.technique.nr2_suid_bit_elevates_execution",
+   "kind": "technique",
+   "claim": "A binary with the setuid or setgid bit set on Linux runs with the privileges of the owning user or group, so a writable or replaceable SUID binary is a direct privilege escalation path.",
+   "body": "Mechanism: the kernel compares the process identity at execve against the file owner when the SUID/SGID bits are present, and the SUID bit survives because the effective UID is switched to the owner. A hunter enumerates SUID binaries, checks writability of each binary and its parent directory, and replaces the payload while preserving the mode bits. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every SUID binary on the host is root-owned, non-writable by the test account and not writable through its parent directory; then the bits describe trusted helpers and no attacker-controlled escalation exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1548/001/",
+     "quote": "On Linux or macOS, when the setuid or setgid bits are set for an application binary, the application will run with the privileges of the owning user or group respectively.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://gtfobins.github.io/gtfobins/find/",
+     "quote": "SUID This function is performed by the privileged user if the executable has the SUID bit set and the right ownership because the effective privileges are not dropped.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.variant.nr2_suid_find_exec_shell",
+   "kind": "variant",
+   "claim": "The find SUID variant escalates through its -exec action, because find runs the named command with the effective privileges of the SUID owner instead of dropping them.",
+   "body": "Mechanism: find's -exec executes a shell through execve, and with the SUID bit set the child inherits the owner's effective UID. Variants use -quit to stop after the first match and -p to preserve privileges on shells that would otherwise drop them. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if find lacks the SUID bit on the host or the owner's identity is not privileged; then -exec runs as the caller and the variant is ordinary command execution, not escalation.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://gtfobins.github.io/gtfobins/find/",
+     "quote": "find . -exec /bin/sh \\; -quit Sudo This function is performed by the privileged user if executed via sudo because the acquired privileges are not dropped.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1548/001/",
+     "quote": "However, there are instances where programs need to be executed in an elevated context to function properly, but the user running them may not have the specific required privileges.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.test.nr2_sudo_list_baseline_compare",
+   "kind": "test",
+   "claim": "A sudo privilege test is proven by comparing sudo -l output from the test account against a baseline account with no sudo rights, because only the test account's listing names commands it may run as another user.",
+   "body": "Mechanism: sudo -l queries the security policy for the invoking user's real UID and prints the commands that user may execute. The test runs sudo -l as the test account and as a control account, compares the listings, and treats a command present only in the test listing as the escalation candidate. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both accounts produce identical sudo -l listings naming no executable command, or sudo refuses the listing for the test account; then the policy grants the test account nothing beyond the baseline.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/sudo.8.html",
+     "quote": "allows a permitted user to execute a command as the superuser or another user, as specified by the security policy.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "If `sudo -l` allows an unrestricted root-capable `procmon` command, consider whether it could observe another user's process input or output.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.validation.nr2_sudo_version_supports_chroot",
+   "kind": "validation",
+   "claim": "A sudo chroot escalation is validated only after confirming the installed sudo version is vulnerable and supports the chroot feature, because a patched binary rejects the same invocation.",
+   "body": "Mechanism: the vulnerability depends on a specific sudo build, and the chroot feature must be compiled in. The validator records the sudo version from the binary actually selected, checks it against the vulnerable range, and only then replays the escalation probe. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the resolved sudo binary reports a version outside the vulnerable range or was built without chroot support; then the probe fails for build reasons and no escalation claim survives.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "Before running the exploit, make sure that your `sudo` version is vulnerable and that it supports the `chroot` feature.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://man7.org/linux/man-pages/man8/sudo.8.html",
+     "quote": "sudo , allows a permitted user to execute a command as the",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.technique.nr2_sudoers_run_as_all_bypass",
+   "kind": "technique",
+   "claim": "A sudoers rule granting a command as ALL users except root can be bypassed with a crafted Runas user ID, because the exclusion is evaluated against the requested identity rather than the resolved privilege.",
+   "body": "Mechanism: the policy engine matches the requested Runas user against the rule list, and a crafted numeric ID can fall outside an exclusion list that names root explicitly. The hunter first reads the effective sudoers rules, identifies an ALL-but-root entry, and replays the command with the crafted ID. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no sudoers rule grants a command as ALL users, or the crafted ID is rejected by the policy engine; then the bypass has no rule to defeat and the escalation does not occur.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "This [upstream Runas UID bypass](https://ubuntu.com/security/CVE-2019-14287) requires an effective sudo rule that permits a command as `ALL` users while excluding root, such as `(ALL, !root) /bin/bash`.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://man7.org/linux/man-pages/man5/sudoers.5.html",
+     "quote": "The policy is driven by the /etc/sudoers file or, optionally, in LDAP.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.technique.nr2_shadow_file_readable_only_by_root",
+   "kind": "technique",
+   "claim": "Encrypted passwords live in /etc/shadow, which only the superuser may read, so any other readable copy of the shadow database hands the attacker the password hashes.",
+   "body": "Mechanism: /etc/passwd stores an x placeholder when shadow passwords are in use, and the hashes themselves are kept in /etc/shadow with superuser-only read permission. A world-readable shadow backup, a mis-permissioned copy, or a readable database export exposes the same hashes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if /etc/shadow and every backup copy are readable only by the superuser and the passwd file holds no hashes; then there is no readable credential store to crack.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man5/passwd.5.html",
+     "quote": "the encrypted passwords are in /etc/shadow , which is readable by the superuser only.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/276.html",
+     "quote": "During installation, installed file permissions are set to allow anyone to modify those files.",
+     "source_type": "cwe"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.prerequisite.nr2_passwd_writable_only_by_superuser",
+   "kind": "prerequisite",
+   "claim": "A writable /etc/passwd is a root escalation prerequisite, because the file's write access is reserved to the superuser and any other writer can add a root account or change a shell.",
+   "body": "Mechanism: /etc/passwd maps login names to UIDs, and an appended line with UID 0 creates a new root-equivalent account at next login. The prerequisite probe attempts a write as the test account and records whether the write succeeds. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the write attempt returns permission denied and /etc/passwd is owned by the superuser with no write bit for others; then the file is not a writable escalation path.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man5/passwd.5.html",
+     "quote": "It should have read permission allowed for all users (many utilities, like ls(1) use it to map user IDs to usernames), but write access only for the superuser.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/276.html",
+     "quote": "CVE-2001-1550 World-writable log files allow information loss; world-readable file has cleartext passwords.",
+     "source_type": "cwe"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.technique.nr2_cron_spool_loads_per_account_crontabs",
+   "kind": "technique",
+   "claim": "Cron loads a crontab file per account from /var/spool/cron and executes each job in the owning account's context, so a writable crontab escalates to that account.",
+   "body": "Mechanism: crond scans /var/spool/cron for files named after /etc/passwd accounts and runs matching jobs each minute. A test account that can write another account's crontab file, or a script that account executes, gains that account's execution context. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every crontab file is owned by its account with no write access for the test account and no executed script is writable; then cron runs only trusted jobs and no escalation path exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/cron.8.html",
+     "quote": "Cron searches /var/spool/cron for crontab files which are named after accounts in /etc/passwd; The found crontabs are loaded into the memory.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "You can monitor the processes to search for processes that are being executed every 1, 2 or 5 minutes.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.bypass.nr2_cron_carriage_return_hides_job",
+   "kind": "bypass",
+   "claim": "A cron job hidden behind a carriage return after a comment still executes, because cron parses the line as a command while a human reader sees only the comment.",
+   "body": "Mechanism: the carriage return terminates the visible comment line but the following text is parsed as a crontab entry. The bypass places a command after the carriage return so list-and-review tooling displays a comment while cron schedules the payload. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the crontab parser rejects the malformed line or the job never appears in the loaded crontabs; then the hidden entry is inert and no execution occurs.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "It's possible to create a cronjob **putting a carriage return after a comment** (without newline character), and the cron job will work.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://man7.org/linux/man-pages/man8/cron.8.html",
+     "quote": "Cron examines all stored crontabs and checks each job to see if it needs to be run in the current minute.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.technique.nr2_file_capability_grants_permitted_set",
+   "kind": "technique",
+   "claim": "An executable carrying a file capability in security.capability gains that capability in the permitted set at execve, so a replaceable capability-bearing binary escalates without any SUID bit.",
+   "body": "Mechanism: the kernel reads the capability extended attribute at execve and raises the thread's permitted set accordingly. The hunter lists file capabilities, identifies binaries carrying powerful capabilities, and checks whether the binary or its directory is writable. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no executable carries file capabilities beyond harmless ones, or every capability-bearing binary and its parent directory is non-writable; then capabilities widen a trusted helper only.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man7/capabilities.7.html",
+     "quote": "If file capabilities are supported (i.e., since Linux 2.6.24): add any capability from the calling thread's bounding set to its inheritable set; drop capabilities from the bounding set (via prctl(2) PR_CAPBSET_DROP ); make changes to the securebits flags.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1548/001/",
+     "quote": "Instead of creating an entry in the sudoers file, which must be done by root, any user can specify the setuid or setgid flag to be set for their own applications (i.e.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.test.nr2_setcap_writable_binary_probe",
+   "kind": "test",
+   "claim": "A file-capability escalation test is proven when a test binary given a capability by setcap runs with that capability in its permitted set, while the same binary without the attribute does not.",
+   "body": "Mechanism: setcap writes the capability into security.capability, and execve then raises the permitted set. The test sets a capability on a probe binary, runs it, compares the resulting permitted set against the baseline run without the attribute, and verifies the difference. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the probe binary runs with an identical permitted set in both runs, or setcap fails because the filesystem does not support capabilities; then no capability was conferred on the probe.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/setcap.8.html",
+     "quote": "The optional -n argument can be used to set the file capability for use only in a user namespace with this root user ID owner.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://gtfobins.github.io/gtfobins/find/",
+     "quote": "Unprivileged This function can be performed by any unprivileged user. find . -exec /bin/sh \\; -quit Sudo This function is performed by the privileged user if executed via sudo because the acquired privileges are not dropped.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.signal.nr2_chmod_setuid_correlates_with_privileged_exec",
+   "kind": "signal",
+   "claim": "Chmod operations setting setuid or setgid bits followed by privileged process execution are the detection signal for setuid privilege abuse on Linux.",
+   "body": "Mechanism: an attacker who plants a SUID binary must first chmod it, which creates a temporal correlation between the bit-setting operation and a later execution whose effective UID differs from the real UID. Defenders correlate the two events; hunters produce exactly that pair when they plant a probe binary. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no chmod setting setuid or setgid bits appears in the window, or every privileged execution follows a trusted package install; then the correlation is absent and the signal does not fire.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1548/001/",
+     "quote": "AN0307 Correlation of chmod operations setting setuid/setgid bits followed by privileged process execution (EUID != UID), especially from user-writable or abnormal paths.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://gtfobins.github.io/gtfobins/find/",
+     "quote": "Remarks This executable runs commands directly, e.g., via functions like exec , remember to omit the -p argument of every /bin/sh invocation for distributions where the default shell does not drop SUID privileges.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.technique.nr2_sudoedit_writable_parent_dir_refused",
+   "kind": "technique",
+   "claim": "Sudoedit refuses to edit a file when any parent directory is writable by the invoking user, so a writable sudoedit target is not by itself an escalation.",
+   "body": "Mechanism: sudoedit opens the file with the invoking user's privileges after checking the parent directory chain, and a writable parent could redirect where the edit lands. The refusal is the security control; the escalation question is whether the check can be bypassed, not whether the directory is writable. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if sudoedit permits editing through a parent directory writable by the invoking user; then the check is absent and a writable directory does redirect the edit.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/sudo.8.html",
+     "quote": "By default, sudoedit does not permit editing a file when any of the parent directories are writable by the invoking user.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "Review vendor backports and alternate sudo binaries as well as the local policy.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.variant.nr2_gtfobins_sudo_shell_without_priv_drop",
+   "kind": "variant",
+   "claim": "GTFOBins sudo entries escalate because sudo runs the command with the target privileges and the acquired privileges are not dropped by the child process.",
+   "body": "Mechanism: sudo sets the real and effective IDs to the target user before execve, and binaries that spawn shells do not re-drop them. Any sudo rule naming such a binary therefore grants that user's shell, which is why the sudo function row appears across the GTFOBins catalog. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the host has no sudo rule naming a shell-capable binary, or the child process drops privileges before executing; then sudo grants execution without escalation.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://gtfobins.github.io/gtfobins/sudo/",
+     "quote": "Sudo This function is performed by the privileged user if executed via sudo because the acquired privileges are not dropped.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://man7.org/linux/man-pages/man8/sudo.8.html",
+     "quote": "sudo , supports a plugin architecture for security policies,",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.test.nr2_ldconfig_cache_chosen_object_compare",
+   "kind": "test",
+   "claim": "An ldconfig cache test compares the resolved library list with and without --inhibit-cache, because identical output proves the cache, not a search-path rule, selected the object.",
+   "body": "Mechanism: ldconfig refreshes /etc/ld.so.cache from ld.so.conf directories, and the runtime linker consults that cache before filesystem search. The test lists resolved objects normally and with the cache inhibited, then compares the two responses to isolate the cache's contribution. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the resolved object lists are identical with and without the cache; then the cache selected nothing and no cache-based redirection exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/ldconfig.8.html",
+     "quote": "/etc/ld.so.cache contains an ordered list of libraries found in the directories specified in /etc/ld.so.conf , as well as those found in the trusted directories, and any tunables listed in /etc/tunables.conf .",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "Check every executable root-setuid sudo binary in the relevant paths, since `sudo -V` reports only the binary selected by `PATH`.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.technique.nr2_systemd_execstart_main_process",
+   "kind": "technique",
+   "claim": "A systemd service runs the ExecStart process as the service's main process under the configured User, so a writable unit file or a writable ExecStart binary escalates to that user.",
+   "body": "Mechanism: the service manager starts ExecStart as the unit's main process with the privileges declared in the unit. A low-privilege writer who can modify the unit file's ExecStart line or replace the binary it names controls what the manager executes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the unit file and the ExecStart binary are writable only by root and the service runs as an unprivileged user; then the service definition is trusted and no escalation exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man5/systemd.service.5.html",
+     "quote": "It is expected that the process configured with ExecStart= is the main process of the service.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://gtfobins.github.io/gtfobins/find/",
+     "quote": "Remarks If there are environment variables involved, they must be passed via sudo VAR=value ... or exported then sudo -E ... . find . -exec /bin/sh \\; -quit SUID This function is performed by the privileged user if the executable has the SUID bit set and the right ownership because the effective privileges are not dropped.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  }
+ ]
+}

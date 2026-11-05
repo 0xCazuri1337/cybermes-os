@@ -341,7 +341,15 @@ def add_task(con: sqlite3.Connection, task_key: str, objective: str, *,
         " VALUES (?,?,?,?,?,?,?,?,?,?,?)"
         " ON CONFLICT(task_key) DO UPDATE SET objective=excluded.objective,"
         " expected_artifact=excluded.expected_artifact,"
-        " evidence_req=excluded.evidence_req, updated_at=excluded.updated_at",
+        " evidence_req=excluded.evidence_req, updated_at=excluded.updated_at,"
+        # Re-adding a task is a fresh plan for it. A task left failed/blocked/
+        # running by a previous (possibly dead) process must become runnable
+        # again, otherwise re-running a hunt with the same id reuses the stale
+        # failure forever: priority.rank only surfaces ready tasks, so recon
+        # never runs, no finding is filed, and the hunt still exits 0.
+        # Completed/superseded/archived tasks are NOT resurrected.
+        " status=CASE WHEN task.status IN ('failed','blocked','running')"
+        " THEN excluded.status ELSE task.status END",
         (task_key, objective, class_id, priority, status, role,
          json.dumps(depends_on or []), expected_artifact, evidence_req,
          now_, now_))

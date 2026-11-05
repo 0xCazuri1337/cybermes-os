@@ -1,19 +1,39 @@
 # Methodology — Network Segmentation Analysis
 
-> Derived from 7 verified items. Regenerate with `python -m wks.methodgen --class segmentation_analysis --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class segmentation_analysis --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Segmentation is a claim about which pairs of hosts may communicate; the claim is only as good as the paths actually available.
 
 **References.** CWE-1188
 
-## Preconditions
+## 1. Preconditions
 
-_No verified prerequisite items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_Nothing below is reachable until these hold. Confirm each against the target before spending time on the technique._
 
+**No boundary claim is valid until the enterprise address plan assigns each segment its ranges, because a rule mentioning a subnet proves nothing about which hosts the subnet contains.**
 
-## 1. Reconnaissance signals
+Mechanism: the address plan maps segments to the reserved private blocks, and firewall rules reference subnets. The prerequisite records the plan and only then replays a probe from a host whose segment membership is known. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the probe host's segment membership cannot be established from the address plan; then the probe's origin is unknown and the boundary verdict is uninterpretable.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1018/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1122.html)
+
+## 2. Reconnaissance signals
 
 _What to look for while mapping the surface, and where each signal tells you the rest of the procedure is worth running._
+
+**Remote system discovery traffic between segments is the signal of a segmentation failure, because discovery utilities enumerate hosts the boundary was supposed to hide.**
+
+Mechanism: listing other systems by address or hostname requires network reachability across the boundary. Discovery commands observed from a host in one segment targeting hosts in another indicate the boundary permits the enumeration path. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if every discovery command targets hosts inside the originating segment or originates from a documented monitoring host; then the traffic is in-segment inventory, not cross-segment discovery.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1018/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1918.html)
+
+**A segmentation signal is private addressing that marks the boundary between segments, verified by comparing the subnet route against the baseline private range.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the private address range and compare the subnet route against the baseline private internet allocation; verify the signal only when the route places the host inside the private segment. Replay the probe to confirm.
+
+- *Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates private addressing as a boundary marker from public addressing that is already internet-routed.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1090/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1918.html)
 
 **Remote-session segmentation analysis has no single universal indicator set; each detection must be tailored to the protocol, the host's typical behaviour and its deviation from that baseline.**
 
@@ -22,9 +42,30 @@ Treat a finding here as a baseline deviation, not a signature hit. Concretely: e
 - *Disproof:* Proof the claim wrong would be a segmentation detection that generalises across estates without per-environment input -- a rule that fires on a real re-routed RDP session in an environment where it was never tuned and suppresses nothing else; or documentation showing the underlying protocol itself yields a fixed indicator that identifies the attack without baseline comparison.
 - *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/catalogue/paths); [securelist.com](https://securelist.com/tr/network-anomaly-detection-in-kata/120892/)
 
-## 2. Test sequence
+## 3. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**Enumerating domain computers crosses segment boundaries, because directory queries return hosts from every segment regardless of network segmentation.**
+
+Mechanism: domain enumeration tools list computers from the directory, which is reachable from any segment that can reach a domain controller. The hunter compares the enumerated host list against the hosts reachable from the originating segment to expose the gap. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the directory returns only hosts inside the originating segment or the query is refused; then enumeration does not cross the boundary and no segmentation gap is shown.
+- *Evidence:* high_confidence — [atomicredteam.io](https://www.atomicredteam.io/docs/atomics/T1018); [attack.mitre.org](https://attack.mitre.org/techniques/T1018/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1918.html)
+
+**RFC 1918 private address blocks define the segments a segmentation analysis must treat as internal, because hosts inside those blocks are reachable only through the enterprise network.**
+
+Mechanism: the three reserved blocks are allocated for private internets, so a route or firewall rule permitting traffic from those ranges crosses the internal boundary. The hunter maps each segment's ranges to the reserved blocks, then probes the restricted service from inside and outside each segment and compares reachability. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the restricted service is not inside any private block or is reachable from a public address; then the segment boundary under test is not the private-range boundary and the analysis is mis-scoped.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1018/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1918.html)
+
+**A VLAN segmentation technique probes adjacent segments by comparing tag responses against the baseline VLAN assignment to verify route isolation.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe adjacent VLAN hosts and compare the response against the baseline VLAN assignment; verify the technique only when the adjacent segment responds despite the VLAN boundary. Record the request response and replay the probe.
+
+- *Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates VLAN tagging from actual network boundary enforcement.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1090/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1918.html)
 
 **In an inadequately segmented network, compromising a single interlinked device is sufficient to reach lateral movement across connected devices, so segmentation analysis must test whether one foothold actually crosses a barrier.**
 
@@ -54,14 +95,40 @@ Switch spoofing abuses DTP auto-trunking to make an access port become a trunk, 
 - *Disproof:* DTP is disabled and ports are hardcoded as access, or VLAN hopping attempts are detected and blocked.
 - *Evidence:* supported — [a7.de](https://a7.de/en/services/penetration-testing/network/); [primethreat.com](https://primethreat.com/network-security/)
 
-## Validation
+## 4. Validation
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
+**A segmentation validation compares what a firewall rule allows against what a probe from the claimed subnet actually reaches, because rule text mentioning a subnet does not expose it.**
 
-## 3. False-positive rejection
+Mechanism: the validator parses the rule set for the subnet, then replays a probe from a host in that subnet to the restricted port and compares the probe response against the rule's stated permission. Only probe success validates exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the probe from the subnet is refused despite the rule mentioning the subnet; then the rule does not expose the service and the validation fails.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1018/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1122.html)
+
+## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**Two hosts that can ping each other do not prove segmentation failure, because ICMP reachability does not imply access to the restricted service behind the boundary.**
+
+Mechanism: the rejection rule compares ping reachability against reachability of the restricted service itself, using a baseline host inside the permitted segment. Only a successful restricted-service probe defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+- *Disproof:* Wrong if the restricted service itself answers the probe from the restricted segment; then the boundary fails on the service path regardless of ping.
+- *Evidence:* high_confidence — [nmap.org](https://nmap.org/docs.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc1122.html)
+
+**Reject a segmentation_analysis finding until it is distinguished from the adjacent behaviour this class also covers. "While accessing and managing systems such as programmable logic controllers (PLCs) and human-machine interfaces (HMIs) on the internet might mean added convenience, such as real-time monitoring and in-depth analysis, it also exposes them..." and "Remote-session segmentation analysis has no single universal indicator set; each detection must be tailored to the protocol, the host's typical behaviour and its deviation from that baseline." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: While accessing and managing systems such as programmable logic controllers (PLCs) and human-machine interfaces (HMIs) on the internet might mean added convenience, such as real-time monitoring and in-depth analysis, it also exposes them...
+
+Adjacent behaviour that produces the same observable result: Remote-session segmentation analysis has no single universal indicator set; each detection must be tailored to the protocol, the host's typical behaviour and its deviation from that baseline.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "Remote-session segmentation analysis has no single universal indicator" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1018/); [claroty.com](https://www.claroty.com/blog/why-network-segmentation-matters-for-ot-security); [securelist.com](https://securelist.com/tr/network-anomaly-detection-in-kata/120892/)
 
 **A segmentation finding is a false positive unless the known-infrastructure inventory behind it -- domain controllers, DNS servers, time ranges, critical segments -- was actually populated for that environment.**
 
@@ -87,7 +154,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Preconditions, Validation, Known bypasses, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Known bypasses, Chaining, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

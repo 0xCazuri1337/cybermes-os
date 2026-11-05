@@ -1,0 +1,144 @@
+{
+ "items": [
+  {
+   "item_key": "exposed_services.technique.nr2_external_remote_service_initial_access",
+   "kind": "technique",
+   "claim": "Adversaries leverage external-facing remote services for initial access, because an internet-reachable service accepts connections from anyone who can reach it.",
+   "body": "Mechanism: an external remote service listens beyond the perimeter and authenticates whoever connects. The hunter records the service, its authentication requirements, and the response to an unauthenticated probe compared against an authenticated baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the service is not externally reachable or refuses unauthenticated connections; then it is not an external initial access path.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1133/",
+     "quote": "There are often remote service gateways that manage connections and credential authentication for these services.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "The 18 sections include Brief Options Summary , Firewall/IDS Evasion and Spoofing , Timing and Performance , Port Scanning Techniques , Usage Examples , and much more.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.test.nr2_unauthenticated_probe_vs_authenticated",
+   "kind": "test",
+   "claim": "An exposed service test compares an unauthenticated probe against an authenticated request, because identical rejection proves authentication is enforced.",
+   "body": "Mechanism: the test sends the same request without credentials and with valid credentials, recording response status and any functionality reached. Only unauthenticated success proves exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the unauthenticated request is rejected while the authenticated request succeeds; then authentication is enforced and no exposure is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1133/",
+     "quote": "Services such as Windows Remote Management and VNC can also be used externally.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "This is also the basis for the Nmap man page ( nroff version of nmap.1 ).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.signal.nr2_external_connection_volume_anomaly",
+   "kind": "signal",
+   "claim": "Connection volume to an external remote service from many distinct addresses is the signal of exposure being probed, because legitimate users connect from a narrow address set.",
+   "body": "Mechanism: exposure invites scanning and credential attacks, which produce many distinct source addresses attempting authentication. The signal compares source-address diversity against a baseline of legitimate user addresses. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every connection originates from documented user or partner address ranges; then the volume is legitimate use, not probing.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1133/",
+     "quote": "[1] Access to Valid Accounts to use the service is often a requirement, which could be obtained through credential pharming or by obtaining the credentials from users after compromising the enterprise network.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "quote": "It also updates the DNS SRV specification to clarify what a service name is and how it is registered.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.prerequisite.nr2_external_reachability_before_exposure_claim",
+   "kind": "prerequisite",
+   "claim": "No exposed service claim is valid until external reachability is proven from outside the perimeter, because an internal-only listener is not exposed regardless of its configuration.",
+   "body": "Mechanism: the prerequisite probes the service from an external vantage point and records whether the connection succeeds. Only a successful external connection makes the service's configuration relevant to exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the external probe is refused or times out while the internal probe succeeds; then the service is internal and the exposure claim must be withdrawn.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "The following languages are now available: Chinese Croatian English (Original) French German Hungarian Indonesian Italian Japanese Polish Portuguese (Brazil) Portuguese (Portugal) Romanian Russian Slovak Spanish The links above go to the HTML guide.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1133/",
+     "quote": "Adversaries may leverage external-facing remote services to initially access and/or persist within a network.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.fp_rule.nr2_public_port_is_not_attack_exposure",
+   "kind": "fp_rule",
+   "claim": "A service on a public port does not prove the service is exposed to attack, because exposure requires anomalous behaviour or a matched advisory beyond the public port.",
+   "body": "Mechanism: the rejection rule sends a benign request and compares the response against the documented normal response. A normal response confirms the rule; anomalous behaviour defeats it. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the benign request produces anomalous behaviour or the version matches an advisory; then the public service shows attack exposure.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "quote": "Status of This Memo This memo documents an Internet Best Current Practice.",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "From explaining port scanning basics for novices to detailing low-level packet crafting methods used by advanced hackers, this book by Nmap's original author suits all levels of security and networking professionals.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.variant.nr2_persistence_anchor_variant",
+   "kind": "variant",
+   "claim": "The persistence anchor variant keeps an external remote service as a foothold, because the same external-facing service that grants initial access also maintains it.",
+   "body": "Mechanism: adversaries persist through the external service by returning through it after the initial access. The hunter compares the service's authentication log against a baseline of legitimate user sessions to find non-user access. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every session through the service belongs to a documented user with a normal pattern; then no persistence anchor is present.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1133/",
+     "quote": "Tor hidden service is then accessible via the Tor network because ShadowLink sets up a .onion address on the compromised system.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "quote": "This document defines the procedures that the Internet Assigned Numbers Authority (IANA) uses when handling assignment and other requests related to the Service Name and Transport Protocol Port Number registry.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.validation.nr2_admin_panel_unauthenticated_reach_check",
+   "kind": "validation",
+   "claim": "An admin panel exposure validation requests the panel without credentials and compares it against an authenticated request, because only unauthenticated reach proves administrative exposure.",
+   "body": "Mechanism: the validator requests the administrative interface with no credentials, records the response status and any functionality reached, then repeats with credentials as control. Unauthenticated reach to administrative functionality validates exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the unauthenticated request is rejected and only the authenticated request reaches the panel; then administrative access is not exposed.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "quote": "This document updates IANA's procedures by obsoleting the previous UDP and TCP port assignment procedures defined in Sections 8 and 9.1 of the IANA Allocation Guidelines, and it updates the IANA service name and port assignment procedures for UDP-Lite, the Datagram Congestion Control Protocol (DCCP), and the Stream Control Transmission Protocol (SCTP).",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "Topics include subverting firewalls and intrusion detection systems, optimizing Nmap performance, and automating common networking tasks with the Nmap Scripting Engine.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

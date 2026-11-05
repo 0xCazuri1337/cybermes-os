@@ -1,0 +1,88 @@
+{
+ "items": [
+  {
+   "item_key": "ad_acl_abuse.variant.genericall_acl_variant",
+   "kind": "variant",
+   "claim": "GenericAll ACL abuse is a variant where GenericAll permission on an AD object allows the holder to perform every operation on that object.",
+   "body": "Mechanism: GenericAll is an AD ACL right that grants all permissions on an object, so a principal with GenericAll over a user or group can reset credentials or add members. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when the ACL query shows the principal has no GenericAll right on the object and an attempted write is denied by the directory.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "[4] Adversaries can interact with the DACLs using built-in Windows commands, such as icacls , cacls , takeown , and attrib , which can grant adversaries higher permissions on specific files and folders.",
+     "source_type": "writeup",
+     "host": "attack.mitre.org"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/active-directory-methodology/acl-persistence-abuse/README.md",
+     "quote": "Once `GenericAll` rights are confirmed using the `Get-ObjectAcl` command, an attacker can: - **Change the Target's Password**: Using `net user <username> <password> /domain`, the attacker can reset the user's password.",
+     "source_type": "writeup",
+     "host": "raw.githubusercontent.com"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.variant.writedacl_acl_variant",
+   "kind": "variant",
+   "claim": "WriteDACL ACL abuse is a variant where WriteDACL permission allows rewriting the discretionary ACL of an AD object to grant full control.",
+   "body": "Mechanism: WriteDACL lets a principal modify the DACL of an AD object, so ACL abuse via WriteDACL grants GenericAll on that object in a second step. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when the principal cannot write the DACL and the ACL remains unchanged after the attempted modification.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "Further, PowerShell provides cmdlets that can be used to retrieve or modify file and directory DACLs.",
+     "source_type": "writeup",
+     "host": "attack.mitre.org"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/active-directory-methodology/acl-persistence-abuse/README.md",
+     "quote": "when PowerShell/RSAT are unavailable):<sup>[[9]](#references)[[10]](#references)</sup> ```bash # Add yourself to the target group via SAMR net rpc group addmem \"<Group Name>\" <user> -U <domain>/<user>%'<pass>' -S <dc_fqdn> # Verify current members net rpc group members \"<Group Name>\" -U <domain>/<user>%'<pass>' -S <dc_fqdn> ``` ## **WriteDACL + WriteOwner** Owning an AD object and having `WriteDACL` privileges on it enables an attacker to grant themselves `GenericAll` privileges over the object.",
+     "source_type": "writeup",
+     "host": "raw.githubusercontent.com"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.variant.genericwrite_acl_variant",
+   "kind": "variant",
+   "claim": "GenericWrite ACL abuse is a variant where GenericWrite permission allows modifying attributes of an AD object such as group membership or SPN.",
+   "body": "Mechanism: GenericWrite on an AD object allows writing its attributes, so ACL abuse via GenericWrite can add a member to a group or set a servicePrincipalName on a user. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when the attribute write is denied and the object attributes are unchanged after the probe.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "0 Created: 04 February 2020 Last Modified: 11 September 2026 Version Permalink Live Version Procedure Examples ID Name Description S0570 BitPaymer BitPaymer can use icacls /reset and takeown /F to reset a targeted executable's permissions and then take ownership.",
+     "source_type": "writeup",
+     "host": "attack.mitre.org"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/active-directory-methodology/acl-persistence-abuse/README.md",
+     "quote": "yAD) to add yourself to a target group bloodyAD --host <dc-fqdn> -d <domain> -u <user> -p '<pass>' add groupMember \"<Target Group>\" <user> # If the target group is member of \"Remote Management Users\", WinRM becomes available netexec winrm <dc-fqdn> -u <user> -p '<pass>' ``` ## **GenericAll / GenericWrite / Write on Computer/User** Holding these privileges on a computer object or a user account allows for: - **Kerberos Resource-based Constrained Delegation**: Enables taking over a computer object.",
+     "source_type": "writeup",
+     "host": "raw.githubusercontent.com"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.test.dacl_query_test",
+   "kind": "test",
+   "claim": "AD DACL query is proved by querying the DACL of an AD object and showing a non-admin principal with GenericAll, WriteDACL or GenericWrite rights.",
+   "body": "Mechanism: querying the DACL of an AD object lists the ACL rights of each principal, and a non-admin right such as GenericAll in that ACL is the abuse primitive. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.",
+   "disproof": "Refuted when the DACL query shows only administrators and the object owner with those rights, and no other principal appears in the ACL.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "exe command to mount volume names and leverages the Microsoft Discretionary Access Control List tool, icacls.",
+     "source_type": "writeup",
+     "host": "attack.mitre.org"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/active-directory-methodology/acl-persistence-abuse/README.md",
+     "quote": "Verify the source object's move permissions and `CreateChild` on the destination, move the object, then re-check its effective DACL.",
+     "source_type": "writeup",
+     "host": "raw.githubusercontent.com"
+    }
+   ]
+  }
+ ]
+}

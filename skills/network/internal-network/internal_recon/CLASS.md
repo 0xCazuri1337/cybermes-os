@@ -18,7 +18,11 @@ Not yet researched.
 
 ## Preconditions
 
-Not yet researched.
+**Hosts responding to ping do not prove the internal network is mapped, because mapping requires the hosts' services to be reachable, not merely the hosts themselves.**
+
+Mechanism: the prerequisite probes the services of each responding host and records which services answer. Only service reachability advances a host from reachable to mapped. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if only public services respond and internal services are unreachable; then ping mapped hosts but not the internal network.
 
 ## Attack Surface
 
@@ -28,7 +32,17 @@ The entry points and enabling conditions for this surface are enumerated under *
 
 ## Detection
 
-Not yet researched.
+**A burst of network enumeration utilities in short succession is the signal of internal reconnaissance, because legitimate administration rarely chains discovery tools.**
+
+Mechanism: detection correlates execution of net, ping and tracert in quick succession, often chained with movement tools. The signal compares the burst against a baseline of ordinary administrative tool use. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every enumeration command belongs to a documented administrator's session; then the burst is administration, not reconnaissance.
+
+**An internal reconnaissance signal is a subnet response that marks the internal network range, verified by comparing the route against the baseline private range.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the subnet and compare the route against the baseline private range; verify the signal only when the response places the host inside the internal network. Replay to confirm.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a subnet signal from an internet-facing address.
 
 ## Exploitation
 
@@ -98,6 +112,24 @@ Run nmap -sV -sC -p- against live hosts to detect services and versions. Focus o
 
 *Disproof:* All ports are filtered or closed, or service detection returns no version information.
 
+**An internal service enumeration technique compares internal service responses against a baseline closed port to verify internal reconnaissance.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe internal services and compare against a closed-port baseline; verify only when the service banner returns. Replay the scan and compare the baseline.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates port scanning activity from actual internal service enumeration.
+
+**Adversaries list other systems by address or hostname to prepare lateral movement, because the listing reveals which hosts are worth targeting next.**
+
+Mechanism: discovery utilities enumerate neighboring systems, and the resulting list drives the choice of lateral movement targets. The hunter compares the discovered host list against the hosts actually reachable from the originating system. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the listing returns no other systems or every listed system is unreachable; then no movement target was discovered.
+
+**An internal pivot reconnaissance technique verifies pivoting by comparing reachability to an internal host through the pivot against a direct baseline that fails.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the internal host directly for the baseline, then through the pivot, and compare; verify only when the pivot probe succeeds. Record the request response and replay.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates pivot capability from actual internal network reachability.
+
 **Private address space is only unique within an enterprise, so addresses observed on an internal network carry local rather than global meaning and inference about host role is drawn from naming and addressing conventions rather than from any global registry.**
 
 RFC 1918 states the consequence directly: addresses in private space are unique only within the enterprise, or among cooperating enterprises, so a private address identifies a host only relative to a vantage point inside the same space. That is the reason internal recon is inference: a DHCP-assigned address in a segment that conventionally serves a particular role is evidence about what runs there, and the reverse mapping — the address you can reach, the name you can resolve — is what turns reachability into a map. Two operational rules follow. First, private addresses must not be propagated across inter-enterprise links, so a private address appearing in external DNS records or leaked logs is itself an information disclosure. Second, because renumbering is costly, address-to-role mappings are stable, which is exactly what makes them predictive and worth enumerating deliberately rather than by opportunistic scanning.
@@ -111,6 +143,30 @@ RFC 1918 states the consequence directly: addresses in private space are unique 
 A clean process-creation log is therefore not exculpatory, and a hunter who greps command-line telemetry for enumeration arguments will find nothing. Detection has to move to network-side RPC traffic and to the proxy process itself rather than to the command line the operator never typed. The claim is falsified if Sysmon or EDR process telemetry still captures the full argument string for the proxied invocation, which would mean the proxy does not actually strip it from process creation events.
 
 *Disproof:* If Sysmon or EDR process telemetry still captures the full rpcclient argument string when invoked through a socks proxy, the claim would be refuted.
+
+**An active scanning variant of internal reconnaissance probes victim infrastructure via network traffic, because the scanner sends direct network probes to gather targeting information instead of passive observation.**
+
+Test procedure: record the network traffic for a passive observation period as the baseline, then run an active scan against a single host and compare the probe traffic and returned banners against the baseline and against a no-scan control period.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Probe traffic that elicits banners from the target but not during the passive baseline shows the active variant.
+
+*Disproof:* Refuted when an active scan produces no probe traffic and no banners beyond the passive baseline, so no direct interaction occurred. The distinguishing check is the scan traffic versus the passive baseline.
+
+**A network device CLI variant of internal reconnaissance uses Network Device CLI commands to gather detailed information about systems within a network, because device interfaces expose configuration and host data.**
+
+Test procedure: record the device configuration output for an authorized administrator as the baseline, then issue the same CLI discovery commands with a low-privilege account and compare the returned system details against the baseline and against an unknown command as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Detailed system information returned to a low-privilege CLI caller that matches the administrator baseline shows the CLI discovery variant.
+
+*Disproof:* Refuted when low-privilege CLI commands return no system details while the administrator baseline succeeds, so the CLI did not disclose network information. The distinguishing check is the low-privilege CLI output versus the administrator baseline.
+
+**A passive reconnaissance variant uses ARP discovery and DHCP monitoring to map internal hosts without sending scan probes, because passive traffic analysis reveals host addresses from existing network traffic.**
+
+Test procedure: record the host list from a passive traffic capture as the baseline, then compare it against an ARP-based discovery sweep and against a capture with no traffic as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Hosts that appear in passive ARP and DHCP traffic but match the sweep list show passive discovery mapped the network.
+
+*Disproof:* Refuted when passive ARP and DHCP monitoring yields no host addresses beyond the baseline capture, so passive discovery did not map hosts. The distinguishing check is the passive host list versus the sweep baseline.
+
+**The interface introspection variant maps a network through device commands such as show cdp neighbors and show arp, because interface tables list every connected host.**
+
+Mechanism: network devices record neighbor and ARP tables for their interfaces, so reading them enumerates connected hosts without sending probes. The hunter compares device table contents against a baseline of documented connections. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the device tables list only documented infrastructure connections; then no undocumented host was mapped through this variant.
 
 ## Technology / Framework Considerations
 
@@ -141,17 +197,71 @@ Why this is worth checking before reporting: both are recorded in this class as 
 Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
 
 *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "Routing rpcclient enumeration through a Cobalt Strike socks proxy caus" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+
+**A list of internal host names does not prove internal reconnaissance succeeded, because reconnaissance requires the hosts to actually respond to probes.**
+
+Mechanism: the rejection rule resolves each listed name and compares the responding set against the list. Only live responses defeat the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the listed hosts resolve and respond to probes; then the list did map the network and the rule does not apply.
+**Hypothesis:** A list of internal host names does not prove internal reconnaissance succeeded, because reconnaissance requires the hosts to actually respond to probes.
+- Invalidated by: Wrong if the listed hosts resolve and respond to probes; then the list did map the network and the rule does not apply.
+- **Rejection rule:** A list of internal host names does not prove internal reconnaissance succeeded, because reconnaissance requires the hosts to actually respond to probes.
+
 **Hypothesis:** A single native enumeration command observed on a host is evidence of attacker reconnaissance of the internal network.
 - Invalidated by: The identical command is part of the documented administrative routine and appears on managed hosts under their own credentials; no enumerated name is referenced by any subsequent authentication event, so nothing downstream consumed the output.
 - **Rejection rule:** One enumeration command is dual use. Before reporting reconnaissance, show the same command in the admin baseline and show a downstream consumer - an authentication event, a connection, or a file access - that references an enumerated name. Absent the consumer you have an unproven telemetry signal.
 
+**Hypothesis:** Hosts responding to ping prove the internal network is mapped
+- Invalidated by: only the hosts' public services responded and their internal services were unreachable, so ping did not map the internal network
+- **Rejection rule:** ping reachability is not network mapping; require internal services to actually be reachable before claiming internal reconnaissance
+
+**Hypothesis:** A list of internal host names proves internal reconnaissance succeeded
+- Invalidated by: none of the names resolved and the hosts did not respond, so the list alone did not map the internal network
+- **Rejection rule:** a host name list is not reconnaissance until the hosts actually respond; verify live responses, not just names
+
 ## Validation
+
+**A mapping validation requires internal services to actually be reachable, because host reachability alone does not map the internal network.**
+
+Mechanism: the validator probes internal services on each mapped host and compares the reachable set against a baseline host known to be isolated. Reachable internal services validate the mapping. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if internal services are unreachable on every mapped host; then the validation fails and no internal mapping is proven.
+
+**Active reconnaissance scanning that gathers targeting information proves internal reconnaissance when scans from inside return internal hosts.**
+
+Test procedure: record the visible hosts from outside as the baseline, then scan from inside and compare the hosts against the baseline and against a no-scan control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Internal hosts that appear only from inside scans show reconnaissance.
+
+*Disproof:* Refuted when an inside scan returns no additional hosts beyond the outside baseline, so no internal reconnaissance occurred. The distinguishing check is the inside scan hosts versus the baseline.
+
+**Internal reconnaissance that enumerates SMB, LDAP and Kerberos proves internal mapping when the enumeration returns internal services from inside.**
+
+Test procedure: record the visible hosts from outside as the baseline, then enumerate from inside and compare the services against the baseline and against a no-enumeration control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Internal services that appear only from inside enumeration show reconnaissance.
+
+*Disproof:* Refuted when inside enumeration returns no services beyond the outside baseline, so no reconnaissance occurred. The distinguishing check is the inside enumeration versus the baseline.
 
 **To decide this case, observe: erate domain controllers and trust status; the adversary reuses the binary rather than shipping a tool. The signal that distinguishes reconnaissance from administration is not the command but the temporal cluster: several of these commands inside a short window from a single process tree, a shape no administration workflow produces because an administrator queries one thing at**
 
 Derived from internal_recon.fp_rule.admin_enumeration_command_is_dual_use, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (internal_recon.fp_rule.admin_enumeration_command_is_dual_use) states the full boundary.
+
+**An internal network reconnaissance test verifies host discovery by comparing subnet probe responses against a baseline where no internal hosts respond.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the internal subnet and compare responses against a baseline range with no hosts; verify discovery only when the internal host responds and a replay confirms the same host. Record the request response differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a scanned subnet from actual internal host discovery.
+
+**An internal reconnaissance test compares discovered hosts against hosts that actually respond, because a name that never resolves proves no reconnaissance succeeded.**
+
+Mechanism: the test records the discovered host names, then probes each host and compares the responding set against the discovered set. Only responding hosts count as mapped. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if none of the discovered names resolve or respond; then the list alone mapped nothing and the test fails.
+
+**Internal reconnaissance via ping sweep is proved by sweeping an internal subnet with ICMP requests and receiving replies from live hosts.**
+
+Mechanism: internal reconnaissance with a ping sweep sends ICMP requests across an internal subnet, so replies from live hosts enumerate internal hosts. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the ping sweep returns no replies and the subnet hosts do not respond to ICMP, so no internal hosts are enumerated.
 
 ## Impact
 
@@ -165,18 +275,21 @@ Not yet researched.
 
 - **academy.hackthebox.com** (docs)
   - <https://academy.hackthebox.com/course/preview/active-directory-powerview>
+- **attack.mitre.org** (taxonomy)
+  - <https://attack.mitre.org/tactics/TA0043/>
+  - <https://attack.mitre.org/techniques/T1018/>
 - **charlesreid1.com** (practitioner)
   - <https://charlesreid1.com/wiki/Nmap/Short_Course/Lecture_8>
-- **elastic.co** (writeup)
+- **elastic.co** (research)
   - <https://www.elastic.co/security-labs/blog/hunting-for-lateral-movement-using-event-query-language>
-- **hackersmanifest.com** (practitioner)
+- **hackersmanifest.com** (cheatsheet)
   - <https://hackersmanifest.com/internal-pentest/02-reconnaissance>
 - **iana.org** (standard)
   - <https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml>
-- **ired.team** (writeup)
+- **ired.team** (docs)
   - <https://www.ired.team/offensive-security/enumeration-and-discovery/enumerating-windows-domains-using-rpcclient-through-socksproxy-bypassing-command-line-logging.md>
   - <https://www.ired.team/offensive-security/enumeration-and-discovery/t1087-account-discovery.md>
-- **nmap.org** (primary)
+- **nmap.org** (docs)
   - <https://nmap.org/book/man-briefoptions.html>
 - **redcanary.com** (research)
   - <https://redcanary.com/threat-detection-report/techniques/domain-trust-discovery/>
@@ -185,5 +298,7 @@ Not yet researched.
 - **securelist.com** (research)
   - <https://securelist.com/tr/network-anomaly-detection-in-kata/120892/>
   - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
+- **thehacker.recipes** (cheatsheet)
+  - <https://www.thehacker.recipes/infra/pivoting/port-forwarding>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

@@ -73,12 +73,6 @@ Derived from nosql.fp_rule.auto.derived, which states the boundary for this clas
 
 *Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "When exploiting SQL Injections, joins and subqueries are often used to leak data from diff".
 
-**Exploitation of this vulnerability works like this: an attacker requests a password reset for a user using their email address, uses the oracle to leak the newly created token, and finally uses that token to change the user’s password.**
-
-This can be used to create an oracle that can tell whether a token begins with a certain sequence of characters or not. When the query matches a user, the server’s password policy is returned, but when it does not return any result the method returns an error. An attacker can repeatedly make guesses and observe the oracle’s response to see if our guess was correct, until the whole token is known. Exploitation of this vulnerability works like this: an attacker requests a password reset for a user using their email address, uses the oracle to leak the newly created token, and finally uses that token to change the user’s password. This enables access to more attack surface because authenticated users, while having no special privileges, can use a lot more of Rocket.Chat’s features. NoSQL Injection #2: Elevating Privileges Taking over a user account with the previously described NoSQL injection was noisy: the user got a password reset email, was logged out, and cannot log in because the password was changed. If that happens
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Exploitation of this vulnerability works like this: an attacker requests a password reset ".
-
 **The first vulnerability is CVE-2021-22911: a Blind NoSQL Injection that allows to leak a user’s password reset token.**
 
 aking Over a Regular User  During our research we managed to execute arbitrary code on the server, but we had to take small steps to get there. The first step for an attacker is to take over an unprivileged user account. One of the NoSQL Injections can be used without authentication, but it requires us to know the email address of a user that does not have two-factor authentication (2FA) enabled. The first vulnerability is CVE-2021-22911: a Blind NoSQL Injection that allows to leak a user’s password reset token. The vulnerable part of the code is located in the  getPasswordPolicy()  method. This method can be called without being authenticated, which makes sense because the frontend needs to know the password policy when users are registering. Its parameter  params  is coming from a user-controlled JSON value but is not validated in any way: server/methods/getPasswordPolicy.js Copy to clipboard 7 getPass
@@ -131,6 +125,24 @@ Send {"token":{"$regex":"^A"}} then {"token":{"$regex":"^B"}}; the prefix that c
 
 *Disproof:* If {"token":{"$regex":"^A"}} and {"token":{"$regex":"^ZZZZ"}} produce byte-identical responses, and the same for every prefix tried, there is no observable difference to build an oracle from and the blind character-leak technique does not work against this endpoint.
 
+**Applications forwarding attacker-controlled objects into Mongoose `populate({ match: ... })` can be injected with `$where` that executes as JavaScript on the Node application server via the in-process `sift` library (CVE-2024-53900, bypassed as CVE-2025-23061 via nested `$where` under `$or`), even where MongoDB server-side JS is disabled.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 2.1 Mongoose `populate({match})` `$where` smuggling executes JavaScript in Node via `sift`, not in MongoDB
+
+*Disproof:* ** If a `$where`-bearing `match` object is rejected or treated as a literal filter on a patched Mongoose (>=8.9.5) and produces no JS side effect (no error, delay, or callback) while a top-level `$where` control also fails, the `sift` execution path is not reachable.
+
+**An `application/x-www-form-urlencoded` body such as `password[$ne]=null` is parsed by `qs`/Express-style parsers into `{password:{$ne:null}}` before reaching Mongoose, converting a scalar equality check into an always-true operator even though no JSON body was sent.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 2.2 URL-encoded bracket syntax (`password[$ne]=null`) is turned into an operator object by `qs`-style body parsers
+
+*Disproof:* ** If the bracket-encoded form returns the same 401/body as a wrong-password scalar control while a JSON `{"$ne":null}` form also fails, and the application type-checks the field to a string before querying, the parser never produced an operator object on that endpoint.
+
+**Operators such as `$expr` (aggregation expression evaluation) and `$jsonSchema` (schema-validation query operator, e.g. CVE-2026-13064 resource-exhaustion via deeply nested `$jsonSchema`) widen or DoS a query in ways `$ne`/`$gt` payloads never test, so a filter that blocks comparison operators can still be reached via these operators.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 2.3 `$expr` / `$jsonSchema` and other aggregation/query operators are a distinct injection surface from comparison operators
+
+*Disproof:* ** If `$expr`/`$jsonSchema`-bearing filters are rejected with a validation error or return the literal-match control while `$ne` succeeds, those operators are not accepted in that query context and the distinct surface does not apply.
+
 ## Variations
 
 **Authentication can be bypassed in a NoSQL login by supplying a query operator that always matches (e.g., {"$ne": null} or {"$gt": ""}) in the password or credential field, so the query returns the target user's document and the application logs the attacker in without a valid password.**
@@ -138,12 +150,6 @@ Send {"token":{"$regex":"^A"}} then {"token":{"$regex":"^B"}}; the prefix that c
 1) Target a login form that queries the users collection by username and password. 2) Substitute the password value with {"$ne": null} (or {"$gt": ""}); the query becomes {"username": {"$eq": "admin"}, "password": {"$ne": null}}. 3) The query now matches any document where the password field exists and is not null, which is true for the admin document. 4) The application authenticates the attacker as the first matching user. Because the driver parses the input as a query object, the JSON meta-characters are interpreted as operators rather than literal string content.
 
 *Disproof:* If the application uses parameterized queries / a query builder that escapes or type-coerces input (e.g., passing input as a string value), $ne/$gt are never evaluated as operators and the bypass fails.
-
-**If user input reaches the $where operator or a server-side JavaScript string that is evaluated (db.eval / $function), an attacker can inject JavaScript that executes on the database server, achieving remote code execution at the DB tier.**
-
-1) Identify a field or search parameter passed into a $where clause or an eval() call in the application code or database query. 2) Inject a JavaScript expression such as {"$where": "this.username.equals('admin')"} or, for code execution, {"$where": "this.password.match(/.*/)"}. 3) The database evaluates the injected JavaScript within its server context. 4) Combine with $function or db.eval to execute arbitrary JavaScript. MongoDB deprecated server-side JS but it can still be reachable via legacy deployments, $where on user-supplied data, or aggregation stages like $function/$accumulator.
-
-*Disproof:* If $where receives a hardcoded/allowlisted expression or the input is type-checked to a plain string, JavaScript is never executed. If the deployment has dropped $function/$accumulator and db.eval, server-side JS execution is not available.
 
 **A filter that only ever compares one scalar against one submitted value is bypassable with array-valued and negated operators such as $nin and $ne, which change the comparison's shape rather than its content.**
 
@@ -162,6 +168,12 @@ Mechanism: Adding a server-side filter clause such as `owner: session.user` to a
 Find the blocklist by diffing which fields a free-form filter accepts, then send a payload with no disallowed field at all: {"$where":"this.role==='admin'"}. If the result set changes, the blocklist only considers actual fields that could be queried and not top level MongoDB operators - exactly the gap Sonar found in Rocket.Chat's users.list endpoint, where a blocklist removed sensitive fields from query and result but left $where usable as a bypass. Two consequences make this more than a read primitive: $where runs inside the MongoDB process with access to the current document's fields, and by throwing an exception inside the expression the error is passed back to the user in the API response with the full error message, turning a stripped result set into full exfiltration of an admin's fields. So response-side filtering is not a control either: it is not enough to simply restrict the projection, i.e. the data that is returned from the query, because blind or error-based NoSQL Injections can still be used to leak that data. Try $where, $expr and $function in turn; any that changes behaviour is a working bypass. CouchDB, which Orange Tsai lists as a real-world RCE target, is the same document-store class of target if you need a second worked example.
 
 *Disproof:* If {"$where":"1==1"}, {"$expr":true} and a throwing expression inside $where are all rejected with a validation error before the query runs, and $where never appears to change the result set, then top-level operators are denied and the field blocklist is not bypassable this way.
+
+**NoSQL operator injection is a variant where a $ne or $gt operator in a JSON parameter changes the query to match any document.**
+
+Mechanism: NoSQL operator injection supplies a $ne operator in a JSON parameter, so the query matches any document and returns data for any user. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the operator is rejected as invalid JSON or treated as a literal value and the query returns only the expected document.
 
 ## Technology / Framework Considerations
 
@@ -222,6 +234,29 @@ Required before treating this as a finding: capture the response that demonstrat
 This LOOKS like a NoSQL injection because the response body contains every document including fields the app normally treats as sensitive, which reads exactly like a $ne-null bypass. It is actually the endpoint's intended contract: a public listing API with no authorization boundary. The observation that separates them is differential, not volume. Send three requests with identical authentication: (a) a documented filter field, {"status":"active"}; (b) an operator object on that same field, {"status":{"$ne":"deleted"}}; (c) an empty query {}. If (a), (b) and (c) return the same document set, no operator was interpreted - the endpoint simply has no filter, and the report is an access-control question (test it as every role you have), not a query-injection question. If (b) returns strictly more documents than (a), the operator was parsed by the query layer and this really is injection. Count documents rather than eyeballing fields: a large public list and a successful $ne differ only in whether the operator changes the set.
 
 *Disproof:* If {"status":{"$ne":"deleted"}} returns a different or larger document set than {"status":"active"} on the same endpoint and credential, the operator changed the query and the finding is genuine NoSQL injection, not a public list.
+**Hypothesis:** String concatenation of user input into a JSON document handed to a MongoDB driver is a code smell but not, by itself, NoSQL injection, because the driver serialises the value as data and operator injection requires the attacker to control the structure of the parsed document.
+- Invalidated by: It IS injection if the untrusted value becomes a key - a field name, an operator name, or a nested path segment - because a key cannot be escaped by value serialisation. It is also injection where a framework's parameter parser turns bracket syntax into nested objects before the application sees them, or where the application calls something like eval or JSON.parse on attacker input to build the filter. Show the attacker-controlled key or the parse step and the finding stands.
+- **Rejection rule:** String concatenation of user input into a JSON document handed to a MongoDB driver is a code smell but not, by itself, NoSQL injection, because the driver serialises the value as data and operator injection requires the attacker to control the structure of the parsed document.
+
+**Hypothesis:** Sending the operator payload as a plain string and getting a normal 'no results' response proves only that the value stayed a string, not that the endpoint is safe, because operator injection requires the parameter to arrive as a parsed object.
+- Invalidated by: It IS a real negative result if the application type-checks the parameter before it reaches the store - OWASP lists type conversion with strict exception handling as a validation technique - so that the structured payload is coerced or rejected and the query runs with a scalar value. Prove it by showing the value arrives at the query builder as a string or is rejected with a type error; that makes the flat-string test sufficient and this fp_rule not applicable to that endpoint.
+- **Rejection rule:** Sending the operator payload as a plain string and getting a normal 'no results' response proves only that the value stayed a string, not that the endpoint is safe, because operator injection requires the parameter to arrive as a parsed object.
+
+**Hypothesis:** A MongoDB operator payload in a query field proves NoSQL injection
+- Invalidated by: both requests returned the same single document and the operator payload was treated as a literal string value, not as a query operator
+- **Rejection rule:** an operator-shaped string is not a NoSQL finding until the operator changes the query semantics, so compare the document set against a literal-string control before reporting
+
+**Hypothesis:** A 500 error on a JSON body proves operator injection
+- Invalidated by: the well-formed body failed with the same 500 and a stack trace naming the JSON parser, so the error came from parsing not from query construction
+- **Rejection rule:** a parser 500 is not NoSQL injection; require a differential between operator and literal forms on a request the parser accepts
+
+**Hypothesis:** Finding a MongoDB instance on a port proves the application is injectable
+- Invalidated by: the application endpoint rejected the payload as a type error and returned no document, and the database port was not reachable from the application path
+- **Rejection rule:** database reachability is not application injection; only a field the application forwards into a query can be a NoSQL sink, so prove the forwarding first
+
+**Hypothesis:** A $ne payload that logs in as the first user proves auth bypass
+- Invalidated by: both requests were rejected with the same invalid-credentials response and no session was issued, so the operator was bound as a value not an operator
+- **Rejection rule:** an auth-shaped NoSQL payload is not a bypass until a session is issued that the literal control does not get; a uniform rejection is a negative test
 
 ## Validation
 
@@ -231,17 +266,17 @@ Mechanism: The convincing NoSQL-injection observation is a response whose docume
 
 *Disproof:* The claim is false when the endpoint legitimately accepts a structured filter and applies the same type coercion to every caller, so the operator-shaped value is treated as a literal and the result set difference comes from the intended filter semantics; in that case the difference is documented behaviour and needs a second probe (a negative operator such as $where or $regex with a measurable side effect) to show attacker control.
 
-**The canonical proof is a login query in which the username predicate is a real record and the password predicate is $ne with an empty value, because a successful login then demonstrates that the server-side filter's boolean logic was attacker-shaped rather than merely loose.**
-
-CWE-943 states the consequence that matters most: if the query expects to return exactly one administrative entity and an attacker changes which entities are returned, the application logic can pick a regular user's record and wrongly conclude the caller is an administrator. The $ne proof attacks exactly that. Because $ne matches all values that are not equal to a specified value, a filter of {username:'admin', password:{$ne:''}} authenticates as long as the admin's password field is non-empty - which it always is, since it is a hash. The evidence in a report is the returned session, the cookies, and the absence of any supplied password, together with the login-status differential between the operator payload and a wrong password. That combination, not the payload string itself, is the finding.
-
-*Disproof:* It is not exploitable if the application performs the credential check outside the database - a fetch-then-compare in application code, or an LDAP/AD bind - so the filter never encodes the password condition. It also fails if the account has no password field at all, in which case $ne matches every user rather than confirming anything about this one, and the returned identity must be verified before the claim is made.
-
 **A NoSQL endpoint counts as validated-guarded only when a field-level operator object, a top-level operator such as $where, and a non-allowlisted field name are each rejected, because any one of the three passing leaves an injection path.**
 
 Three probes, in order. (1) {"field":{"$ne":null}} - field-level operator. (2) {"$where":"1"} - top-level operator. (3) A field name not on the allowlist, e.g. {"admin":true}. A pass requires all three rejected, and the report should record the exact status and body of each rejection so the next tester can tell a type error from a filter. Sonar's Rocket.Chat finding is the reason probe 2 is mandatory: the endpoint's blocklist of fields did not stop $where, and the general drawback of a blocklist approach is that it is easy to miss something, whereas an allowlist that explicitly permits known values is more effective. Re-run the probes after any dependency or database version bump, because a correct blocklist can become insufficient when new operators are added in a future version of the database or when the application's data structures change. Also verify user input is validated server-side against an allowlist where possible - client-side validation is not a control here.
 
 *Disproof:* If {"field":{"$ne":null}} is rejected with a 400 while {"$where":"1"} still changes the result set, the field blocklist is bypassable and the endpoint is NOT guarded; the validation only passes when both the field-level and the top-level operator probes are rejected.
+
+**A NoSQL injection test is proven when injection bypasses authentication, because the injected query condition returns a matching user without valid credentials.**
+
+Test procedure: record the login result for valid credentials as the baseline, then submit an injection condition as the username and compare the login result against the baseline and against a wrong password as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A successful login from the injection condition that matches the valid baseline proves authentication was bypassed.
+
+*Disproof:* Refuted when the injection condition fails to log in and matches the wrong-password control, so authentication was not bypassed. The distinguishing check is the injection login result versus the baseline.
 
 **To decide this case, observe: This LOOKS like a NoSQL injection because the response body contains every document including fields the app normally treats as sensitive, which reads exactly like a $ne-null bypass.**
 
@@ -266,6 +301,12 @@ Derived from nosql.bypass.a_server_side_filter_is_not_a_defence_against_client_s
 Derived from nosql.bypass.blocklist_bypass_via_top_level_where_operator, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (nosql.bypass.blocklist_bypass_via_top_level_where_operator) states the full boundary.
+
+**NoSQL boolean injection is proved by adding a boolean operator to a query parameter and observing the response change from no results to many results.**
+
+Mechanism: NoSQL injection with a boolean operator changes the query logic, so a boolean probe that returns all documents proves NoSQL injection. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the boolean operator is treated as a literal string and the response is identical to the baseline query.
 
 **To decide this case, observe: Mechanism: Returning more documents than the caller should see is by itself an access-control or pagination bug, not NoSQL injection; it becomes injection only when the widening was produced by an operator the caller supplied.**
 
@@ -306,7 +347,7 @@ Not yet researched.
 - **cheatsheetseries.owasp.org** (writeup)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Input_Validation_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Injection_Prevention_Cheat_Sheet.html>
-- **cwe.mitre.org** (writeup)
+- **cwe.mitre.org** (cwe)
   - <https://cwe.mitre.org/data/definitions/943.html>
 - **firebase.google.com** (writeup)
   - <https://firebase.google.com/docs/firestore/security/rules-fields>
@@ -327,8 +368,11 @@ Not yet researched.
   - <https://owasp.org/Top10/A03_2021-Injection/>
 - **portswigger.net** (writeup)
   - <https://portswigger.net/web-security/nosql-injection>
-  - <https://portswigger.net/web-security/nosql-injection/advanced>
+- **safeguard.sh** (research)
+  - <https://safeguard.sh/resources/blog/nosql-injection-prevention-mongodb>
 - **sourcegraph.com** (writeup)
   - <https://sourcegraph.com/blog/code-review-checklist>
+- **www.mongodb.com** (research)
+  - <https://www.mongodb.com/alerts/rss>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

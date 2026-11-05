@@ -1,0 +1,164 @@
+{
+ "items": [
+  {
+   "item_key": "ad_delegation.technique.nr2_constrained_delegation_restricts_services",
+   "kind": "technique",
+   "claim": "Constrained delegation restricts the services a server may act for, so a compromised front-end service inherits access to every resource service it is allowed to delegate to.",
+   "body": "Mechanism: the delegation configuration lists the allowed target services, and the front-end service requests tickets for users to those services. The hunter reads the allowed-services attribute, then replays a request from the service to each listed target and compares the responses. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the service has no constrained delegation configured or the allowed-services list is empty; then the service forwards no credentials and no delegation path exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "Kerberos Constrained Delegation Overview Applies to: ✅ Windows Server 2025 , ✅ Windows Server 2022 , ✅ Windows Server 2019 , ✅ Windows Server 2016 , ✅ Windows 11 , ✅ Windows 10 Feedback Summarize this article for me In this article This article describes new capabilities for Kerberos constrained delegation in Windows Server.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "This behavior is distinct from Token Impersonation/Theft in that this refers to creating a new user token instead of stealing or duplicating an existing one.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.test.nr2_delegation_allowed_services_compare",
+   "kind": "test",
+   "claim": "A delegation test compares the allowed-services list of the suspect service against a baseline service with no delegation, because only the suspect service can obtain tickets for other services.",
+   "body": "Mechanism: the test reads the delegation attributes for both services, then requests a ticket from each service for the same target and compares the ticket contents and the target's response. The baseline service must fail where the suspect succeeds. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the baseline service obtains the same ticket or the suspect service is refused; then delegation configuration does not distinguish the two and no delegation abuse is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "Feature description Kerberos constrained delegation was introduced in Windows Server to provide a safer form of delegation that could be used by services.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "For example, if an adversary has a username and password but the user is not logged onto the system the adversary can then create a logon session for the user using the LogonUser function.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.variant.nr2_front_end_compromise_variant",
+   "kind": "variant",
+   "claim": "The front-end compromise variant abuses delegation indirectly, because an attacker who compromises any front-end service automatically inherits its delegation to back-end resource services.",
+   "body": "Mechanism: the front-end service holds the delegation rights, so code execution in that service can request tickets as any user to the allowed back-end services. The hunter enumerates which front-end services delegate to which resource services and replays the delegated request from the compromised context. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no front-end service delegates to the resource service in question, or the delegated request is refused by the back end; then the compromise does not chain into the resource service.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "In earlier operating systems, domain admins configured the service, and service admins had no way to know which front-end services delegated to the resource services they owned.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "This behavior is distinct from Token Impersonation/Theft in that this refers to creating a new user token instead of stealing or duplicating an existing one.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.signal.nr2_delegation_ticket_volume_anomaly",
+   "kind": "signal",
+   "claim": "Anomalous delegation shows up as a service requesting tickets for many distinct users to the same back-end service in a short window.",
+   "body": "Mechanism: legitimate delegation forwards the authenticating user's ticket, so volume tracks real user traffic. A spike of distinct users through one service indicates the service is being driven to forward arbitrary identities. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the ticket volume matches the service's documented user traffic and every forwarded identity corresponds to a real session; then the pattern is ordinary delegation, not abuse.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "And any front-end service that could delegate to a resource service represented a potential attack point.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "DET0498 Behavior‑chain detection for T1134.003 Make and Impersonate Token (Windows) AN1375 A process creates a brand‑new logon session/token (LogonUser /LsaLogonUser) and then assigns/impersonates it (SetThreadToken/ImpersonateLoggedOnUser) to run actions under that freshly created security context.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.prerequisite.nr2_delegation_configured_before_ticket_claim",
+   "kind": "prerequisite",
+   "claim": "A Kerberos ticket in a log proves delegation only after the issuing account is shown to be configured for delegation, because ordinary service tickets carry no forwarding rights.",
+   "body": "Mechanism: tickets are issued for every service access, delegated or not. The prerequisite reads the account's delegation attributes and only then interprets ticket traffic as delegation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the account has no delegation configured; then the tickets are ordinary service tickets and the delegation claim must be withdrawn.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "In Windows Server 2012 R2 and Windows Server 2012, the ability to configure constrained delegation for the service is transferred from the domain admin to the service admin.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "For example, if an adversary has a username and password but the user is not logged onto the system the adversary can then create a logon session for the user using the LogonUser function.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.fp_rule.nr2_spn_without_delegation_is_not_abuse",
+   "kind": "fp_rule",
+   "claim": "A service account with a service principal name but no delegation configured is not delegation abuse, because the SPN alone forwards no credentials.",
+   "body": "Mechanism: the rejection rule reads the account's delegation attributes and compares them against a baseline account known to delegate. An SPN with empty delegation attributes fails the rule regardless of ticket volume. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the account's delegation attributes list target services or the account forwards a ticket on request; then delegation is configured and the rule does not apply.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "The Windows Server 2012 R2 and Windows Server 2012 implementation of the Kerberos protocol includes extensions specifically for constrained delegation.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "This behavior is distinct from Token Impersonation/Theft in that this refers to creating a new user token instead of stealing or duplicating an existing one.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.validation.nr2_delegated_request_accepted_by_backend",
+   "kind": "validation",
+   "claim": "A delegation validation requires the back-end service to actually accept a delegated request, because a ticket the back end refuses forwards nothing.",
+   "body": "Mechanism: the validator replays a delegated request from the front-end service and compares the back end's response against a direct request from the same user. Acceptance of the delegated form while the direct form is refused proves forwarding occurred. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the back end refuses the delegated request with the same status as a direct request; then no credentials were forwarded to the resource.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "Service for User to Proxy (S4U2Proxy) allows a service to use its Kerberos service ticket for a user to obtain a service ticket from the Key Distribution Center (KDC) to a back-end service.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "For example, if an adversary has a username and password but the user is not logged onto the system the adversary can then create a logon session for the user using the LogonUser function.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_delegation.technique.nr2_service_admin_controls_delegation_list",
+   "kind": "technique",
+   "claim": "In modern Windows Server the back-end service administrator controls which front-end services may delegate to their service, so a compromised service-admin account can widen the delegation list.",
+   "body": "Mechanism: delegation approval moved from domain admin to the resource service administrator, who can allow or deny front-end services. An attacker holding that service-admin right adds a controlled front-end service to the allowed list and then delegates through it. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the service-admin right is held only by a trusted administrator or the allowed list cannot be modified by the test account; then the control point is not reachable and no widening occurs.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview",
+     "quote": "These extensions allow constrained delegation to be configured on the back-end service's account, which can be in another domain.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "DET0498 Behavior‑chain detection for T1134.003 Make and Impersonate Token (Windows) AN1375 A process creates a brand‑new logon session/token (LogonUser /LsaLogonUser) and then assigns/impersonates it (SetThreadToken/ImpersonateLoggedOnUser) to run actions under that freshly created security context.",
+     "source_type": "taxonomy"
+    }
+   ]
+  }
+ ]
+}

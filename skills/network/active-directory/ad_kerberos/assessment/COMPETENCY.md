@@ -1,6 +1,6 @@
 # Methodology — Kerberos Authentication Weaknesses
 
-> Derived from 11 verified items. Regenerate with `python -m wks.methodgen --class ad_kerberos --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class ad_kerberos --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Kerberos issues tickets that can be requested offline and cracked, or forged outright when the relevant key material is reachable.
 
@@ -67,6 +67,66 @@ Write-up provenance: ajcriado/htb-writeups :: Academy/CPTS/Content Summary/13. A
 - *Disproof:* Refuted when no account has a non-empty SPN or the accounts that do are configured not to require pre-authentication, in which case no roastable ticket is obtainable.
 - *Evidence:* high_confidence — [raw.githubusercontent.com](https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/13.%20Active%20Directory%20Enumeration%20%26%20Attacks.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4120.html)
 
+**Kerberos is an authentication protocol that allows users to authenticate and access services on a potentially insecure network.**
+
+his covers common methods while emphasizing real-world misconfigurations and flaws that we may encounter during an assessment. There are many additional "edge-case" possibilities not covered in this module. We will cover both modern and legacy Windows Server and Desktop versions that may be present in a client environment. 
+ 
+ 
+ 
+ Kerberos Attacks 
+ 
+ 
+ Hard 
+ 
+ 
+ 23 Sections 
+ 
+ Reward: +100 
+ 
+ Kerberos is an authentication protocol that allows users to authenticate and access services on a potentially insecure network. Due to its prevalence throughout an Active Directory environment, it presents us with a significant attack surface when assessing internal networks. This module will explain how Kerberos works thoroughly and examines several scenarios to practice the most common attacks against it from multiple perspectives. 
+ 
+ 
+ 
+ NTLM Relay Attacks 
+ 
+ 
+ Hard 
+ 
+ 
+ 10 Sections 
+ 
+ Reward: +100 
+ 
+ The NTLM aut
+
+- *Disproof:* Refuted when Kerberos messages are shown not to authenticate users or provide service access, for example when the KDC does not issue TGT/TGS tickets and services do not accept Kerberos credentials. Settle it by observing a Kerberos AS-REQ/TGS-REQ exchange and the service ticket presentation; if no ticket is issued or accepted, the described behaviour does not occur.
+- *Evidence:* high_confidence — [hackertarget.com](https://hackertarget.com/ssh-examples-tunnels/); [microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/08/28/terminalfix-campaign-deploys-reverse-tunnel-through-multistage-intrusion/); [securelist.com](https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/)
+
+**In June 2022 I found an interesting issue number 2310 with the handling of RC4 encryption that allowed you to authenticate as another user if you could either interpose on the Kerberos network traffic to and from the KDC or directly if the user was configured to disable typical pre-authentication requirements.**
+
+Thursday, October 27, 2022 
+
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ RC4 Is Still Considered Harmful 
+ 
+ 
+ 
+ 
+ 
+
+ By James Forshaw, Project Zero I've been spending a lot of time researching Windows authentication implementations, specifically Kerberos. In June 2022 I found an interesting issue number 2310 with the handling of RC4 encryption that allowed you to authenticate as another user if you could either interpose on the Kerberos network traffic to and from the KDC or directly if the user was configured to disable typical pre-authentication requirements. This blog post goes into more detail on how this vulnerability works and how I was able to exploit it with only a bare minimum of brute forcing required. Note, I'm not going to spend time fully explaining how Kerberos authentication works, there's plenty of resources online. For example this blog post by Steve Syfuhs who works at Microsoft is a good first start. Background Kerberos is a very old
+
+- *Disproof:* Refuted when the KDC negotiates AES instead of RC4 and rejects the downgraded encryption type, or when network capture shows the AS-REQ/REP exchange completes with AES keys only. Settle it by capturing Kerberos traffic and checking the encryption types on the TKT; if no RC4 downgrade occurs and authentication as another user fails despite interposition, the RC4 issue is not present.
+- *Evidence:* high_confidence — [googleprojectzero.blogspot.com](https://googleprojectzero.blogspot.com/2022/10/); [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-combating-kerberoasting-in-active-directory/)
+
 ## Validation
 
 _No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
@@ -82,6 +142,13 @@ Discard when the report counts SPNs and requests tickets but shows no recovered 
 
 - *Disproof:* Would be wrong for a domain whose service accounts all carry short dictionary passwords, where ticket extraction alone is already sufficient for compromise.
 - *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-combating-kerberoasting-in-active-directory/); [thehacker.recipes](https://www.thehacker.recipes/ad/movement/kerberos/kerberoast)
+
+**Counting system SPNs toward a unique-SPN Kerberoasting threshold produces a false positive, because system SPNs exist in nearly every corporate environment and are irrelevant to the attack.**
+
+The lookalike is a domain where the unique-SPN count crosses the alerting threshold even though no roasting occurred. The cause is arithmetic, not adversary behaviour: every domain carries a large fixed set of system SPNs on KRBTGT and the replication pseudo-accounts, and those SPNs are present whether or not anyone attacks. Counting them inflates every client's total and pushes legitimate hosts over the line. Detection logic must exclude system SPNs before applying the threshold, and it must count only unique sname values per client rather than raw response counts, because a raw count cannot distinguish one client fanning out over many services from many clients each asking for one service. Anything built on a raw TGS-REP counter will generate high-volume false positives in a normal estate.
+
+- *Disproof:* If a per-client unique-SPN count computed with system SPNs excluded stays below threshold across the estate's normal traffic for a full business cycle, then the threshold was being inflated by system SPNs and the flagged alerts were false positives.
+- *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/course/preview/active-directory-enumeration--attacks); [securelist.com](https://securelist.com/tr/network-anomaly-detection-in-kata/120892/)
 
 **A single Kerberos 4769 service-ticket event is not evidence of Kerberoasting unless it also shows RC4 request, a user account and a burst pattern.**
 
@@ -105,6 +172,13 @@ The two halves are each documented and the join is direct. The kerberoasting lab
 
 - *Disproof:* If the domain enforces AES-only encryption with no RC4 fallback for the service tickets, or every service account has a long random password of full entropy, then the disclosed account list yields no crackable material and the chain terminates.
 - *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/497.html); [ired.team](https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/t1208-kerberoasting.md)
+
+**When a write-capable principal can set msDS-AllowedToDelegateTo on a host or service account, the attacker can request a service ticket for any principal to the listed SPN and present it to that resource, so the delegated hop ends in code execution as SYSTEM on the resource server rather than as the original low-privilege identity.**
+
+Previous primitive hands over: write access to the delegation attribute on a directory object (GenericWrite/GenericAll on the computer or service account, or SeEnableDelegation on the domain). The property msDS-AllowedToDelegateTo is the resource-side allow-list, and Microsoft documents that resource-based constrained delegation is what lets the tool impersonate an administrator and run code as the SYSTEM account of a compromised device. Precondition the NEXT link needs: the SPN in that list must be bound to a service that accepts a forwarded ticket without channel-binding or Extended Protection enforcement, and the attacker must already hold a TGT for the delegating host. Observation that proves this segment: a TGS-REQ issued for the listed SPN whose s4u-data names an arbitrary target user returns STATUS_OK from the KDC, and the resulting ticket is accepted by the resource service. The handoff is a forwardable service ticket, not a password, so the next link consumes tickets rather than credentials.
+
+- *Disproof:* A KDC that refuses the s4u TGS-REQ for a target outside the delegating account's own SPN list, or a resource service that rejects a ticket without EPA/channel binding, breaks this segment; so does a directory where no principal other than domain admins can write msDS-AllowedToDelegateTo.
+- *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-constrained-delegation-overview); [microsoft.com](https://www.microsoft.com/en-us/security/blog/2022/05/25/detecting-and-preventing-privilege-escalation-attacks-leveraging-kerberos-relaying-krbrelayup/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4120.html)
 
 **An account flagged Do not require Kerberos preauthentication can be turned into a password hash by any domain user, because the AS-REP returned in place of a pre-authentication exchange is encrypted with that user's NTLM hash.**
 

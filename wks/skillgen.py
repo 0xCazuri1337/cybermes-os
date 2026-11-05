@@ -23,6 +23,7 @@ import difflib
 import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+import pathlib
 
 from . import config, hunt_playbook, quality, store
 
@@ -60,6 +61,29 @@ _TITLE = {
     "bypass": "Defence bypasses",
     "chain_link": "Chaining opportunities",
 }
+
+
+def _posix_rel_or_abs(path: Path) -> str:
+    """Path relative to the live WKS root, else absolute.
+
+    Must anchor on config.root() (resolved per-call from WKS_ROOT), not on
+    Path(__file__).resolve().parents[1]: a sandboxed run redirects WKS_ROOT
+    to a temp dir (e.g. selftest's ADMINI~1\\...\\wks_selftest_*) while the
+    source file still lives in the real repo, so a __file__ anchor makes
+    relative_to raise ValueError for every out-of-tree sandbox. The
+    resolve() retry bridges 8.3 short/long path spellings; the absolute
+    fallback keeps `skill_path` truthy (quality.maturity) instead of
+    crashing the generator.
+    """
+    root = config.root()
+    try:
+        return path.relative_to(root).as_posix()
+    except ValueError:
+        pass
+    try:
+        return path.resolve().relative_to(root.resolve()).as_posix()
+    except (ValueError, OSError):
+        return path.as_posix()
 
 
 def render(con: sqlite3.Connection, class_id: str) -> str:
@@ -201,7 +225,7 @@ def write_skill(con: sqlite3.Connection, class_id: str) -> dict:
     # every run — the history would fill with no-op "changes".
     row = store.get_class(con, class_id)
     store.upsert_class(con, class_id, row["name"], row["surface"],
-                       status=row["status"], skill_path=str(skill))
+                       status=row["status"], skill_path=_posix_rel_or_abs(skill))
     con.commit()
 
     content = render(con, class_id)
@@ -238,7 +262,7 @@ def write_skill(con: sqlite3.Connection, class_id: str) -> dict:
 
     store.upsert_class(con, class_id, store.get_class(con, class_id)["name"],
                        store.get_class(con, class_id)["surface"],
-                       skill_path=str(skill))
+                       skill_path=_posix_rel_or_abs(skill))
     con.commit()
     return {"class_id": class_id, "changed": True, "diff_lines": len(diff)}
 

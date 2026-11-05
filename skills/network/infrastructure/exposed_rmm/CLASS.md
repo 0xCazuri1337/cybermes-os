@@ -314,7 +314,35 @@ The defining property of an RMM tool is exactly the security problem: it grants 
 
 ## Variations
 
-Not yet researched.
+**An RMM variant installs a remote access tool after compromise and maintains persistent remote support access.**
+
+Variant behavior: An RMM variant installs a remote access tool after compromise and maintains persistent remote support access. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An RMM variant opens a reverse connection from a compromised host to an attacker controlled remote access tool.**
+
+Variant behavior: An RMM variant opens a reverse connection from a compromised host to an attacker controlled remote access tool. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An RMM variant abuses a ScreenConnect session to pivot into a managed host without a local prompt.**
+
+Variant behavior: An RMM variant abuses a ScreenConnect session to pivot into a managed host without a local prompt. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An exposed RMM variant installs a legitimate remote access tool after compromise, so the tool establishes an interactive remote desktop session with the target system as an alternate communications channel.**
+
+The sub-form is post-compromise remote access tooling: remote access tools may be installed and used post-compromise as an alternate communications channel for redundant access or to establish an interactive remote desktop session with the target system. The probe checks whether a remote access tool can be installed and establish a session, comparing with a baseline host where installation is blocked, verifying the variant when the tool establishes a session. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so installation is blocked and no session is established, matching the baseline, showing remote access tools cannot be installed.
+
+**An exposed RMM variant uses a remote access tool as a reverse connection, so the tool connects back to an adversary-controlled system even when inbound connections to the host are blocked.**
+
+The sub-form is reverse-connection remote access: it may be used as a malware component to establish a reverse connection or back-connect to a service or adversary-controlled system. The probe checks whether the tool can establish an outbound reverse connection, comparing with a baseline host with outbound filtering, verifying the variant when the reverse connection reaches the adversary system. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the reverse connection is blocked and matches the filtered baseline, showing the tool cannot reach an adversary system.
 
 ## Technology / Framework Considerations
 
@@ -351,9 +379,25 @@ Discard when the report rests on the tool being present and running: the joint a
 Discard when the exposed instance was already upgraded: the Rapid7 analysis states all versions before 23.9.8 are vulnerable to the authentication bypass and path traversal issues, so a current build with enforcement enabled has no auth bypass. It survives when the instance answered on a vulnerable version and a new administrative account could be created unauthenticated.
 
 *Disproof:* Would be wrong where an unpatched build sits behind an MFA-enforced control plane, since the bypass then needs the second factor.
+**Hypothesis:** Finding an RMM or remote-management agent running on a host is not an exposed-RMM finding unless the management listener is reachable from an untrusted network, because software installed by the defender's own deployment is the normal case and the exposure lives at the network edge.
+- Invalidated by: If the management port answers a handshake from an untrusted network, the agent is genuinely exposed and this rule does not apply; conversely a host whose agent is installed, running, and management-tenant-enrolled but whose listener is not reachable is a false positive for this class.
+- **Rejection rule:** Finding an RMM or remote-management agent running on a host is not an exposed-RMM finding unless the management listener is reachable from an untrusted network, because software installed by the defender's own deployment is the normal case and the exposure lives at the network edge.
+
+**Hypothesis:** An internet-exposed ScreenConnect instance is only exploitable below 23.9.8; a patched instance with MFA is not a finding.
+- Invalidated by: Would be wrong where an unpatched build sits behind an MFA-enforced control plane, since the bypass then needs the second factor.
+- **Rejection rule:** An internet-exposed ScreenConnect instance is only exploitable below 23.9.8; a patched instance with MFA is not a finding.
+
 **Hypothesis:** An installed remote monitoring and management agent on a workstation is evidence of compromise.
 - Invalidated by: The install timestamp falls inside the approved deployment window, the binary matches the vendor-signed package in the software distribution system, and no management listener answered from outside the corporate network; the agent was deployed, not implanted.
 - **Rejection rule:** An RMM agent's presence is a deployment fact, not a finding. Report it only when install time or signing identity departs from the deployment record, or when a management interface answers from a network that policy forbids.
+
+**Hypothesis:** An RMM agent on a host proves remote access is exposed
+- Invalidated by: the unauthenticated connection was rejected and no session was established, so the agent did not expose remote access
+- **Rejection rule:** an RMM agent's presence is not exposed access; require an unauthenticated or low-privilege RMM session to actually be established
+
+**Hypothesis:** An RMM port open to the network proves the host can be taken over
+- Invalidated by: the invalid-credential attempt was rejected and no desktop or shell was reached, so the open port did not yield takeover
+- **Rejection rule:** an open RMM port is not takeover; require a session that actually reaches a desktop or shell before reporting exposed RMM
 
 ## Validation
 
@@ -362,6 +406,42 @@ Discard when the exposed instance was already upgraded: the Rapid7 analysis stat
 Derived from exposed_rmm.fprule.presence_is_not_compromise, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (exposed_rmm.fprule.presence_is_not_compromise) states the full boundary.
+
+**An RMM test verifies an exposed remote monitoring agent by comparing an external agent probe against a baseline probe of a non-agent banner.**
+
+Probe procedure: compare external RMM agent exposure and banner response by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same an agent banner that differs from the baseline and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RMM test verifies attended access authentication by comparing an access code prompt against a baseline free remote support session.**
+
+Probe procedure: compare attended access code authentication in a remote support tool by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same authenticated remote support access without a code and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RMM test verifies a remote management tool is exposed by comparing a management session offer against a baseline closed management port.**
+
+Probe procedure: compare remote management tool exposure by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a management session offer on the target port and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RMM test verifies a ScreenConnect listener by comparing a remote session probe against a baseline probe of a closed listener port.**
+
+Probe procedure: compare ScreenConnect remote session listener by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a remote session on the listener port and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RMM test verifies TeamViewer or AnyDesk reachability by comparing an agent handshake against a baseline handshake without an agent present.**
+
+Probe procedure: compare TeamViewer or AnyDesk agent handshake by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same an agent handshake without an agent present and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An RMM exposure test verifies a remote monitoring and management agent by comparing an external ScreenConnect or AnyDesk probe response against a baseline with no RMM agent listening.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the public IP for the RMM agent and compare the ScreenConnect or AnyDesk banner against a baseline host with no remote management agent. Verify exposure only when the external probe returns the RMM response and a replay confirms the same agent. Record the request response differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a legitimate internal RMM deployment from an internet-exposed RMM agent.
 
 ## Impact
 
@@ -384,8 +464,10 @@ Not yet researched.
   - <https://www.microsoft.com/en-us/security/blog/2026/09/29/phishing-abuses-rmm-tools-persistent-access/>
 - **netlas.io** (writeup)
   - <https://netlas.io/blog/weaponized_rmm/>
-- **rapid7.com** (writeup)
+- **rapid7.com** (research)
   - <https://www.rapid7.com/blog/post/2024/02/20/etr-high-risk-vulnerabilities-in-connectwise-screenconnect/>
+- **teamviewer.com** (docs)
+  - <https://www.teamviewer.com/en/download/>
 - **tenable.com** (research)
   - <https://www.tenable.com/blog/using-the-service-location-protocol-slp-to-find-exposed-management-interfaces>
 

@@ -1,0 +1,93 @@
+# Gap Report
+
+# GAP REPORT — Cyber OS (Hermes)
+
+- classes total: 70
+- capabilities total: 32
+- coverage matrix: coverage_matrix.json (70 rows)
+
+## Classes with NO capability
+- **ad_acl_abuse** (network) — no capability playbook
+- **ad_delegation** (network) — no capability playbook
+- **ad_enumeration** (network) — no capability playbook
+- **ad_group_policy** (network) — no capability playbook
+- **ad_kerberos** (network) — no capability playbook
+- **ad_ldap** (network) — no capability playbook
+- **ad_ntlm** (network) — no capability playbook
+- **ad_trust_abuse** (network) — no capability playbook
+- **adcs_abuse** (network) — no capability playbook
+- **api_trust** (web) — no capability playbook
+- **authn** (web) — no capability playbook
+- **authz** (web) — no capability playbook
+- **bizlogic** (web) — no capability playbook
+- **cache_deception** (web) — no capability playbook
+- **cache_poisoning** (web) — no capability playbook
+- **cmd** (web) — no capability playbook
+- **container_escape** (network) — no capability playbook
+- **credential_access** (network) — no capability playbook
+- **crlf** (web) — no capability playbook
+- **deser** (web) — no capability playbook
+- **dns_enum** (network) — no capability playbook
+- **eol_software** (web) — no capability playbook
+- **exposed_rmm** (network) — no capability playbook
+- **exposed_services** (network) — no capability playbook
+- **file_upload** (web) — no capability playbook
+- **graphql** (web) — no capability playbook
+- **host_header** (web) — no capability playbook
+- **idor** (web) — no capability playbook
+- **info_disclosure** (web) — no capability playbook
+- **internal_recon** (network) — no capability playbook
+- **lateral_movement** (network) — no capability playbook
+- **ldap** (web) — no capability playbook
+- **ldap_enum** (network) — no capability playbook
+- **linux_privesc** (network) — no capability playbook
+- **mass_assign** (web) — no capability playbook
+- **misconfig** (web) — no capability playbook
+- **nosql** (web) — no capability playbook
+- **open_redirect** (web) — no capability playbook
+- **otp** (web) — no capability playbook
+- **pass_the_hash** (network) — no capability playbook
+- **password_attacks** (network) — no capability playbook
+- **path_traversal** (web) — no capability playbook
+- **prototype_pollution** (web) — no capability playbook
+- **race** (web) — no capability playbook
+- **rate_limit** (web) — no capability playbook
+- **rdp** (network) — no capability playbook
+- **segmentation_analysis** (network) — no capability playbook
+- **service_enumeration** (network) — no capability playbook
+- **service_enumeration_detail** (network) — no capability playbook
+- **session** (web) — no capability playbook
+- **smb** (network) — no capability playbook
+- **smuggling** (web) — no capability playbook
+- **subdomain_takeover** (web) — no capability playbook
+- **supply_chain** (web) — no capability playbook
+- **tunneling_pivoting** (network) — no capability playbook
+- **websocket** (web) — no capability playbook
+- **windows_privesc_hijack** (network) — no capability playbook
+- **windows_privesc_service** (network) — no capability playbook
+- **windows_privesc_token** (network) — no capability playbook
+- **winrm** (network) — no capability playbook
+
+## Capabilities with no class (orphans)
+- api
+- business-logic
+- cache-poisoning
+- cloud
+- command-injection
+- deserialization
+- file-upload
+- host-header
+- html-injection
+- identity
+- info-disclosure
+- llm-ai
+- nosqli
+- offensive-testing
+- open-redirect
+- path-traversal
+- prototype-pollution
+- race-conditions
+- recon
+- redteam
+- request-smuggling
+- serverless

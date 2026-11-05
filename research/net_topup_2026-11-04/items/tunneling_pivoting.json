@@ -1,0 +1,324 @@
+{
+ "items": [
+  {
+   "item_key": "tunneling_pivoting.technique.tu_ssh_tunneling_forwarding_arbitrary_data_encrypted",
+   "kind": "technique",
+   "claim": "SSH tunneling forwards arbitrary data over an encrypted SSH tunnel, so a compromised host with SSH access becomes a pivot to otherwise unreachable internal services.",
+   "body": "Mechanism: an SSH session carries forwarded data inside the encrypted tunnel between the attacker and the compromised host. The hunter opens the SSH tunnel, sends a probe to an internal service through it, and compares the response against a baseline direct connection attempt that the firewall blocks. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the SSH tunnel carries only the SSH session itself and forwarded data never reaches the internal service; then no tunneling pivot was established.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1572/",
+     "quote": "For example, adversaries may perform SSH tunneling (also known as SSH port forwarding), which involves forwarding arbitrary data over an encrypted SSH tunnel.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "Port forwarding is a pivoting technique that allows network packets to be relayed from a port to another.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.technique.tu_encapsulation_routes_filtered_smb_rdp_traffic",
+   "kind": "technique",
+   "claim": "Protocol tunneling encapsulates traffic so that SMB, RDP or other filtered traffic reaches its destination even when direct routing would be blocked by network appliances.",
+   "body": "Mechanism: the inner protocol is carried inside an outer protocol that the network allows, and the far end decapsulates it. The hunter encapsulates an RDP probe inside the tunnel, delivers it to the internal host, and compares delivery against a baseline direct RDP attempt that is filtered. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the encapsulated probe never arrives at the internal host or arrives un-decapsulated; then encapsulation did not route the filtered traffic.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1572/",
+     "quote": "Tunneling could also enable routing of network packets that would otherwise not reach their intended destination, such as SMB, RDP, or other traffic that would be filtered by network appliances or not routed over the Internet.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "The tunnel can be setup between two controlled and connected machines, hence allowing a bridge between a network and another.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.technique.tu_internal_proxy_via_compromised_system_conceals_destination",
+   "kind": "technique",
+   "claim": "An internal proxy on a compromised system conceals the true destination of traffic while reducing the need for numerous external connections, so the compromised host is the pivot.",
+   "body": "Mechanism: traffic is redirected through the compromised internal system, which forwards it onward, so the external observer sees only the proxy. The hunter routes a probe through the internal proxy and compares the destination reached against a baseline direct connection from the attacker. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if traffic through the compromised system never reaches the intended internal destination; then the proxy concealed nothing because it carried nothing.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/001/",
+     "quote": "By using a compromised internal system as a proxy, adversaries may conceal the true destination of C2 traffic while reducing the need for numerous connections to external systems.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "The SOCKS server will typically evaluate the request based on source and destination addresses, and return one or more reply messages, as appropriate for the request type.",
+     "source_type": "rfc"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.technique.tu_external_proxy_port_redirector_masks_c2_destination",
+   "kind": "technique",
+   "claim": "External connection proxies mask the destination of command and control traffic and are typically implemented with port redirectors on infrastructure outside the victim environment.",
+   "body": "Mechanism: a port redirector on external infrastructure receives the traffic and forwards it onward, so the victim never connects directly to the real destination. The hunter connects through the external redirector, reaches the destination, and compares that against a baseline direct connection that reveals the destination. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the redirector does not forward to the intended destination or the victim connects directly anyway; then the external proxy masked nothing.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/002/",
+     "quote": "External connection proxies are used to mask the destination of C2 traffic and are typically implemented with port redirectors.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "The actor has used Earthworm and a custom Fast Reverse Proxy (FRP) client with hardcoded C2 callbacks [ T1090 ] to ports 8080, 8443, 8043, 8000, and 10443 with various filenames including, but not limited to: cisco_up.exe, cl64.exe, vm3dservice.exe, watchdogd.exe, Win.exe, WmiPreSV.exe, and WmiPrvSE.exe.",
+     "source_type": "advisory"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.test.tu_tunnel_reachability_vs_direct_baseline",
+   "kind": "test",
+   "claim": "A tunneling test compares reachability to an internal host through the tunnel with reachability by a direct connection, because only the tunnel gain proves pivoting.",
+   "body": "Mechanism: the test first records the direct connection result to the internal host, then records the same probe through the tunnel. A direct failure followed by tunnel success is treated as proof that the tunnel created new reachability. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the direct connection already succeeds or the tunnel probe fails equally; then the tunnel added no reachability and pivoting is not proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "Local port forwarding: access a port that only a remote machine can communicate with (e.g. \"firewalled\" network, internal localhost network).",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1572/",
+     "quote": "Tunneling involves explicitly encapsulating a protocol within another.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.test.tu_socks_connect_request_evaluated_vs_denied",
+   "kind": "test",
+   "claim": "A SOCKS pivot test compares a CONNECT request that the SOCKS server evaluates and establishes with a request it denies, because only the established connection proves the proxy pivots traffic.",
+   "body": "Mechanism: the client opens a TCP connection to the SOCKS port and sends a relay request, and the server either establishes the connection or denies it. The test sends both a permitted and a denied destination request and compares the server replies. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both requests are denied or both are established regardless of destination; then the SOCKS server is not governing the pivot and the test proves nothing.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "The implementation of the SOCKS protocol typically involves the recompilation or relinking of TCP-based client applications to use the appropriate encapsulation routines in the SOCKS library.",
+     "source_type": "rfc"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "quote": "Adversaries can also take advantage of routing schemes in Content Delivery Networks (CDNs) to proxy command and control traffic.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.test.tu_netsh_portproxy_forwarding_vs_baseline_registry",
+   "kind": "test",
+   "claim": "A portproxy pivot test compares forwarded connections through a netsh portproxy rule with the baseline registry state, because only a new forwarding rule plus forwarded traffic proves the pivot.",
+   "body": "Mechanism: the portproxy add command creates a host:port proxy that forwards incoming connections to the connect address and port, and each rule creates a registry key. The test records the registry baseline, adds the rule, probes through it, and compares forwarded traffic against the baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no new registry key appears or no traffic is forwarded through the rule; then the portproxy did not create a pivot.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "The portproxy add command is used to create a host:port proxy that will forward incoming connections on the provided listenaddress and listenport to the connectaddress and connectport.",
+     "source_type": "advisory"
+    },
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "Remote port forwarding: access an attacker's service (from the attacker's machine's networks) from a remote workstation that can't access those networks directly.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.validation.tu_encapsulated_protocol_process_relationship_validation",
+   "kind": "validation",
+   "claim": "A tunneling validation checks for encapsulated-protocol process relationships such as RDP over SSH, because the process pattern is the evidence that a tunnel exists.",
+   "body": "Mechanism: the validator looks for processes such as plink.exe, ssh.exe or netsh.exe establishing outbound connections whose traffic patterns show encapsulated protocols. It compares the observed process-to-network relationship against a baseline host with no such processes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the same processes show no encapsulated traffic pattern on the baseline; then the process relationship alone does not validate tunneling.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1572/",
+     "quote": "Processes such as plink.exe, ssh.exe, or netsh.exe establishing outbound network connections where traffic patterns show encapsulated protocols (e.g., RDP over SSH).",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "Netsh is a built-in Windows command line scripting utility that can display or modify the network settings of a host, including the Windows Firewall.",
+     "source_type": "advisory"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.validation.tu_portproxy_registry_key_presence_validation",
+   "kind": "validation",
+   "claim": "A portproxy validation confirms a new key under the PortProxy registry path before claiming a Windows pivot, because the registry key is the persistent evidence of the forwarding rule.",
+   "body": "Mechanism: each portproxy rule creates a key in the PortProxy registry path. The validator enumerates that path before and after the suspected pivot activity and compares anomalous entries against the baseline inventory. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the registry path holds no anomalous entry while forwarding is claimed; then no persistent portproxy pivot exists on the host.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "Defenders should look for the presences of keys in this path and investigate any anomalous entries.",
+     "source_type": "advisory"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "When a TCP-based client wishes to establish a connection to an object that is reachable only via a firewall (such determination is left up to the implementation), it must open a TCP connection to the appropriate SOCKS port on the SOCKS server system.",
+     "source_type": "rfc"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.validation.tu_socks_proxy_exfiltration_flow_validation",
+   "kind": "validation",
+   "claim": "A SOCKS exfiltration validation confirms a SOCKS proxy tunnelled access from internal shares and repositories, because the flow pattern distinguishes proxy exfiltration from ordinary file access.",
+   "body": "Mechanism: the validator correlates SOCKS proxy process activity with flows from internal shares and code repositories. It compares the correlated flow volume and direction against a baseline of ordinary direct file access by the same user. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the flows match the ordinary direct-access baseline; then no proxy tunnel exfiltration is validated.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1572/",
+     "quote": "BRICKSTORM has utilized a SOCKS proxy to tunnel access within the victim network and exfiltrate files from internal shares, code repositories, and other endpoints.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "Dynamic port forwarding: tunnel the whole attacker's network traffic (instead of only one port) through a remote machine.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.variant.tu_multi_hop_proxy_chaining_onion_routing_variant",
+   "kind": "variant",
+   "claim": "The multi-hop variant chains several proxies, such as onion routing through Tor, so the defender sees only the last hop and cannot identify the original source.",
+   "body": "Mechanism: encrypted traffic is transported through a chain of compromised or public relays before entering the target network. The hunter traces the traffic through each hop and compares source identification against a single-hop baseline where only one proxy is involved. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if traffic through the chain still reveals the original source at the first hop; then chaining disguised nothing.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/003/",
+     "quote": "Typically, a defender will be able to identify the last proxy traffic traversed before it enters their network; the defender may or may not be able to identify any previous proxies before the last-hop proxy.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "The actor has leveraged compromised small office/home office (SOHO) network devices as intermediate infrastructure to obscure their activity by having much of the command and control (C2) traffic emanate from local ISPs in the geographic area of the victim.",
+     "source_type": "advisory"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.variant.tu_internal_proxy_over_smb_p2p_blending_variant",
+   "kind": "variant",
+   "claim": "The internal proxy variant rides over SMB peer-to-peer connections inside the compromised environment, so the pivot traffic blends with ordinary environment traffic.",
+   "body": "Mechanism: the compromised internal system proxies traffic using SMB, a common peer-to-peer protocol in the environment. The hunter proxies a probe over SMB between internal systems and compares its detectability against a baseline direct connection that stands out. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the SMB-carried proxy traffic is no more blended than a direct connection; then the variant adds no blending advantage.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/001/",
+     "quote": "Internal proxy connections may use common peer-to-peer (p2p) networking protocols, such as SMB, to better blend in with the environment.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "This new protocol extends the SOCKS Version 4 model to include UDP, and extends the framework to include provisions for generalized strong authentication schemes, and extends the addressing scheme to encompass domain-name and V6 IP addresses.",
+     "source_type": "rfc"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.variant.tu_reverse_dynamic_forwarding_from_remote_variant",
+   "kind": "variant",
+   "claim": "The reverse dynamic forwarding variant tunnels traffic from a remote machine through the attacker machine, so the remote host becomes the egress point instead of the attacker.",
+   "body": "Mechanism: the remote workstation forwards its network traffic back through the attacker-controlled machine, reversing the usual direction. The hunter establishes the reverse tunnel, sends a probe from the remote host through it, and compares egress location against a baseline where the remote host connects directly. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the remote host egresses directly or the reverse tunnel carries no traffic; then the variant did not tunnel from the remote machine.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "Reverse dynamic port forwarding: tunnel the whole network traffic from a remote machine through the attacker's machine.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/002/",
+     "quote": "Compromised systems outside of the victim environment may be used for these purposes, as well as purchased infrastructure such as cloud-based resources or virtual private servers.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.prerequisite.tu_controlled_connected_machines_prerequisite",
+   "kind": "prerequisite",
+   "claim": "A tunnel requires two controlled and connected machines, so control of both ends plus connectivity between them is the prerequisite for any pivot claim.",
+   "body": "Mechanism: the tunnel is set up between two controlled machines that are connected to each other, and only then can traffic bridge the two networks. The hunter verifies control and connectivity on both ends before attempting the tunnel and compares against a baseline with only one end controlled. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the tunnel bridges traffic with only one controlled end; then the two-machine prerequisite is misidentified.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "quote": "One of the most easy is by relying on SSH however, it requires to have an SSH server running on the controlled machine and a valid account.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "quote": "Sandworm Team 's BCS-server tool can create an internal proxy server to redirect traffic from the adversary-controlled C2 to internal servers which may not be connected to the internet, but are interconnected locally.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.signal.tu_encapsulated_traffic_process_network_anomaly_signal",
+   "kind": "signal",
+   "claim": "A detection signal fires when anomalous process-to-network relationships coincide with large asymmetric flows and port usage mismatches, indicating encapsulated tunneling traffic.",
+   "body": "Mechanism: detection correlates the process pattern with flow asymmetry and port mismatch. The signal compares the correlated pattern against ordinary encrypted traffic from a baseline host with no tunneling processes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the same flow pattern occurs on baseline hosts without tunneling processes; then the pattern is ordinary and must not fire.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1572/",
+     "quote": "Defender observations include anomalous process-to-network relationships, large asymmetric data flows, and port usage mismatches.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "Note: Using port proxies is not common for legitimate system administration since they can constitute a backdoor into the network that bypasses firewall policies.",
+     "source_type": "advisory"
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.fp_rule.tu_portproxy_presence_alone_without_forwarded_traffic",
+   "kind": "fp_rule",
+   "claim": "A portproxy rule alone does not prove pivoting, because a rule that forwards no traffic is a dormant configuration rather than a tunnel.",
+   "body": "Mechanism: the rejection rule checks whether traffic was actually forwarded through the rule. Only forwarded traffic defeats the rule; a configured rule with no forwarded flow does not. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if traffic was in fact forwarded through the rule to an internal host; then the rule was an active pivot and must not be rejected.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-144a",
+     "quote": "Administrators should limit port proxy usage within environments and only enable them for the period of time in which they are required.",
+     "source_type": "advisory"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1928.html",
+     "quote": "The SOCKS server evaluates the request, and either establishes the appropriate connection or denies it.",
+     "source_type": "rfc"
+    }
+   ]
+  }
+ ]
+}

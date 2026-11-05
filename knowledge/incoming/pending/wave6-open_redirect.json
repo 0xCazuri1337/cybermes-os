@@ -1,0 +1,172 @@
+{
+ "items": [
+  {
+   "item_key": "open_redirect.test.authority_mutation_matrix_proves_open_redirect",
+   "kind": "test",
+   "claim": "An open redirect is proved when a redirect parameter driven to an attacker-controlled origin lands the browser on that origin, tracked by changing the destination across two distinct authorities while the link stays on the trusted host.",
+   "body": "Method: send the candidate redirect parameter (next, returnUrl, url, redirect_uri where applicable) with a stack of test values that each resolve to a different authority: an absolute URL on your own domain, an absolute URL on a second domain you control, and a protocol-relative //attacker value. Record for each the full response header Location and the final URL after the browser follows it. A true open redirect returns the attacker value verbatim in Location and navigates off the trusted domain; a false positive (reflected parameter, fixed prefix, or same-origin relative value) either rejects the value, fixes the authority to the application host, or the browser resolves the Location back onto the same origin. Report the Location header text and the final document URL for at least two different authorities, because that rules out reflection semantics.",
+   "disproof": "Refuted when the same parameter rejects off-origin values with an allowlist error, fixes the scheme and authority from server-side configuration, or the browser resolves every crafted value back onto the application origin; in each case the destination never leaves the trusted site, so the finding is an unvalidated-input note rather than an open redirect.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Use a list of approved URLs or domains to be used for redirection."
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Compare the parsed scheme, canonical host, and effective port against an explicit allowlist; constrain the path when only specific endpoints are permitted."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.validation.schemel_authority_pinning_test",
+   "kind": "validation",
+   "claim": "An open redirect is validated by pinning scheme and authority: the same redirect endpoint that accepts a same-origin target must reject, rewrite, or resolve inline a cross-origin target, and the validation verdict rests on the resolved final URL rather than the parameter echo.",
+   "body": "Validation procedure: first establish the benign baseline by redirecting to a same-origin target and note the Location header. Then present a cross-origin target in three shapes: absolute https URL on a second domain you control, protocol-relative //attacker, and an explicit scheme on the attacker domain, then capture both the Location header and the final URL after following the redirect. Confirm the check with a negative control that must stay same-origin (a value that is a path on the application origin). The verdict is based on where the browser ends up, not on whether the parameter appears in the response; CWE-601's phishing consequence is the cross-origin landing while the visible link still names the trusted site.",
+   "disproof": "Refuted by a negative control in which a cross-origin value is mapped onto the application origin before the Location is written, or where the framework's local-redirect helper returns an error for any non-local destination; both produce a same-origin final URL for every off-origin input, which separates a hardened endpoint from an open redirect.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Many open redirect problems occur because the programmer assumed that certain inputs could not be modified, such as cookies and hidden form fields."
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "For local return URLs, use a framework helper that rejects non-local destinations, such as ASP.NET Core LocalRedirect or IsLocalUrl."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.variant.userinfo_bypass_of_prefix_allowlist",
+   "kind": "variant",
+   "claim": "An open redirect variant defeats a prefix allowlist with a userinfo payload, where the authority text after the allowed hostname is parsed as credentials and the browser navigates to the attacker host.",
+   "body": "Variant shape: the allowlist check compares the start of the supplied value against an approved prefix such as https://trusted.example.com and passes any value that begins with it. Sending https://trusted.example.com@attacker.example/ puts the approved text before the @ so the check passes, while URL resolution treats trusted.example.com as the userinfo and attacker.example as the host. The probe pairs a clean trusted-prefix value with the userinfo variant and compares final URLs; only the variant lands on the attacker domain. This is the userinfo and misleading-hostname family described in the OWASP URL validation guidance, which names userinfo bypasses of raw prefix checks.",
+   "disproof": "Refuted when the validator parses the URL and compares the canonical host component rather than a string prefix, or when userinfo in a redirect target is rejected outright; under either control the userinfo variant fails validation or resolves to a trusted host, so the prefix-bypass variant does not exist on that endpoint.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Assume all input is malicious."
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Reject userinfo and ambiguous input, and redirect using the validated URL rather than transforming it afterward."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.variant.disclaimer_page_skipped_redirect",
+   "kind": "variant",
+   "claim": "An open redirect variant bypasses a disclaimer interstitial when the redirect decision is made before the warning page, so the Location header already points off-domain and the user never sees the intermediary check.",
+   "body": "Variant shape: the application intends to send the user to a disclaimer page that names the external destination and requires a click, but the code sets the Location header to the supplied external URL on the same request (sendRedirect of the parameter, or a header written before the interstitial runs). The probe requests the endpoint with an external target and records whether the first response is a 302 to the external domain rather than a 200 disclaimer page. If the 302 carries the attacker URL, the disclaimer is decorative and the open redirect stands. CWE-601 recommends the intermediary page as the mitigation precisely because the redirect target is otherwise delivered directly.",
+   "disproof": "Refuted when the only response to an external target is a 200 interstitial that names the destination and mints no Location to the external host until a deliberate user confirmation follows the click; in that case the browser cannot be landed off-domain by the link alone.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Use an intermediate disclaimer page that provides the user with a clear warning that they are leaving the current site."
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Simply avoid using redirects and forwards."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.test.cookie_and_hidden_field_redirect_sinks",
+   "kind": "test",
+   "claim": "Redirect sinks fed by cookies or hidden form fields are tested by replaying the stored value, because an open redirect often enters through storage rather than a query parameter.",
+   "body": "Method: enumerate where the server reads the redirect target from: query string, POST body, cookie, hidden form field, and Referer. For each sink, replay a value that points at a second host you control and compare Location and final URL against a control that points at the application origin. CWE-601 warns that many open redirect problems occur because the programmer assumed certain inputs could not be modified, such as cookies and hidden form fields. Report the sink for each case and the resolved final URL per value.",
+   "disproof": "Refuted when values arriving via cookie or hidden field are never used as the redirect target, or are mapped server-side to a fixed target before the Location header is written; a replayed cross-origin value then fails to move the browser, so no open redirect exists at that sink.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Many open redirect problems occur because the programmer assumed that certain inputs could not be modified, such as cookies and hidden form fields."
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Unvalidated redirects and forwards are possible when a web application accepts untrusted input that could cause the web application to redirect the request to a URL contained within untrusted input."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.test.protocol_relative_location_proof",
+   "kind": "test",
+   "claim": "A protocol-relative redirect target proves an open redirect when //attacker resolves off-origin, so the test compares a same-origin /login value against a //attacker value on the same endpoint.",
+   "body": "Method: on one endpoint that accepts a redirect target, send a protocol-relative value //second-domain-you-control and a same-origin value /login. Record the Location header for each, then resolve each value against the request URL and record the final host after the browser follows it. The same-origin value must stay on the application origin as control; the protocol-relative value landing on the attacker host proves that user input reaches the navigation target. The OWASP cheat sheet's dangerous examples show code that reads the URL from a parameter named url and redirects to that URL without validation.",
+   "disproof": "Refuted when the protocol-relative value is rewritten to a same-origin path, when the endpoint rejects values without a scheme check, or when the response carries no Location at all; in each case the browser cannot be landed off-origin, so the open redirect claim fails.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Unvalidated redirects and forwards are possible when a web application accepts untrusted input that could cause the web application to redirect the request to a URL contained within untrusted input."
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Use an intermediate disclaimer page that provides the user with a clear warning that they are leaving the current site."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.variant.suffix_allowlist_fraud_domain",
+   "kind": "variant",
+   "claim": "An open redirect variant defeats a suffix allowlist by registering a lookalike domain that ends with the trusted text, so the string check passes while the browser navigates to the attacker.",
+   "body": "Variant shape: the validator checks whether the supplied value ends with an approved hostname suffix such as example.com. Registering attackersample.com or evil-example.com passes the suffix test while resolving to a different registrable domain. The probe pairs a legitimate same-registrable-domain host with the lookalike suffix host and compares the final URL after the redirect; the lookalike landing off-domain proves the string suffix check is not a host check. The OWASP cheat sheet forbids raw prefix or suffix matching for exactly this reason and requires comparing the parsed canonical host against an explicit allowlist with GitLab's userinfo and misleading-hostname bypass as the warning case.",
+   "disproof": "Refuted when validation parses the URL and compares the canonical host component for exact membership in the allowlist, or when the allowlist check happens after resolving the full URL against the base; the lookalike then fails or resolves to the trusted host, so the suffix variant has no effect.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Do not use raw prefix or suffix matching: GitLab demonstrates how userinfo and misleading hostnames bypass such checks."
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "Use a list of approved URLs or domains to be used for redirection."
+    }
+   ]
+  },
+  {
+   "item_key": "open_redirect.variant.id_mapped_redirect_enumeration",
+   "kind": "variant",
+   "claim": "An open redirect variant shifts from free URLs to ID-mapped redirects, where the server maps a short name or token to a full target, and the remaining weakness is enumeration of every permitted destination.",
+   "body": "Variant shape: the code accepts a name, ID or token instead of a URL and maps it server-side to a full target URL; this provides the highest degree of protection against tampering with the URL, as the OWASP cheat sheet puts it. The residual risk is enumeration: cycling through IDs reveals all redirect targets the server holds, including ones not meant to be linked directly. The test enumerates the identifier space and records every distinct mapping, then checks which mapped targets are cross-origin and whether any non-public destination appears. The verdict separates tampering (blocked by the mapping) from disclosure of the full destination set (still present).",
+   "disproof": "Refuted as an open redirect when every identifier maps to a same-origin target or to an explicitly approved external destination, and when enumeration returns no hidden or non-public destinations; the mapping then leaves no attacker-chosen navigation and no concealed target set.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "quote": "Where possible, have the user provide short name, ID or token which is mapped server-side to a full target URL."
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/601.html",
+     "source_type": "taxonomy",
+     "host": "cwe.mitre.org",
+     "quote": "When the set of acceptable objects, such as filenames or URLs, is limited or known, create a mapping from a set of fixed input values (such as numeric IDs) to the actual filenames or URLs, and reject all other inputs."
+    }
+   ]
+  }
+ ]
+}

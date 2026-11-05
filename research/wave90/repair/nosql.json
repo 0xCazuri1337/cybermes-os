@@ -1,0 +1,49 @@
+{
+ "items": [
+  {
+   "item_key": "nosql.test.a_json_list_endpoint_that_returns_every_record_t",
+   "kind": "test",
+   "claim": "To decide this case, observe: This LOOKS like a NoSQL injection because the response body contains every document including fields the app normally treats as sensitive, which reads exactly like a $ne-null bypass.",
+   "body": "Derived from nosql.fp_rule.public_list_endpoint_returning_everything_is_not_injection, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.",
+   "disproof": "This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (nosql.fp_rule.public_list_endpoint_returning_everything_is_not_injection) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/nosql-injection",
+     "quote": "match(/\\d/) || 'a'=='b Identifying field names Because MongoDB handles semi-structured data that doesn't require a fixed schema, you may need to identify valid fields in the collection before you can extract data using JavaScript injection.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "nosql.test.returning_more_documents_than_the_caller_should",
+   "kind": "test",
+   "claim": "To decide this case, observe: Mechanism: Returning more documents than the caller should see is by itself an access-control or pagination bug, not NoSQL injection; it becomes injection only when the widening was produced by an operator the caller supplied.",
+   "body": "Derived from nosql.fp_rule.an_unauthorized_document_returned_because_the_query_matched_more_is_still_injection_only_if_the_operator_was_attacker_controlled, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.",
+   "disproof": "This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (nosql.fp_rule.an_unauthorized_document_returned_because_the_query_matched_more_is_still_injection_only_if_the_operator_was_attacker_controlled) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/nosql-injection",
+     "quote": "Operator injection - This occurs when you can use NoSQL query operators to manipulate queries.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "nosql.validation.boolean_operator_probe_is_the_observation_that_distinguishes_injection_from_normal_filtering",
+   "kind": "validation",
+   "claim": "The convincing NoSQL-injection observation is a response whose document set or status code changes between two otherwise identical requests that differ only in the type of the submitted field (a scalar string versus a JSON object or array such as {\"$ne\": null}), because a normal filter cannot produce that difference.",
+   "body": "Mechanism: The convincing NoSQL-injection observation is a response whose document set or status code changes between two otherwise identical requests that differ only in the type of the submitted field (a scalar string versus a JSON object or array such as {\"$ne\": null}), because a normal filter cannot produce that difference. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The claim is false when the endpoint legitimately accepts a structured filter and applies the same type coercion to every caller, so the operator-shaped value is treated as a literal and the result set difference comes from the intended filter semantics; in that case the difference is documented behaviour and needs a second probe (a negative operator such as $where or $regex with a measurable side effect) to show attacker control.",
+   "disproof": "The claim is false when the endpoint legitimately accepts a structured filter and applies the same type coercion to every caller, so the operator-shaped value is treated as a literal and the result set difference comes from the intended filter semantics; in that case the difference is documented behaviour and needs a second probe (a negative operator such as $where or $regex with a measurable side effect) to show attacker control.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/nosql-injection",
+     "quote": "Note You can alternatively use NoSQL operator injection to extract field names character by character.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  }
+ ]
+}

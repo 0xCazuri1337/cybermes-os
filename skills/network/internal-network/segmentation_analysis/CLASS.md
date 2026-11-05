@@ -18,7 +18,11 @@ Not yet researched.
 
 ## Preconditions
 
-Not yet researched.
+**No boundary claim is valid until the enterprise address plan assigns each segment its ranges, because a rule mentioning a subnet proves nothing about which hosts the subnet contains.**
+
+Mechanism: the address plan maps segments to the reserved private blocks, and firewall rules reference subnets. The prerequisite records the plan and only then replays a probe from a host whose segment membership is known. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the probe host's segment membership cannot be established from the address plan; then the probe's origin is unknown and the boundary verdict is uninterpretable.
 
 ## Attack Surface
 
@@ -33,6 +37,18 @@ The entry points and enabling conditions for this surface are enumerated under *
 Treat a finding here as a baseline deviation, not a signature hit. Concretely: establish what a normal RDP or LDAP session looks like per segment -- which source ranges, which hours, which ports, which volumes -- and then alert on the deviation from that specific per-segment baseline. A rule written once against a generic estate profile will either miss a re-routed session on a quiet segment or drown in noise on a busy one. Record the baseline inputs alongside the alert so a reviewer can see which declared fact the deviation was measured against.
 
 *Disproof:* Proof the claim wrong would be a segmentation detection that generalises across estates without per-environment input -- a rule that fires on a real re-routed RDP session in an environment where it was never tuned and suppresses nothing else; or documentation showing the underlying protocol itself yields a fixed indicator that identifies the attack without baseline comparison.
+
+**Remote system discovery traffic between segments is the signal of a segmentation failure, because discovery utilities enumerate hosts the boundary was supposed to hide.**
+
+Mechanism: listing other systems by address or hostname requires network reachability across the boundary. Discovery commands observed from a host in one segment targeting hosts in another indicate the boundary permits the enumeration path. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every discovery command targets hosts inside the originating segment or originates from a documented monitoring host; then the traffic is in-segment inventory, not cross-segment discovery.
+
+**A segmentation signal is private addressing that marks the boundary between segments, verified by comparing the subnet route against the baseline private range.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the private address range and compare the subnet route against the baseline private internet allocation; verify the signal only when the route places the host inside the private segment. Replay the probe to confirm.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates private addressing as a boundary marker from public addressing that is already internet-routed.
 
 **A convincing observation for this class is: Adjacent behaviour that produces the same observable result: Remote-session segmentation analysis has no single universal indicator set; each detection must be tailored to the protocol, the host's typical behaviour and its deviation from that baseline.**
 
@@ -527,11 +543,29 @@ This converts segmentation review from an architecture diagram exercise into a m
 
 *Disproof:* Pivot attempts from a single compromised asset that are blocked at every zone boundary would refute the claim for that network.
 
+**Enumerating domain computers crosses segment boundaries, because directory queries return hosts from every segment regardless of network segmentation.**
+
+Mechanism: domain enumeration tools list computers from the directory, which is reachable from any segment that can reach a domain controller. The hunter compares the enumerated host list against the hosts reachable from the originating segment to expose the gap. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the directory returns only hosts inside the originating segment or the query is refused; then enumeration does not cross the boundary and no segmentation gap is shown.
+
+**RFC 1918 private address blocks define the segments a segmentation analysis must treat as internal, because hosts inside those blocks are reachable only through the enterprise network.**
+
+Mechanism: the three reserved blocks are allocated for private internets, so a route or firewall rule permitting traffic from those ranges crosses the internal boundary. The hunter maps each segment's ranges to the reserved blocks, then probes the restricted service from inside and outside each segment and compares reachability. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the restricted service is not inside any private block or is reachable from a public address; then the segment boundary under test is not the private-range boundary and the analysis is mis-scoped.
+
 **Private address space defines the internal boundary as a routing property — private addresses must not be propagated across inter-enterprise links — so segmentation claims are testable against forwarding behaviour rather than against policy documents.**
 
 The measurable form of network segmentation is whether packets with private source or destination addresses cross a boundary. RFC 1918 requires that routing information about private networks not be propagated on inter-enterprise links and that packets with private addresses not be forwarded across them, and expects routers not using private space to filter such routing information. That gives a test rather than an assertion: attempt a connection from one segment to a private address in another and observe whether a route exists. A segmentation control that is documented but not enforced at the forwarding layer is not a control — the same applies to NAT and to inter-enterprise links, which is why a private address visible in external DNS or leaked logs is a boundary finding. Note also that private hosts can still reach external services through mediating gateways, so 'cannot route out' and 'cannot be routed to' are two different claims and both need testing.
 
 *Disproof:* If forwarding between segments is verifiably blocked at the routing layer and no dual-homed host bridges the boundary, then the segmentation control holds for the paths tested and the claim of a segmentation gap is not supported.
+
+**A VLAN segmentation technique probes adjacent segments by comparing tag responses against the baseline VLAN assignment to verify route isolation.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe adjacent VLAN hosts and compare the response against the baseline VLAN assignment; verify the technique only when the adjacent segment responds despite the VLAN boundary. Record the request response and replay the probe.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates VLAN tagging from actual network boundary enforcement.
 
 **VLAN hopping via switch spoofing or double-tagging lets an attacker escape a restricted VLAN and reach other segments.**
 
@@ -541,7 +575,41 @@ Switch spoofing abuses DTP auto-trunking to make an access port become a trunk, 
 
 ## Variations
 
-Not yet researched.
+**An application layer gateway variant of segmentation connects the internal network to the Internet only through mediating gateways, because direct IP connectivity is withheld and traffic must pass the gateway.**
+
+Test procedure: record the gateway-routed connection for an internal host as the baseline, then attempt a direct IP connection bypassing the gateway and compare the result against the baseline and against a gateway with no rules as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A direct connection that fails while the gateway baseline succeeds shows the gateway variant segmented the network.
+
+*Disproof:* Refuted when a direct IP connection succeeds with the same result as the gateway baseline, so the gateway did not mediate access. The distinguishing check is the direct connection versus the gateway baseline.
+
+**A private host variant in segmentation analysis communicates with all other hosts inside the enterprise, both public and private, while having no external connectivity, because private addressing is routable internally but not externally.**
+
+Test procedure: record the internal communication result for a private host as the baseline, then attempt external communication from the same private host and compare against the baseline and against a public host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Internal communication that succeeds while external communication fails for the private host shows the private variant.
+
+*Disproof:* Refuted when the private host communicates externally with the same success as internal communication and matches the public control, so it was not segmented. The distinguishing check is external communication versus internal baseline.
+
+**East-west route leak is a segmentation variant where a route learned in one segment is advertised into another, breaking network isolation between segments.**
+
+Mechanism: east-west routing between segments should follow the perimeter policy, and a route leak that advertises an internal route into another segment breaks network isolation. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the internal route is not advertised into the other segment and a traceroute from that segment cannot reach the internal network.
+
+**Firewall ACL bypass is a segmentation variant where an ACL rule for one port or route permits traffic that should be blocked by the network boundary.**
+
+Mechanism: firewall ACL rules define the network boundary between segments, and a rule that permits a port or route for a source that should be isolated bypasses segmentation. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when probes from the restricted segment to the protected port are dropped by the ACL and the deny is logged, matching the baseline deny.
+
+**The ARP cache discovery variant maps a segment without sending any probe, because the local ARP cache lists every host the segment's hosts have recently addressed.**
+
+Mechanism: passive ARP entries record neighbor addresses for the local segment, so reading the cache enumerates the segment without crossing the boundary. The variant compares the cache contents against a baseline cache from a host in another segment. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the ARP cache is empty or lists only the gateway; then the cache discloses no segment hosts and the variant yields nothing.
+
+**VLAN hopping is a segmentation variant where double-tagged frames or trunk negotiation cross a VLAN network boundary into another segment.**
+
+Mechanism: a VLAN trunk that accepts double-tagged frames or negotiates trunking with an end host lets traffic cross the VLAN segmentation boundary into a different network segment. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when double-tagged frames are dropped and trunk negotiation from an access port is refused, with no frames appearing in the neighbouring VLAN.
 
 ## Technology / Framework Considerations
 
@@ -579,9 +647,64 @@ The variables behind a segmentation rule are lists of addresses, dates, strings 
 
 *Disproof:* Proof the rule wrong would be an environment where a properly populated inventory still produces a finding on a peer that is in fact sanctioned, showing the inventory was incomplete rather than the rule too strict; or evidence that the rule flagged a peer absent from the inventory but authorised by an out-of-band process, which would mean the inventory itself must be reconciled before any of its findings are trusted.
 
+**Two hosts that can ping each other do not prove segmentation failure, because ICMP reachability does not imply access to the restricted service behind the boundary.**
+
+Mechanism: the rejection rule compares ping reachability against reachability of the restricted service itself, using a baseline host inside the permitted segment. Only a successful restricted-service probe defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the restricted service itself answers the probe from the restricted segment; then the boundary fails on the service path regardless of ping.
+**Hypothesis:** A segmentation finding is a false positive unless the known-infrastructure inventory behind it -- domain controllers, DNS servers, time ranges, critical segments -- was actually populated for that environment.
+- Invalidated by: Proof the rule wrong would be an environment where a properly populated inventory still produces a finding on a peer that is in fact sanctioned, showing the inventory was incomplete rather than the rule too strict; or evidence that the rule flagged a peer absent from the inventory but authorised by an out-of-band process, which would mean the inventory itself must be reconciled before any of its findings are trusted.
+- **Rejection rule:** A segmentation finding is a false positive unless the known-infrastructure inventory behind it -- domain controllers, DNS servers, time ranges, critical segments -- was actually populated for that environment.
+
+**Hypothesis:** Two hosts that can ping each other do not prove segmentation failure, because ICMP reachability does not imply access to the restricted service behind the boundary.
+- Invalidated by: Wrong if the restricted service itself answers the probe from the restricted segment; then the boundary fails on the service path regardless of ping.
+- **Rejection rule:** Two hosts that can ping each other do not prove segmentation failure, because ICMP reachability does not imply access to the restricted service behind the boundary.
+
+**Hypothesis:** Two hosts that can ping each other prove no segmentation exists
+- Invalidated by: the restricted service was unreachable and only the public service responded, so ping reachability did not imply segment access
+- **Rejection rule:** ICMP reachability is not network access; require the restricted service itself to be reachable before claiming segmentation failure
+
+**Hypothesis:** A firewall rule that mentions a subnet proves the subnet is exposed
+- Invalidated by: the probe from the subnet could not reach the restricted port despite the rule mentioning the subnet, so the rule did not expose it
+- **Rejection rule:** a firewall rule's text is not exposure; require a probe from the claimed subnet to actually reach the restricted service
+
 ## Validation
 
-Not yet researched.
+**A segmentation validation compares what a firewall rule allows against what a probe from the claimed subnet actually reaches, because rule text mentioning a subnet does not expose it.**
+
+Mechanism: the validator parses the rule set for the subnet, then replays a probe from a host in that subnet to the restricted port and compares the probe response against the rule's stated permission. Only probe success validates exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the probe from the subnet is refused despite the rule mentioning the subnet; then the rule does not expose the service and the validation fails.
+
+**Security controls that block east-west movement prove segmentation when a probe across the boundary is denied while a probe inside is allowed.**
+
+Test procedure: record the response for a probe inside the segment as the baseline, then probe across the boundary and compare the response against the baseline and against a non-boundary host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A cross-boundary probe that is denied while the internal probe succeeds shows segmentation.
+
+*Disproof:* Refuted when a cross-boundary probe is allowed the same as an internal one and the response matches the baseline, so no segmentation boundary was enforced. The distinguishing check is the cross-boundary response versus the internal baseline.
+
+**An internal network with no direct Internet access is proven when external probes reach only the gateway and cannot establish a direct connection to internal hosts, because segmentation forces traffic through the gateway.**
+
+Test procedure: record the external connection result for a public host as the baseline, then attempt a direct connection to an internal host from outside and compare the result against the baseline and against a gateway-routed connection as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A direct external connection to the internal host that fails while the gateway baseline succeeds proves segmentation.
+
+*Disproof:* Refuted when a direct external connection to the internal host succeeds with the same result as the public baseline, so the internal network was directly reachable. The distinguishing check is the direct external connection versus the public baseline.
+
+**ACL shadow rule is proved by matching a packet against an earlier ACL rule that shadows a later deny rule for the same network boundary.**
+
+Mechanism: ACL evaluation is first-match, so an earlier permit rule that shadows a later deny rule for the same traffic makes the network boundary rule ineffective. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the packet matches the deny rule before any permit and is dropped, so no shadow rule permits the traffic.
+
+**A segmentation test probes the restricted service from each segment and compares reachability, because only the restricted service's answer proves the boundary holds or fails.**
+
+Mechanism: the test sends an identical request to the restricted service from a host in the permitted segment and from a host in the restricted segment, recording response status and timing. A differential where the restricted segment reaches the service proves the boundary fails. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if both probes receive identical responses or the restricted probe is refused at the boundary; then the boundary held for the tested path and no segmentation failure is proven.
+
+**A segmentation test verifies network segmentation by comparing a cross-boundary probe response against a same-segment baseline where the route is denied by the firewall ACL.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe a host in another segment and compare the response against a same-segment baseline; verify segmentation failure only when the cross-boundary probe succeeds and the firewall ACL baseline shows no rule permitting it. Replay the probe and verify the route differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a segmented network from one where segmentation does not actually block east-west traffic.
 
 ## Impact
 
@@ -599,11 +722,15 @@ Not yet researched.
   - <https://academy.hackthebox.com/catalogue/paths>
 - **alexsusanu.com** (practitioner)
   - <https://alexsusanu.com/kb/pentesting/pentest_network_pivoting_guide/>
+- **atomicredteam.io** (docs)
+  - <https://www.atomicredteam.io/docs/atomics/T1018>
 - **attack.mitre.org** (taxonomy)
+  - <https://attack.mitre.org/tactics/TA0005/>
   - <https://attack.mitre.org/techniques/T1018/>
+  - <https://attack.mitre.org/techniques/T1090/>
 - **claroty.com** (research)
   - <https://www.claroty.com/blog/why-network-segmentation-matters-for-ot-security>
-- **elastic.co** (writeup)
+- **elastic.co** (research)
   - <https://www.elastic.co/security-labs/blog/hunting-for-lateral-movement-using-event-query-language>
 - **elisity.com** (practitioner)
   - <https://www.elisity.com/blog/microsegmentation-in-manufacturing-omdia-survey-findings-1>
@@ -611,10 +738,21 @@ Not yet researched.
   - <https://hive.blog/hive-196387/@scipio/learn-ethical-hacking-34-pivoting-and-lateral-movement-spreading-through-networks>
 - **iana.org** (standard)
   - <https://www.iana.org/assignments/iana-ipv4-special-registry/iana-ipv4-special-registry.xhtml>
+- **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/arp>
+- **nccgroup.com** (research)
+  - <https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-mitigating-pass-the-hash-attacks-in-active-directory/>
+- **nmap.org** (docs)
+  - <https://nmap.org/docs.html>
 - **primethreat.com** (practitioner)
   - <https://primethreat.com/network-security/>
+- **raw.githubusercontent.com** (standard)
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/generic-methodologies-and-resources/pentesting-network/README.md>
 - **rfc-editor.org** (standard)
+  - <https://www.rfc-editor.org/rfc/rfc1122.html>
   - <https://www.rfc-editor.org/rfc/rfc1918.html>
+- **sans.org** (writeup)
+  - <https://www.sans.org/white-papers/1052>
 - **securelist.com** (research)
   - <https://securelist.com/tr/network-anomaly-detection-in-kata/120892/>
 

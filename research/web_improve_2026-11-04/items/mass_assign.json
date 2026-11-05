@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "mass_assign.w283.test.mass_assign_isadmin_parameter_overpost",
+   "kind": "test",
+   "claim": "A mass assignment flaw is proven when adding an unintended isAdmin parameter to a profile update request causes the created or updated object to carry administrative privilege.",
+   "body": "Over-posting an unintended privileged field is the defining test because the parameter names a field the form never exposed. Test procedure: submit a legitimate profile update for a test account with only the intended fields and record the resulting object state as the baseline, then resend the identical request with an additional isAdmin parameter set to true. Compare the resulting object state and the privileges the account holds against the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the additional isAdmin parameter is ignored and the resulting object matches the baseline without administrative privilege, so binding is allowlisted The distinguishing check is the resulting object state after the over-posted request versus the baseline object state from the intended fields only If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html",
+     "quote": "userid=bobbytables&password=hashedpass& [email protected] &isAdmin=true Exploitability ¶ Mass assignment is exploitable when attacker-controlled input can initialize or update fields that the caller is not authorized to change, such as a role or account owner.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/915.html",
+     "quote": "Description The product receives input from an upstream component that specifies multiple attributes, properties, or fields that are to be initialized or updated in an object, but it does not properly control which attributes can be modified.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "mass_assign.w283.test.mass_assign_nested_object_binding",
+   "kind": "test",
+   "claim": "A mass assignment variant is proven when a nested object in the request body binds fields the caller is not authorized to set, such as a nested role or account object.",
+   "body": "Nested binding is a distinct sub-form because developers often allowlist the top level while the binder walks the whole object graph. Test procedure: submit a legitimate update with a flat intended payload and record the baseline object state, then resend the update with a nested object containing an unintended privileged field. Compare the nested object state and the effective privileges against the baseline and against a flat payload with the same field name at the top level. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the nested privileged field is ignored or rejected and the object state matches the baseline, so nested binding is restricted The distinguishing check is the nested object state after the nested payload versus the baseline object state after the flat payload If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html",
+     "quote": "Review which inputs the binding mechanism exposes, including nested objects.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/915.html",
+     "quote": "Description The product receives input from an upstream component that specifies multiple attributes, properties, or fields that are to be initialized or updated in an object, but it does not properly control which attributes can be modified.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "mass_assign.w283.variant.mass_assign_constructor_binding_privileged_field",
+   "kind": "variant",
+   "claim": "A mass assignment variant uses constructor binding to set a privileged field at object creation time, so a resource created through the endpoint is born with privileges the caller should not be able to grant.",
+   "body": "Constructor binding is a distinct sub-form because the privileged value is set before any setter-level allowlist can run. Test procedure: create a test resource through the endpoint with only the intended fields and record the resulting object as the baseline, then create a second resource with an additional privileged field supplied in the creation request. Compare the two created objects field by field and test the privileges each one carries. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the privileged field supplied at creation is ignored and both created objects match except for the intended fields, so creation-time binding is restricted The distinguishing check is the field-by-field comparison of the two created objects and the privileges each one carries If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html",
+     "quote": "For example, Spring supports both constructor and setter binding .",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/915.html",
+     "quote": "Description The product receives input from an upstream component that specifies multiple attributes, properties, or fields that are to be initialized or updated in an object, but it does not properly control which attributes can be modified.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "mass_assign.w283.variant.mass_assign_role_field_on_registration",
+   "kind": "variant",
+   "claim": "A mass assignment variant supplies a role field during account registration, so the newly created account is provisioned with a more privileged role than the registration flow allows.",
+   "body": "Registration-time binding is a distinct sub-form because the object is created in the same request that should only be collecting identity data. Test procedure: register a test account with the intended registration fields and record the baseline role and privileges, then register a second account with an additional role parameter set to a privileged value. Compare the role and the accessible functions of the two accounts against each other. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the supplied role parameter is ignored and the second account carries the same default role as the baseline account, so registration binding is restricted The distinguishing check is the role and accessible functions of the account registered with the extra parameter versus the baseline account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html",
+     "quote": "Attackers can sometimes use this methodology to create new parameters that the developer never intended which in turn creates or overwrites new variable or objects in program code that was not intended.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/915.html",
+     "quote": "Alternate Terms Mass Assignment \"Mass assignment\" is the name of a feature in Ruby on Rails that allows simultaneous modification of multiple object attributes.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

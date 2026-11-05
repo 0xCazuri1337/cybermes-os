@@ -1,6 +1,6 @@
 # Methodology — CORS Misconfiguration
 
-> Derived from 33 verified items. Regenerate with `python -m wks.methodgen --class cors --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 49 verified items. Regenerate with `python -m wks.methodgen --class cors --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The cross-origin policy grants a foreign origin more access than intended.
 
@@ -45,6 +45,13 @@ Host a page on a domain you control that issues fetch(target, {credentials:'incl
 
 - *Disproof:* If the controlled-origin page receives an opaque or empty body while the header is present, the browser enforced the CORS check and no data crossed origins.
 - *Evidence:* high_confidence — [bishopfox.com](https://bishopfox.com/blog/is-cors-obsolete); [w3.org](https://www.w3.org/TR/cors/)
+
+**Server-side origin reflection is detected when the ACAO response value equals the request Origin for an arbitrary foreign Origin, rather than a fixed allowlisted host.**
+
+Mechanism: send three OPTIONS/GET probes with no Origin, a near-miss Origin, and a trusted Origin; compare the ACAO values. If the third equals the third request's Origin and the first two differ or are absent, reflection is present. How to apply it in the field: confirm the header value is derived from the request rather than a static allowlist. Boundary of the rule: a constant ACAO across all probes disproves reflection.
+
+- *Disproof:* The claim is wrong when ACAO is constant across all three probes (no Origin, near-miss origin, trusted origin), or the near-miss origin is rejected while only the exact trusted origin passes; the header is then a fixed allowlist.
+- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [w3.org](https://www.w3.org/TR/cors/)
 
 **An Access-Control-Allow-Origin: null allowlist entry is exploitable when any attacker-reachable document can legitimately run in a null origin, because sandboxed iframes and local files send Origin: null and the reflection becomes indistinguishable from a trusted origin.**
 
@@ -108,6 +115,13 @@ HackTricks reference: cors (https://kathan19.gitbook.io/howtohunt/cors/cors.md)
 - *Disproof:* gf cors returns no candidates from the collected data and manual review finds no endpoint reflecting an arbitrary Origin in access-control-allow-origin.
 - *Evidence:* high_confidence — [bishopfox.com](https://bishopfox.com/blog/is-cors-obsolete); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/cors/cors.md); [w3.org](https://www.w3.org/TR/cors/)
 
+**CORS/PNA now requires a preflight (`Access-Control-Request-Private-Network: true` / `Access-Control-Allow-Private-Network: true`) before a public origin may reach private/local endpoints, including same-origin requests to a *more private* address space. A server that answers the PNA preflight permissively (or a public page that can reach a local server via a local→private lateral hop) re-opens CSRF/LAN attacks that plain CORS reflection checks miss. DIGEST covers standard preflight but not PNA address-space preflights.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-1. Private Network Access (PNA) preflight bypass — localhost detour & private-network CORS extension
+
+- *Disproof:* ** From a public origin, issue a fetch to a private/local target. If the browser sends a PNA preflight and the target does not return `Access-Control-Allow-Private-Network: true`, and the real request is blocked (no response body / failed fetch), PNA holds and there is no bypass on that target.
+- *Evidence:* high_confidence — [developer.chrome.com](https://developer.chrome.com/blog/private-network-access-preflight); [link.springer.com](https://link.springer.com/article/10.1007/s12095-024-00750-x?error=cookies_not_supported&code=d192444f-f1ec-4b48-bd09-5c41ed628b10); [wicg.github.io](https://wicg.github.io/private-network-access/)
+
 **5 app . get ( '/books' , cors ( corsOptions ), passport . authenticate ( 'jwt' , { session: false }), ( req , res ) => { /* ... */ }); In this code, setting the value of credentials to true allows cross-origin requests to include credentials.**
 
 ck__line {
@@ -138,6 +152,25 @@ ck__line {
 
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“5 app . get ( '/books' , cors ( corsOptions ), passport . authenticate ( 'jwt' ,”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [snyk.io](https://snyk.io/blog/security-implications-cors-node-js/)
+
+**CORS, or Cross Origin Resource Sharing is a mechanism that allows the sharing of restricted resources between websites in a manner that would normally be disallowed by the Same-Origin Policy (SOP).**
+
+Lately, we have received a lot of questions from our clients about CORS becoming obsolete. They are rightfully concerned about this possibility because so much of Web 2.0 depends on the interoperability mechanisms that CORS provides. 
+ In this write-up, we shed some light on whether this is a valid fear, and the actual reality of the situation. 
+ What Is CORS? 
+ CORS, or Cross Origin Resource Sharing is a mechanism that allows the sharing of restricted resources between websites in a manner that would normally be disallowed by the Same-Origin Policy (SOP). In general, this means that websites that support CORS will allow resources to be shared with other sites, with the CORS policy acting as the gatekeeper. 
+ The high-level model for how CORS requests are handled is illustrated in the graph below: 
+   
+ 
+   
+ Figure 1 - The browser’s decision graph for a allowing a CORS request 
+   
+ Is CORS Obsolete? 
+ There are two answers to this question. 
+ Fir
+
+- *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“CORS, or Cross Origin Resource Sharing is a mechanism that allows the sharing of”) does not occur under a test that isolates that control.
+- *Evidence:* high_confidence — [bishopfox.com](https://bishopfox.com/blog/is-cors-obsolete); [portswigger.net](https://portswigger.net/web-security/cors/)
 
 **This CORS configuration permits any origin to interact with your application, opening the door to potential vulnerability.**
 
@@ -213,6 +246,13 @@ rmitted HTTP Methods
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“However, it requires some content security policy (CSP) configuration to enable ”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [snyk.io](https://snyk.io/blog/security-implications-cors-node-js/)
 
+**Firefox 141 preflight cache (CVE-2025-8036) did not invalidate on network/IP change, so a cached permissive preflight could be reused after the target's address changed; separately, WebRTC STUN/TURN with SDP munging to `127.0.0.1` on UDP 12580–12585 sent data to localhost without CORS read access (send-only, so CORS never blocked it). Neither is in DIGEST's preflight-caching note (which only covers `Access-Control-Max-Age` reuse).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-3. CORS preflight cache poisoning on network change (CVE-2025-8036) & WebRTC localhost exfiltration
+
+- *Disproof:* ** For CVE-2025-8036: on a patched Firefox, obtain a cached preflight, change network/IP, and re-issue the request — if a fresh preflight is sent and the cached permissive decision is not reused, the cache bug does not reproduce. For WebRTC: if the browser blocks STUN/TURN to loopback/private addresses under PNA, no localhost data is exfiltrated.
+- *Evidence:* high_confidence — [developer.chrome.com](https://developer.chrome.com/blog/private-network-access-preflight); [github.com](https://github.com/dmbs335/the-map/blob/main/05-client-side/browser-security-model.md); [shlomishabat.github.io](https://shlomishabat.github.io/talks/localhost-tracking.html)
+
 **As helpful as CORS is, improper implementation can expose your Node.js applications to security risks, such as data breaches and unauthorized access from third-party websites.**
 
 Ikechukwu September 13, 2023 0 mins read In modern web applications, cross-origin resource sharing (CORS) enables secure communication between applications hosted on different origins. Developers use CORS to access other applications’ services within their own. This approach eliminates the need to rewrite features from scratch, accelerating development time and improving the developer experience. As helpful as CORS is, improper implementation can expose your Node.js applications to security risks, such as data breaches and unauthorized access from third-party websites. Misconfigurations may reveal sensitive data to unintended origins or allow malicious websites to bypass same-origin policy (SOP) protections. Understanding these vulnerabilities and adopting best practices to implement CORS securely helps mitigate these risks but also supports you in maintaining your application’s functionality. In this article, we’ll first cover what CORS is and some of its use
@@ -234,9 +274,23 @@ origins. Developers use CORS to access other applications’ services within the
 - *Disproof:* Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Misconfigurations may reveal sensitive data to unintended origins or allow malic”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [snyk.io](https://snyk.io/blog/security-implications-cors-node-js/)
 
+**Browsers treated `0.0.0.0` as non-private, so `fetch('http://0.0.0.0:port/')` from a public web page reached localhost services on macOS/Linux, bypassing PNA and Chrome localhost blocking (18-year bug, Oligo Aug 2024; Chrome block from v128/v133, WebKit/Firefox hardening after). Distinct from DIGEST's null-origin/sandboxed-iframe trust.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-2. 0.0.0.0 Day — localhost bypass via non-classified address
+
+- *Disproof:* ** On a patched browser (Chrome ≥133 / patched WebKit / Firefox with PNA), load a public page that fetches `http://0.0.0.0:<local-port>/`. If the fetch is blocked as a private-network request and no local service response is received, the bypass does not reproduce on that browser.
+- *Evidence:* high_confidence — [0.0.0.0:<local-port>](http://0.0.0.0:<local-port>/`); [0.0.0.0:port](http://0.0.0.0:port/'); [accuknox.com](https://accuknox.com/blog/fix-18-year-old-security-hole)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**A CORS validation is proven when an overly permissive policy file lets an attacker bypass the same-origin policy, because the permissive cross-domain policy authorizes requests from any origin.**
+
+Test procedure: record the cross-origin request result for a restrictive policy as the baseline, then request the same resource under the permissive policy and compare the result against the baseline and against a same-origin request as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A cross-origin response allowed under the permissive policy that was denied under the restrictive baseline proves the bypass.
+
+- *Disproof:* Refuted when the permissive policy still denies the cross-origin request and matches the restrictive baseline, so the policy did not bypass same-origin protection. The distinguishing check is the cross-origin result versus the baseline.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/942.html); [portswigger.net](https://portswigger.net/web-security/cors)
 
 **Origin reflection becomes a proven CORS data leak only when a controlled foreign origin receives a readable body on a request made with credentials mode "include"; the ACAO header value alone never demonstrates that data crossed origins, because the browser re-runs the CORS check on the response before exposing it.**
 
@@ -309,10 +363,23 @@ A CORS allowlist compiled as an unescaped regular expression (for example https:
 - *Disproof:* The claim does not hold when the allowlist uses exact string equality against a fixed list, and the response sets Vary: Origin so that CDNs and proxies do not cache a response across different origins.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/942.html); [top10.owasp.org](https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/)
 
-## Chaining
+## 7. Chaining
 
-_No verified chain_link items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How this class escalates when combined with others. Each step is anchored to a promoted item._
 
+**A CORS misconfiguration chains with XSS: if an origin is allowed to read a target's responses, a stored or reflected XSS in that origin can exfiltrate data from any origin the target trusts, widening the XSS reach beyond its own origin.**
+
+A CORS misconfiguration is an effective chain link for XSS. If a website trusts an origin that is vulnerable to cross-site scripting, an attacker can exploit the XSS to inject some JavaScript that uses CORS to retrieve sensitive information from the site that trusts the vulnerable application. The browser re-runs the CORS check on the response, so the attacker page only sees the body when ACAO matches and the request was made with credentials mode include.
+
+- *Disproof:* The claim is wrong when the targeted endpoint returns identical bodies for anonymous and credentialed callers, or the response is blocked by a cross-origin resource policy (CORP) the attacker page cannot satisfy, so no differing data reaches the attacker script.
+- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [w3.org](https://www.w3.org/TR/cors/)
+
+**A CORS misconfiguration is an effective chain link for XSS: if an origin is allowed to read a target's responses, a stored or reflected XSS in that origin can exfiltrate data from any origin the target trusts, widening the reach of the XSS beyond its own origin.**
+
+Mechanism: CORS grants a foreign origin read access; when XSS exists on a page that the CORS policy trusts, the injected script can read the cross-origin responses the browser would normally withhold. How to apply it in the field: chain XSS with an ACAO that reflects the attacker origin, then confirm a cross-origin read of authenticated data. Boundary of the rule: a reflected header alone is not proof — a credentialed read of differing data is required.
+
+- *Disproof:* The claim is wrong when the targeted endpoint returns identical bodies for anonymous and credentialed callers, or the response is blocked by a cross-origin resource policy (CORP) the attacker page cannot satisfy, so no differing data reaches the attacker script.
+- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [w3.org](https://www.w3.org/TR/cors/)
 
 ## Impact
 
@@ -321,7 +388,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

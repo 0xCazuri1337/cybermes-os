@@ -1,0 +1,164 @@
+{
+ "items": [
+  {
+   "item_key": "ad_enumeration.technique.nr2_domain_account_listing",
+   "kind": "technique",
+   "claim": "Domain account enumeration lists domain users and groups with ordinary utilities, because the directory answers listing commands to any authenticated principal.",
+   "body": "Mechanism: commands such as net user /domain and ldapsearch return account lists from the directory. The hunter runs the listing as a low-privilege principal, records the returned accounts, and compares the list against a baseline of accounts the principal is documented to know. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the listing commands return no accounts or are refused for the low-privilege principal; then the directory does not enumerate to that identity.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "Commands such as net user /domain and net group /domain of the Net utility, dscacheutil -q group on macOS, and ldapsearch on Linux can list domain users and groups.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "LDAP provides access to distributed directory services that act in accordance with X.500 data and service models.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.test.nr2_anonymous_bind_enumeration_compare",
+   "kind": "test",
+   "claim": "An enumeration test compares entries returned to an anonymous bind against an authenticated bind, because identical responses prove the directory enumerates without credentials.",
+   "body": "Mechanism: the test binds anonymously, replays the enumeration query, records the entries and response status, then repeats with an authenticated bind as control. A non-empty anonymous response where the control differs proves unauthenticated enumeration. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the anonymous bind returns no entries while the authenticated bind returns the directory; then enumeration requires credentials and the test fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "This information can help adversaries determine which domain accounts exist to aid in follow-on behavior such as targeting specific accounts which possess particular privileges.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "Abstract This document describes the protocol elements, along with their semantics and encodings, of the Lightweight Directory Access Protocol (LDAP).",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.signal.nr2_ldapsearch_volume_from_non_admin",
+   "kind": "signal",
+   "claim": "LDAP search volume from a non-administrative endpoint is the signal of directory enumeration, because ordinary logon traffic does not issue broad directory searches.",
+   "body": "Mechanism: enumeration tools issue wide searches over user, group and computer objects, which stands out against the narrow lookups of normal authentication. The signal correlates search breadth with the endpoint's privilege level. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every broad search originates from a documented management or monitoring host; then the volume is administration, not enumeration.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "AN0364 Domain account enumeration using ldapsearch, samba tools (e.g., 'wbinfo -u'), or winbindd lookups.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "This document details the protocol elements of the Lightweight Directory Access Protocol (LDAP), along with their semantics.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.prerequisite.nr2_authenticated_principal_before_listing_claim",
+   "kind": "prerequisite",
+   "claim": "A directory listing claim requires an authenticated principal first, because anonymous access to many directories is refused and the listing then proves nothing about enumeration.",
+   "body": "Mechanism: the prerequisite binds with a low-privilege account and records the bind response before replaying the enumeration query. Only a successful bind makes the subsequent listing attributable to enumeration rather than to anonymous exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the bind is refused or the account is disabled; then no authenticated enumeration occurred and the claim must be withdrawn.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "Adversaries may attempt to get a listing of domain accounts.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "LDAP provides access to distributed directory services that act in accordance with X.500 data and service models.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.fp_rule.nr2_authenticated_listing_is_not_public_enumeration",
+   "kind": "fp_rule",
+   "claim": "An authenticated domain enumeration does not prove public ldap enumeration, because the anonymous bind returned no entries while the authenticated bind returned the directory.",
+   "body": "Mechanism: the rejection rule replays the anonymous bind and compares its entries against the authenticated baseline. Only a non-empty anonymous response defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the anonymous bind returns the same entries as the authenticated bind; then the directory enumerates publicly and the rule does not apply.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "Home Techniques Enterprise Account Discovery Domain Account Account Discovery: Domain Account Other sub-techniques of Account Discovery (4) ID Name T1087.001 Local Account T1087.002 Domain Account T1087.003 Email Account T1087.004 Cloud Account Adversaries may attempt to get a listing of domain accounts.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "Abstract This document describes the protocol elements, along with their semantics and encodings, of the Lightweight Directory Access Protocol (LDAP).",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.variant.nr2_winbind_lookup_variant",
+   "kind": "variant",
+   "claim": "The winbind lookup variant enumerates domain accounts through Samba's winbindd, because a local lookup service resolves directory names without a direct LDAP query.",
+   "body": "Mechanism: wbinfo -u asks winbindd to list directory users, and winbindd queries the domain controller on the caller's behalf. The variant compares winbind's listing against a direct LDAP listing to show the same enumeration through a different channel. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if winbindd is not running or wbinfo returns no accounts; then the variant channel is closed and enumeration must use another path.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "PowerShell cmdlets including Get-ADUser and Get-ADGroupMember may enumerate members of Active Directory groups.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "This document details the protocol elements of the Lightweight Directory Access Protocol (LDAP), along with their semantics.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.validation.nr2_group_enumeration_via_directory_query",
+   "kind": "validation",
+   "claim": "A group enumeration validation queries the directory for group membership and compares it against a baseline group known to be empty, because only a non-empty differential proves the query enumerates.",
+   "body": "Mechanism: the validator issues a group-scoped search, records the returned members, and replays the same query against a control group. A differential in returned members validates that the search actually enumerates group content. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both queries return identical empty results; then the search enumerates nothing and the validation fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "[1] ID: T1087.002 Sub-technique of: T1087 ⓘ Tactic: Discovery ⓘ Platforms: Linux, Windows, macOS Contributors: ExtraHop; Miriam Wiesner, @miriamxyra, Microsoft Security Version: 1.2 Created: 21 February 2020 Last Modified: 12 May 2026 Version Permalink Live Version Procedure Examples ID Name Description S0552 AdFind AdFind can enumerate domain users.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "LDAP provides access to distributed directory services that act in accordance with X.500 data and service models.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.technique.nr2_dscl_query_variant",
+   "kind": "technique",
+   "claim": "The dscl query variant enumerates domain accounts on macOS through Directory Services, because dscl resolves directory objects without the Net utility.",
+   "body": "Mechanism: dscl queries the local directory services layer, which forwards to the domain controller. The hunter compares dscl's returned accounts against a baseline of locally known accounts to isolate directory-sourced entries. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if dscl returns only local accounts or the directory connection fails; then no domain enumeration occurred through this channel.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "quote": "AN0365 Domain group and user enumeration via dscl or dscacheutil, or queries to directory services from non-admin endpoints.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "Abstract This document describes the protocol elements, along with their semantics and encodings, of the Lightweight Directory Access Protocol (LDAP).",
+     "source_type": "standard"
+    }
+   ]
+  }
+ ]
+}

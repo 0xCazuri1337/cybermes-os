@@ -1,0 +1,26 @@
+{
+ "items": [
+  {
+   "item_key": "ad_group_policy.chain.delegated_gpo_write_to_domain_wide_code_execution",
+   "kind": "chain_link",
+   "claim": "Write access delegated on a single widely-linked GPO converts one non-admin account into code execution on every machine the policy applies to, which is why the delegation is a domain-compromise primitive rather than a local misconfiguration.",
+   "body": "Four published facts compose into the chain, and each is independently verifiable. First, the authority to modify policy is delegable: it is possible to delegate GPO access control permissions, e.g. write access, to specific users or groups in the domain, so the actor need not be a domain administrator. Second, the object being modified is a file-backed construct rather than an abstract setting: Microsoft documents that a GPO consists of two main components, the Group Policy container and the Group Policy template, with the container in the domain partition of Active Directory and the template located in the SYSVOL folder on each domain controller, which is why write to the template is equivalent to write to the policy. Third, the payoff is breadth rather than a single host, because since GPOs can control so many user and machine settings in the AD environment there are a great number of potential attacks that can stem from this GPO abuse, and Microsoft's own overview confirms you can link GPOs to various levels within the AD hierarchy, such as sites, domains, and organizational units, which define their scope of application. Fourth, the specific code-execution payload is the scheduled task definition, where publicly available scripts such as New-GPOImmediateTask can be leveraged to automate the creation of a malicious Scheduled Task/Job by modifying GPO settings, in this case modifying the ScheduledTasks.xml preference file, and the same entry records malicious GPO modifications implementing behaviours including Scheduled Task/Job, Disable or Modify Tools, Ingress Tool Transfer, Create Account and Service Execution. The escalation is not gradual: the chain converts a delegated right on one object into execution on the policy's full link scope, and it lands without an attacker-initiated action because policy settings are applied at computer startup and user sign in. That is why the audit priority is the GPO whose link reaches the widest set of hosts, not the number of GPOs modified.",
+   "disproof": "The delegated principal cannot write the GPO or its SYSVOL files, or the GPO's link scope, security filtering and WMI filters resolve to a set of hosts the actor cannot already administer, so the policy edit never reaches a target.",
+   "sources": [
+    {"url": "https://attack.mitre.org/techniques/T1484/001/", "quote": "Malicious GPO modifications can be used to implement many other malicious behaviors", "source_type": "taxonomy"},
+    {"url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview", "quote": "Policy settings are applied at computer startup and user sign in.", "source_type": "docs"}
+   ],
+   "chain": {
+    "name": "Delegated GPO write to domain-wide code execution",
+    "goal": "domain compromise",
+    "summary": "A non-admin principal with delegated write on a widely linked GPO edits the SYSVOL template to add a scheduled task, which every host in the link scope executes at startup or logon.",
+    "impact": "Code execution as SYSTEM on every machine in the GPO link scope, converting one delegated right into domain compromise.",
+    "steps": [
+     {"action": "Confirm the delegated principal can write the GPO and its SYSVOL template", "why": "Without write access to the GPO object or template there is no policy edit to propagate.", "item_key": "ad_group_policy.prerequisite.nr2_gpo_scope_before_abuse_claim"},
+     {"action": "Edit the SYSVOL Group Policy template to add a malicious scheduled task preference", "why": "The template in SYSVOL is the file-backed policy that every host in the scope reads, so editing it changes policy for all linked hosts.", "item_key": "ad_group_policy.technique.sysvol_gpo_write_changes_every_host"},
+     {"action": "Verify the scheduled task executes on a host in the link scope at startup or logon", "why": "Policy settings are applied at computer startup and user sign in, so execution on the host proves the chain reached the scope.", "item_key": "ad_group_policy.test.delegated_gpo_write_verified_by_sysvol_and_container_compare"}
+    ]
+   }
+  }
+ ]
+}

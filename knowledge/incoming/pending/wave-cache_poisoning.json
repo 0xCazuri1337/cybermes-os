@@ -1,0 +1,149 @@
+{
+ "class_id": "cache_poisoning",
+ "items": [
+  {
+   "item_key": "cache_poisoning.test.harmful_response_served_to_other_users_via_cache",
+   "claim": "Web cache poisoning is proved when a harmful HTTP response elicited from the back-end through an unkeyed input is served from the cache to a second, clean request that never carried the payload.",
+   "kind": "test",
+   "body": "Identify an unkeyed header or parameter, then send a baseline request without the payload and a second request carrying the payload in the unkeyed input. Compare the status code, headers, and body bytes of both responses, then replay a third clean request with the same cache key as the poisoned request. If the third clean response reflects the payload, the poisoned response was cached and served to other users. Record the raw request and response for the poisoned and clean requests.",
+   "disproof": "Not a finding if the poisoned response is never served to a clean request, or if changing the unkeyed input never changes the response body on any request with the same cache key.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-poisoning",
+     "source_type": "vendor_docs",
+     "host": "portswigger.net",
+     "publisher": "portswigger.net",
+     "quote": "Web cache poisoning is an advanced technique whereby an attacker exploits the behavior of a web server and cache so that a harmful HTTP response is served to other users."
+    },
+    {
+     "url": "https://httpwg.org/specs/rfc9111.html",
+     "source_type": "standards_body",
+     "host": "httpwg.org",
+     "publisher": "httpwg.org",
+     "quote": "An HTTP cache is a local store of response messages and the subsystem that controls storage, retrieval, and deletion of messages in it."
+    }
+   ]
+  },
+  {
+   "item_key": "cache_poisoning.test.two_phase_poisoning_with_cached_distribution",
+   "claim": "Web cache poisoning is proved only when both phases are shown: an elicited harmful response is first produced, then that same response is served from the cache to later requests.",
+   "kind": "test",
+   "body": "First send a request carrying the candidate payload and compare its response against a baseline request without the payload to prove the first phase elicits a harmful response. Then replay a clean request with the poisoned state cache key and compare its body against the poisoned response. If the clean request receives the harmful bytes, both phases are proved end to end. Save the raw requests and responses for the baseline, poisoned, and clean requests.",
+   "disproof": "Not a finding if the first phase produces only a benign reflection, or if the second phase serves a fresh back-end response rather than the cached poisoned bytes.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-poisoning",
+     "source_type": "vendor_docs",
+     "host": "portswigger.net",
+     "publisher": "portswigger.net",
+     "quote": "Fundamentally, web cache poisoning involves two phases."
+    },
+    {
+     "url": "https://httpwg.org/specs/rfc9111.html",
+     "source_type": "standards_body",
+     "host": "httpwg.org",
+     "publisher": "httpwg.org",
+     "quote": "A cache stores cacheable responses to reduce the response time and network bandwidth consumption on future equivalent requests."
+    }
+   ]
+  },
+  {
+   "item_key": "cache_poisoning.test.poisoned_cache_distributes_payload_to_victims",
+   "claim": "A poisoned web cache is proved when one cached response containing a payload is delivered as the distribution vehicle for a second vulnerability such as script injection or redirection.",
+   "kind": "test",
+   "body": "Elicit a response that reflects the test payload under an unkeyed input, confirm the reflection in the raw response, then issue a clean request with the same cache key and compare the returned body. If the clean response carries the same injected script or redirect target, the poisoned cache is proved to distribute the second vulnerability. Record which header or parameter carried the payload and the differing response bytes.",
+   "disproof": "Not a finding if the injected script or redirect target never appears in the response served to a clean request, or if the only reflection is of a value the application intentionally renders from user data.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-poisoning",
+     "source_type": "vendor_docs",
+     "host": "portswigger.net",
+     "publisher": "portswigger.net",
+     "quote": "A poisoned web cache can potentially be a devastating means of distributing numerous different attacks, exploiting vulnerabilities such as XSS, JavaScript injection, open redirection, and so on."
+    },
+    {
+     "url": "https://httpwg.org/specs/rfc9111.html",
+     "source_type": "standards_body",
+     "host": "httpwg.org",
+     "publisher": "httpwg.org",
+     "quote": "The goal of HTTP caching is significantly improving performance by reusing a prior response message to satisfy a current request."
+    }
+   ]
+  },
+  {
+   "item_key": "cache_poisoning.test.equivalent_request_served_cached_copy_without_backend",
+   "claim": "Web cache poisoning is proved using the cache equivalent-request behavior: a later request the cache considers equivalent receives the stored poisoned copy without contacting the back-end.",
+   "kind": "test",
+   "body": "Send a poisoned request with a distinctive marker in an unkeyed input and record the response. Then send an equivalent request that the cache treats as matching, without the marker, and compare the status, headers, and body against the poisoned response. If the equivalent request returns the marker bytes, the cache served the stored copy without back-end interaction. Hash the proof by saving both raw requests and both raw responses.",
+   "disproof": "Not a finding if the equivalent request contacts the back-end and returns a clean body, or if the two responses differ only in volatile headers such as date or request id.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-poisoning",
+     "source_type": "vendor_docs",
+     "host": "portswigger.net",
+     "publisher": "portswigger.net",
+     "quote": "If another user then sends an equivalent request, the cache simply serves a copy of the cached response directly to the user, without any interaction from the back-end."
+    },
+    {
+     "url": "https://httpwg.org/specs/rfc9111.html",
+     "source_type": "standards_body",
+     "host": "httpwg.org",
+     "publisher": "httpwg.org",
+     "quote": "A fresh response can therefore reduce both latency and network overhead each time the cache reuses it."
+    }
+   ]
+  },
+  {
+   "item_key": "cache_poisoning.bypass.unkeyed_header_manipulation_achieves_cache_insertion",
+   "claim": "A bypass variant of web cache poisoning is achieved by manipulating an unkeyed header the cache ignores when deciding whether to serve the stored response.",
+   "kind": "bypass",
+   "body": "Probe candidate headers one at a time by adding a random marker value to each and comparing the response against the baseline without the header. If one header changes the response, send the poisoned request and then a clean request with the same cache key and compare the two bodies. If the clean response carries the marker, the unkeyed-header bypass is proved. Record the exact header name, the marker value, and both response bodies.",
+   "disproof": "Not a finding if no header changes the response under any cache key, or if the changed response is not served to a later clean request.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-poisoning",
+     "source_type": "vendor_docs",
+     "host": "portswigger.net",
+     "publisher": "portswigger.net",
+     "quote": "Any web cache poisoning attack relies on manipulation of unkeyed inputs, such as headers."
+    },
+    {
+     "url": "https://httpwg.org/specs/rfc9111.html",
+     "source_type": "standards_body",
+     "host": "httpwg.org",
+     "publisher": "httpwg.org",
+     "quote": "Proper cache operation preserves the semantics of HTTP transfers while reducing the transmission of information already held in the cache."
+    }
+   ]
+  },
+  {
+   "item_key": "cache_poisoning.bypass.fixed_ttl_cache_entry_reused_for_repeated_poisoning",
+   "claim": "A bypass variant is a fixed-time cache entry: once the poisoned response is stored, later requests are served the same bytes until the entry expires without re-contacting the origin.",
+   "kind": "bypass",
+   "body": "Poison the cache with a marker in an unkeyed input, then issue two clean requests with the same cache key at different times and compare each response against the poisoned baseline. If both clean responses carry the marker and the origin build of the page does not, the fixed-entry reuse is proved. Record the cache entry apparent lifetime by repeating the clean request after the entry should have expired and comparing the body.",
+   "disproof": "Not a finding if clean requests return a fresh origin body, or if the marker appears only in the single poisoned request.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/web-cache-poisoning",
+     "source_type": "vendor_docs",
+     "host": "portswigger.net",
+     "publisher": "portswigger.net",
+     "quote": "The cache sits between the server and the user, where it saves (caches) the responses to particular requests, usually for a fixed amount of time."
+    },
+    {
+     "url": "https://httpwg.org/specs/rfc9111.html",
+     "source_type": "standards_body",
+     "host": "httpwg.org",
+     "publisher": "httpwg.org",
+     "quote": "A cache is disconnected when it cannot contact the origin server or otherwise find a forward path for a request."
+    }
+   ]
+  }
+ ]
+}

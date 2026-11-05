@@ -714,6 +714,20 @@ class HuntingEngine:
                         store.set_status(self.con, entry, "ready")
                 except Exception as e:  # noqa: BLE001
                     result = {**result, "task_state_error": f"{type(e).__name__}: {e}"}
+                # MEASURED 2026-11-04: delegate() claimed the task and created
+                # an agent_run in 'running', but cycle() only wrote the task
+                # status back. Every executed hunt task therefore left an
+                # agent_run row stuck 'running' forever (6 rows for a fresh
+                # 3-cycle hunt). Finish the run that dispatch created, so
+                # 'running' in agent_run means a process is actually alive.
+                try:
+                    store.finish_agent_run(
+                        self.con, f"run-{entry}",
+                        "completed" if result.get("ok") else "failed",
+                        output=result,
+                        error=None if result.get("ok") else str(result.get("error", result.get("summary", "")))[:500])
+                except Exception as e:  # noqa: BLE001
+                    result = {**result, "run_state_error": f"{type(e).__name__}: {e}"}
                 executed.append(result)
         trace.append({"phase": "execute", "result": executed})
 
@@ -735,6 +749,13 @@ class HuntingEngine:
     def _revalidate(self) -> list[dict[str, Any]]:
         out = []
         for f in store.findings(self.con, "candidate"):
+            # NAMESPACE ISOLATION (2026-11-04): store.findings() returns
+            # candidates from EVERY hunt in the database. Gating all of
+            # them here bled prior hunts' findings into this hunt (and
+            # crashed later hunts on a stale finding's gate). Only this
+            # hunt's findings are revalidated by this hunt.
+            if (f["hunt_id"] or "") != self.hunt_id:
+                continue
             g = finalgate.gate(self.con, f["finding_key"])
             if not g["report_ready"]:
                 # §37: weak evidence is queued, not discarded.

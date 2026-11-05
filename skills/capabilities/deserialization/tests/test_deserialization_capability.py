@@ -10,7 +10,7 @@ REFS = BASE / "references"
 MMAP = BASE / "migration_map.json"
 
 import importlib.util
-_AGENT_PATH = BASE / "exploiting-insecure-deserialization" / "scripts" / "agent.py"
+_AGENT_PATH = BASE / "tests" / "agent.py"  # distributed 2026-11-05
 _spec = importlib.util.spec_from_file_location("deserialization_agent", _AGENT_PATH)
 agent = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(agent)
@@ -81,14 +81,13 @@ def test_migration_map_valid():
     for entry in data["legacy_sources"]:
         assert "path" in entry and "destination" in entry and "status" in entry
         assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
-        actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
-        assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
+        legacy_name = entry["path"].split("/")[0]
+        assert (REFS / f"legacy-{legacy_name}.md").is_file(), f"legacy content missing: {legacy_name}"
 
 
 def test_content_preservation():
     for d in ["exploiting-insecure-deserialization", "hunt-deserialization"]:
-        assert (BASE / d).is_dir(), f"missing legacy dir: {d}"
+        assert (REFS / f"legacy-{d}.md").is_file(), f"missing legacy content: {d}"
 
 
 if __name__ == "__main__":

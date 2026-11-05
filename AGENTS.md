@@ -101,4 +101,34 @@ All OMH results flow back through Cyber's own gate (claim → gate → verdict).
 - Quarantine and superseded are preserved and excluded from active reads.
 - Quality gate (10 dimensions, 15 blocking tags) is unchanged.
 - ORCH performs active testing only under explicit authorization.
+
+## HUNTING ROUTING CONTROL PLANE (added 2026-11-04, user-approved)
+
+Every hunting task flows through one chain, in this order:
+task → scope preflight (R47) → classification → domain → class skill →
+capability deps → dynamic load → execution plan (OMH, R42) → delegation
+decision → hunting → evidence validation (R45) → reporting gates (R48) →
+feedback capture. No step may be skipped silently; a failed step records
+why and chooses the safe fallback.
+
+- **Task understanding schema (required first):** target type, authorization +
+  scope, objective, attack surface, vulnerability classes, required depth,
+  available tools, required evidence, parallel suitability.
+- **Skill discovery:** semantic relevance + explicit metadata + dependency
+  relationships + task context — never filename similarity alone. The single
+  authoritative routing graph is the generated SKILL_ROUTING_MATRIX.json
+  (`tools/generate_routing_matrix.py --check` must be clean; no hand mirrors).
+- **Same-id collisions:** canonical root wins; legacy copies become pointer
+  stubs and never enter a capability closure.
+- **Trust tiers:** skills with no gate/proof section (259/485 outside the 70
+  generated) are INVESTIGATION, never AUTHORITATIVE. Indegree-0 capabilities
+  are orphans until a class routing references them.
+- **Contexts:** load the class skill first, capabilities on demand from the
+  dependency graph (orch/loadplan manifests + telemetry). Never dump all 485
+  skills into a task. Track loaded-vs-used; preserve constraints when delegating.
+- **Decision taxonomy:** single / multi / cross-domain / capability-only /
+  uncertain / missing-skill / fallback. Unsure → UNROUTED, never invent a mapping.
+
+See reports/unified_hunting_architecture/ROUTING_ARCHITECTURE.md and
+DYNAMIC_LOADING_REPORT.md for the generated details.
 path: C:/Users/Administrator/.hermes/cyber/AGENTS.md

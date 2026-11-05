@@ -451,39 +451,6 @@ first to learn about latest tools, advisories, and findings.
 
 *Disproof:* Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Missing authentication lets anyone proxy requests unauthenticated, and a regex b”) does not occur under a test that isolates that control.
 
-**9 userInfo > If the attacker successfully gains administrative privileges, they can impersonate the server to probe their target’s network for additional vulnerabilities.**
-
-x(0, 1fr);
- column-gap: 1rem;
-}
-
-.shiki-code-block__line-number {
- color: #505050;
- text-align: right;
- user-select: none;
-}
-
-.shiki-code-block__line-content {
- min-width: 0;
-}
- 1 ? xml version = "1.0" encoding = "UTF-8" ? > 
- 2 DOCTYPE userInfo 
- 3 [ 
- 4 ENTITY xxe SYSTEM "http://169.254.169.254/latest/meta-data" > 
- 5 ]> 
- 6 userInfo > 
- 7 username > &xxe; username > 
- 8 email > email email > 
- 9 userInfo > If the attacker successfully gains administrative privileges, they can impersonate the server to probe their target’s network for additional vulnerabilities. They may even be able to remotely execute code and propagate further attacks. There are a few remedies that significantly improve your application’s resilience to this kind of attack: Block all unauthorized incoming user requests to internal resources and confidential addresses. Consider implementing a comprehensive blocklist containing possible malicious addresses and URLs that may pose a threat
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "9 userInfo > If the attacker successfully gains administrative privileges, they can impers".
-
-**Implement zero trust security The trust relationship between your web applications and other external or third-party services (such as message brokers and user authentication platforms) can be exploited to launch a SSRF on your server infrastructure.**
-
-ntities and user-defined DTDs is often enough to mitigate many types of XXE injection attacks, and most tools provide single-line commands to achieve this. Use a web application firewall (WAF) Web application firewalls (WAFs) are great tools in combating XXE attacks generally, as they inspect HTTP traffic for potentially malicious content and apply filtering rules to protect our web applications. Implement zero trust security The trust relationship between your web applications and other external or third-party services (such as message brokers and user authentication platforms) can be exploited to launch a SSRF on your server infrastructure. Furthermore, services within your network should only be allowed to access the resources they need to function properly. We should make sure to appropriately isolate logs and sensitive data, and implement strong processes to regularly audit access privileges for all users — both human and programmatic. This also makes security maintenance easier to manage in the long term. Always run automated XX
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Implement zero trust security The trust relationship between your web applications and oth".
-
 **Error-based information disclosure Our server is vulnerable to blind XXE injection methods if an attacker can retrieve valuable data by examining the error messages our server emits.**
 
 none;
@@ -513,12 +480,6 @@ luate them right away. It then reads the document and encounters the bin element
 
 *Disproof:* Refuted when: the resolved path stays inside the permitted base directory after the platform canonicalises it. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“In a payload with ten or more levels of nested entities, the resulting file can ”) does not occur under a test that isolates that control.
 
-**In serious cases, attackers can commit a server-side request forgery , which lets them impersonate a server on their target’s network and may enable them to execute code remotely.**
-
-ML external entity (XXE) injection . In this post, we’re going to take a close look at XXE and explore ways to prevent it. Why XXE represents a security risk XXE injection attacks let attackers take advantage of external entity declarations to gain access to files or infrastructure on their target server or network. This can include sensitive personal information, business logic, and credentials. In serious cases, attackers can commit a server-side request forgery , which lets them impersonate a server on their target’s network and may enable them to execute code remotely. This enables them to escalate their privileges to traverse their target’s infrastructure and attack other unprotected components — or propagate attacks appearing to originate from their target to other networks downstream. Data retrieval The most common XXE injection vulnerability lets attackers prompt a server to disclose sensitive data or files in an HTTP response. In isolation, this gives an a
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "In serious cases, attackers can commit a server-side request forgery , which lets them imp".
-
 **Submitting a DOCTYPE with an external SYSTEM or PUBLIC identifier is the probe that reveals whether the parser resolves entities at all.**
 
 Send a document whose DOCTYPE names a controlled or 127.0.0.1 listener, with an entity referencing it. If the parser resolves the identifier, the fetch happens and you get either content in the response or an inbound callback to your listener. Prefer an out-of-band listener over file content, since the callback proves resolution without disclosing data.
@@ -543,6 +504,24 @@ Write-up provenance: ajcriado/htb-writeups :: Cheatsheets/Mix-OSCP-CPTS/Windows/
 
 *Disproof:* Refuted when a DOCTYPE declaring external entities is rejected by the parser, so the entity is never expanded.
 
+**PhpSpreadsheet's `XmlScanner::scan()` regex only accounts for NULL-byte (0x00) interleaving when detecting `<!DOCTYPE`, so ISO-2022 escape sequences (0x1B) inserted between its characters evade the scanner and allow XXE/SSRF on PHP < 8.0 (or with `LIBXML_NOENT`) and quadratic entity-expansion DoS on all PHP versions (CVE-2026-108358 / GHSA-3x94-m842-937c, Oct 2026).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 4.1 PhpSpreadsheet `XmlScanner` bypass via ISO-2022 escape sequences interleaved in `<!DOCTYPE`
+
+*Disproof:* ** If an ISO-2022-interleaved DOCTYPE is rejected by the scanner (or produces no external-entity resolution / no outbound request to a listener) while a plain DOCTYPE XXE payload also fails, the scanner is not bypassable this way on that version.
+
+**Actively exploited 2025 XXE flaws in SysAid (CISA KEV) show XXE sinks hiding in Checkin processing, Server-URL processing, and a `/lshw` endpoint — not only in explicit XML-upload features — yielding unauthenticated file read and admin takeover.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 4.2 Pre-auth XXE in non-obvious endpoints (SysAid Checkin / Server-URL / `/lshw`, CVE-2025-2775–2777)
+
+*Disproof:* ** If DOCTYPE/external-entity probes to those endpoints produce no file content and no outbound resolution request to a controlled listener while a known XML endpoint does, those endpoints are not XXE sinks on that deployment.
+
+**When egress/HTTP OOB is blocked, blind XXE can still exfiltrate local files by chaining parameter entities through a local DTD (present on the target) and surfacing file content in verbose XML parser error messages, without any outbound HTTP request.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 4.3 Blind XXE exfiltration via local DTDs and verbose parser errors when HTTP out-of-band is blocked
+
+*Disproof:* ** If a local-DTD parameter-entity chain produces no file-derived content in error responses and no OOB callback — identical to a nonexistent-file control — the local DTD is not present or errors are not verbose on that parser.
+
 ## Variations
 
 **Defenses that block ampersand-based entity references can be bypassed with XML parameter entities, which are declared with % and referenced with %; and are evaluated inside the DTD rather than as data values.**
@@ -563,6 +542,12 @@ Blind XXE arises when the application is vulnerable to XXE but does not return t
 
 *Disproof:* If outbound network connections from the server are blocked, or the parser refuses external DTD loading, the out-of-band and external-DTD techniques fail; the only remaining option is error-based retrieval, which requires a parser that echoes the exception message into its response.
 
+**A blind XXE variant exfiltrates server file contents through XML parsing error messages, so an external entity payload in the request causes the response to disclose sensitive data even though no entity value is returned directly.**
+
+The sub-form is blind XXE via error messages: the application returns no entity values, so direct file retrieval fails, but a crafted external entity with a file URI triggers a parsing error whose message contains the sensitive data. The probe sends the entity payload and a control document with a benign entity, then compares the two error responses for file content in the payload response that the control lacks. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the error response contains no file content and matches the control document's error, showing the parser does not echo entity data into errors.
+
 **Any upload surface that accepts SVG inherits the parser exposure, because the format is XML and a crafted image is a delivery channel for external entity resolution inside the backend.**
 
 Any upload surface that accepts SVG inherits the parser exposure, because the format is XML and a crafted image is a delivery channel for external entity resolution inside the backend.
@@ -570,6 +555,24 @@ Any upload surface that accepts SVG inherits the parser exposure, because the fo
 HackTricks reference: XXE - XEE - XML External Entity (pentesting-web/xxe-xee-xml-external-entity.md)
 
 *Disproof:* Refuted if the SVG upload path rasterises or sanitises the image with no XML parsing of the stored file, or strips the DOCTYPE before any entity resolution is attempted.
+
+**XXE parameter entity is a variant where a parameter entity in the XML DTD exfiltrates data through an external DTD request.**
+
+Mechanism: XXE parameter entities are expanded in the DTD, so a parameter entity that references an external DTD exfiltrates data in that request. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when no external DTD request is made and the parameter entity is not expanded in the response.
+
+**An XXE variant performs SSRF through an external entity defined by URL, so the XML parser makes an outbound HTTP request to a back-end system the attacker cannot reach directly.**
+
+The sub-form is XXE-to-SSRF: the external entity is defined from a URL to a back-end system, and the parser fetches it, so the server makes the request on the attacker's behalf. The probe defines the entity with a collaborator URL and compares outbound interaction with a control document that has no external entity, verifying the variant when the collaborator receives the parser's request. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so no outbound request reaches the collaborator and the control behaves identically, showing the parser does not fetch external entity URLs.
+
+**An XXE variant reaches hidden attack surface through SVG file upload, because the SVG format uses XML so a malicious SVG image submitted as an upload is parsed as XML by the image processing endpoint.**
+
+The sub-form is XXE via file upload: an application expecting PNG or JPEG may still process an uploaded SVG, and because SVG uses XML the external entity in the SVG is resolved by the parser. The probe uploads an SVG carrying an external entity for a known server file and compares the response with a PNG upload, verifying the variant only if file content appears in the SVG response. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the SVG response contains no file content and matches the PNG control, showing the image library does not resolve XML entities in uploaded SVG.
 
 ## Technology / Framework Considerations
 
@@ -618,6 +621,21 @@ Mechanism: A parser configured with network access disabled is not thereby safe 
 If the target halts XML processing when an external entity is detected, re-send the same document in a different encoding such as UTF-7 and compare. A filter matching decoded UTF-8 text can be stepped around by an encoding the decoder resolves later, which is exactly how a published advisory's check was bypassed. Run at least two encodings before closing an XXE item as fixed.
 
 *Disproof:* If both the UTF-8 and alternate-encoding probes are rejected with the entity never resolved, the blocklist holds for the encodings tested and the bypass does not reproduce.
+**Hypothesis:** An XML parser that accepts a DOCTYPE proves XXE
+- Invalidated by: the internal entity was not expanded and the external entity produced no file content, so the parser accepted the doctype but did not resolve external entities
+- **Rejection rule:** a DOCTYPE alone is not XXE; require evidence that an external entity is resolved, such as file content or a resolver request, before reporting
+
+**Hypothesis:** A 400 error naming an undefined entity proves external entity resolution
+- Invalidated by: the defined-entity document also returned 400 naming the parser entity limits, so the error reflected a parser restriction not a resolution path
+- **Rejection rule:** entity-error text is not proof of external resolution; require a resolved external resource, not an error that a restricted parser emits for any entity
+
+**Hypothesis:** An XML endpoint that returns the request body proves blind XXE
+- Invalidated by: neither document produced a resolver hit and both returned the same generic success, so no external resolution occurred on either request
+- **Rejection rule:** a reflected body is not blind XXE; blind XXE requires an out-of-band resolution event, so log the collaborator hit or do not report
+
+**Hypothesis:** A SOAP fault that echoes the XML proves the backend parses untrusted XML
+- Invalidated by: the plain-text body produced the identical fault echo, so the echo came from generic error handling and not from XML parsing of the payload
+- **Rejection rule:** an echoed payload in a fault is not XXE; require a parser-specific signal, such as entity expansion or an external resolution, that the plain-text control does not produce
 
 ## Validation
 
@@ -638,6 +656,12 @@ Stand up a listener and treat any inbound GET as the only acceptable proof that 
 Mechanism: An XXE is proved by the parser resolving an external reference to a resource the submitted document never contained — a request the server issued to an attacker-controlled listener, or file content appearing that only exists on the host — because that is the observable effect entity resolution causes. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The claim is false when the environment blocks resolution so the payload produces a silent parse error or empty result with no outbound request; in that case the finding is a configuration weakness established by the parser defaults rather than a live XXE, and it must be reported as such instead of as a demonstrated read.
 
 *Disproof:* The claim is false when the environment blocks resolution so the payload produces a silent parse error or empty result with no outbound request; in that case the finding is a configuration weakness established by the parser defaults rather than a live XXE, and it must be reported as such instead of as a demonstrated read.
+
+**An XXE test is proven when a crafted DTD in the XML lets the attacker read application data, because the external entity is expanded and included in the response.**
+
+Test procedure: record the XML response for benign input as the baseline, then submit XML with an external entity and compare the response against the baseline and against a disabled-entity configuration as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Data from the external entity included in the response that exceeds the baseline proves XXE expansion.
+
+*Disproof:* Refuted when the external entity is not expanded and the response matches the disabled control, so XXE did not read data. The distinguishing check is the entity response versus the baseline.
 
 **To decide this case, observe: Mechanism: A parsed document that returned 200 with a defined entity reflected in the output is not an XXE finding; the entity may have been expanded from the document's own internal DTD, which is normal XML processing, and the flaw requires the parser to resolve a reference to an external resource or a local file.**
 
@@ -663,6 +687,12 @@ Derived from xxe.bypass.entities_parsed_by_a_framework_level_xml_pipeline_escape
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (xxe.bypass.entities_parsed_by_a_framework_level_xml_pipeline_escape_the_endpoint_level_configuration) states the full boundary.
 
+**XXE external entity is proved by supplying an XML document with an external entity referencing a local file and observing the file content in the response.**
+
+Mechanism: XXE defines an external entity in the XML document, so the parser resolves that entity to a local file and returns its content. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the external entity is not resolved and the response contains no file content, only the document as supplied.
+
 **To decide this case, observe: Hypothesis under test: A parser that accepts a DOCTYPE declaration and resolves its entity is the enabling condition for XXE; the submitted payload alone proves nothing.**
 
 Derived from xxe.fp_rule.auto.derived, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -683,12 +713,16 @@ Not yet researched.
 
 ## References
 
+- **appsec.fyi** (research)
+  - <https://appsec.fyi/xxe.html>
 - **bishopfox.com** (report)
   - <https://bishopfox.com/blog/phpspreadsheet-versions1.5.0-xxe-advisory>
-- **cheatsheetseries.owasp.org** (primary)
+- **cheatsheetseries.owasp.org** (docs)
   - <https://cheatsheetseries.owasp.org/cheatsheets/XML_External_Entity_Prevention_Cheat_Sheet.html>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/611.html>
+- **github.com** (research)
+  - <https://github.com/PHPOffice/phpspreadsheet/security/advisories>
 - **lxml.de** (writeup)
   - <https://lxml.de/FAQ.html>
   - <https://lxml.de/parsing.html>
@@ -705,6 +739,8 @@ Not yet researched.
 - **snyk.io** (writeup)
   - <https://snyk.io/blog/find-and-fix-xml-entity-vulnerabilities/>
   - <https://snyk.io/blog/nokogiri-xxe-vulnerabilities/>
+- **thehackernews.com** (research)
+  - <https://thehackernews.com/search/label/XML%20External%20Entity>
 - **tomcat.apache.org** (writeup)
   - <https://tomcat.apache.org/security-8.html>
 - **w3.org** (docs)

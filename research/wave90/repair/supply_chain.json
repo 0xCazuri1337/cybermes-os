@@ -1,0 +1,34 @@
+{
+ "items": [
+  {
+   "item_key": "supply_chain.test.unpinned_ci_dependency_requires_the_resolved_commit_to_differ_between_two_resolutions_of_the_same_tag",
+   "kind": "test",
+   "claim": "An unpinned CI action or workflow reference is a demonstrable supply-chain exposure only when two resolutions of the same tag name yield different commit SHAs, proving the ref is mutable and the build's meaning changes without any change to your repository.",
+   "body": "The demonstration is a resolution diff, not a style preference. Take the tag the workflow references, resolve it twice through git ls-remote with a gap of hours or days, and compare the SHAs. Different SHAs for the same tag is the finding: the tag was moved, so the code your pipeline runs is not fixed by your repository, and the person who moved it needs only write access to the upstream repository. Where you cannot wait for a natural move, the honest framing is that this is a mutable-reference exposure with a stated mechanism rather than an observed change, and the report should say which of the two it is. Complete the picture by resolving the SHA each tag pointed at when it was first published through the marketplace or the repository's release history, so the reader can see how far the current ref has drifted from the reviewed one. Then state the blast radius precisely: which workflows in which repositories reference the tag, and whether each consumer repository would execute whatever the tag now resolves to on its next run. A tag pinned to a full-length commit SHA is immutable by comparison, which is why the recommendation is specific rather than stylistic.",
+   "disproof": "The claim is false when both resolutions return the same SHA, which means the ref was stable across the observation window - the exposure is real but the mutation was not observed, and the report must be worded as a mutable reference rather than as a demonstrated tag move. It is also false if the consumer already pins a full-length commit SHA and merely carries a comment naming a friendly tag, since the executed code is fixed. And it is false as an active compromise if the resolved commit's content matches the reviewed version and its signature verifies against the maintainer's key, since a moved ref that re-points at identical bytes changes nothing; verify the commit before reporting a supply-chain event rather than assuming one from the ref syntax.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
+     "quote": "More broadly, threats may be grouped into four categories based upon what component of the supply chain they seek to compromise ( Google supply-chain threat categories , SLSA 1.",
+     "source_type": "writeup",
+     "host": "cheatsheetseries.owasp.org"
+    }
+   ]
+  },
+  {
+   "item_key": "supply_chain.validation.installed_artifact_matches_registry_publish_event",
+   "kind": "validation",
+   "claim": "A supply-chain compromise is confirmed only by a mismatch between the artifact your build or runtime actually resolved and the artifact the upstream registry published for that version, corroborated by an unauthorized publish event on the package account.",
+   "body": "Two independent checks, because either alone produces false positives. Check one, the artifact comparison: for the exact version string your lockfile or deployed image resolved, compare the bytes or the lockfile integrity hash against the hash the registry publishes for that version, and record whether they match. A match means the bytes you ran are the bytes the maintainer published, which eliminates the injected-payload case entirely - you cannot be running trojanized code that the registry does not carry. Check two, the publish event: look for a publish, yank, or token-scope event on the package account that occurred outside the maintainer's normal release window, or a version whose publish timestamp falls inside an incident window. The real axios case shows what corroboration looks like in practice: the lead maintainer's compromised credentials were used to publish malicious versions of a library with over 100 million weekly downloads, the injected code reached affected systems, and it was detected and removed. Both halves of that statement - the publish and the consumer-side injection - are observable. When your hash matches and no anomalous publish exists, the finding is a CVE to patch, and the regression check is to rerun the hash comparison on every build so a future mismatch is caught where it appears rather than inferred from a scan.",
+   "disproof": "Refuted when the integrity hash of the resolved artifact matches the registry-published hash for that exact version and no unauthorized publish, yank, or token-scope event exists on the package account; absent either the byte mismatch or the publish-event evidence, the CVE in the scan report is a patchability finding.",
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html",
+     "quote": "Threats include dependency confusion , compromise of an upstream providers infrastructure, theft of code signing certificates, and CI/CD system exploits.",
+     "source_type": "writeup",
+     "host": "cheatsheetseries.owasp.org"
+    }
+   ]
+  }
+ ]
+}

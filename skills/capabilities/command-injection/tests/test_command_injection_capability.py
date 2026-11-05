@@ -19,8 +19,8 @@ def test_references_exist():
     assert len(refs) >= 2
 
 def test_subskills_preserved():
-    assert (BASE / "exploiting-vulnerabilities-with-metasploit-framework" / "SKILL.md").is_file()
-    assert (BASE / "hunt-rce" / "SKILL.md").is_file()
+    assert (REFS / "legacy-exploiting-vulnerabilities-with-metasploit-framework.md").is_file(), "legacy content archived to references"
+    assert (REFS / "legacy-hunt-rce.md").is_file(), "legacy content archived to references"
 
 def test_migration_map_valid():
     data = json.loads((BASE / "migration_map.json").read_text())

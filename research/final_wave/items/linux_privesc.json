@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "linux_privesc.final.test.sudo_wrapper",
+   "kind": "test",
+   "claim": "Sudo as a general-purpose wrapper that runs a command as the target user proves privilege escalation when a low-privilege user runs the wrapper with sudoers rights.",
+   "body": "Test procedure: record the command output as the current user as the baseline, then run the same command through sudo and compare the identity and result against the baseline and against a command without sudoers rights as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A command that runs as another user only through sudo shows the wrapper grants escalation.",
+   "disproof": "Refuted when a user with sudoers rights cannot run the command as another user and the result matches the baseline without sudo, so the wrapper did not escalate. The distinguishing check is the command identity with sudo versus the baseline current user.",
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/sudo.8.html",
+     "quote": "DESCRIPTION top sudo , allows a permitted user to execute a command as the superuser or another user, as specified by the security policy.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "The user must still have a matching sudoers entry on the selected host.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.final.validation.capability_sets",
+   "kind": "validation",
+   "claim": "Three distinct capability sets that the kernel checks define Linux privilege boundaries when the effective set gains a new root-equivalent capability.",
+   "body": "Test procedure: record the capability set for a process as the baseline, then add the new capability and compare the privileged action against the baseline and against a process without the capability as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A privileged action that succeeds only with the added capability shows the set defines the boundary.",
+   "disproof": "Refuted when adding the capability does not change whether the privileged action succeeds and both match the baseline, so the set did not define the boundary. The distinguishing check is the action result with the added capability versus the baseline.",
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man7/capabilities.7.html",
+     "quote": "Privileged processes bypass all kernel permission checks, while unprivileged processes are subject to full permission checking based on the process's credentials (usually: effective UID, effective GID, and supplementary group list).",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "Check every executable root-setuid sudo binary in the relevant paths, since `sudo -V` reports only the binary selected by `PATH`.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.final.test.sudoers_list",
+   "kind": "test",
+   "claim": "A sudoers list that uniquely identifies users and runas privileges proves sudo escalation when a user listed for the target can run commands, because the match to the list authorizes the target identity.",
+   "body": "Test procedure: record the command result for a user not in sudoers as the baseline, then run the same command as a listed user and compare the target identity against the baseline and against an unlisted runas user as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A command that runs as the target only for the listed user shows the list authorizes it.",
+   "disproof": "Refuted when a listed user cannot run the command as the target and the result matches the baseline for an unlisted user, so the list did not authorize it. The distinguishing check is the target result for the listed user versus the baseline.",
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man8/sudo.8.html",
+     "quote": "The default security policy is sudoers , which is configured via the file /etc/sudoers , or via LDAP.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "Before running the exploit, make sure that your `sudo` version is vulnerable and that it supports the `chroot` feature.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "linux_privesc.final.variant.effective_caps",
+   "kind": "variant",
+   "claim": "An effective capability set that differs from the permitted set creates a privilege variant where a process with an empty effective set cannot use its permitted capabilities until the set is raised.",
+   "body": "Test procedure: record a privileged action with an empty effective set as the baseline, then raise the effective set and compare the action result against the baseline and against a process with no permitted capabilities as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An action that succeeds only after raising the effective set shows the variant.",
+   "disproof": "Refuted when raising the effective set does not change the action result and both match the baseline with an empty set, so the variant has no effect. The distinguishing check is the action result with the raised effective set versus the baseline.",
+   "sources": [
+    {
+     "url": "https://man7.org/linux/man-pages/man7/capabilities.7.html",
+     "quote": "Privileged processes bypass all kernel permission checks, while unprivileged processes are subject to full permission checking based on the process's credentials (usually: effective UID, effective GID, and supplementary group list).",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/linux-basics/linux-privilege-escalation/README.md",
+     "quote": "See the [sudo maintainer's advisory](https://www.openwall.com/lists/oss-security/2025/06/30/3).<sup>[[28]](#references)[[29]](#references)</sup> Here is a [PoC](https://github.com/pr0v3rbs/CVE-2025-32463_chwoot) to exploit that [vulnerability](https://nvd.nist.gov/vuln/detail/CVE-2025-32463).",
+     "source_type": "cheatsheet"
+    }
+   ]
+  }
+ ]
+}

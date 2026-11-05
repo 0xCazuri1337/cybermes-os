@@ -357,9 +357,12 @@ def self_test() -> int:
     # condition on the manifest's own hand-verified titles -- not only on
     # the two pairs R28 names. Eight verified entries must pass and two
     # replaced entries must fail.
-    manifest = ROOT / "quarantine" / "pre-domains-refactor-20261002" / \
-        "state" / "rfc-subject-manifest.json"
-    if manifest.exists():
+    candidates = [
+        ROOT / "runtime" / "state" / "rfc-subject-manifest.json",
+        ROOT / "quarantine" / "pre-domains-refactor-20261002" / "state" / "rfc-subject-manifest.json",
+    ]
+    manifest = next((p for p in candidates if p.exists()), None)
+    if manifest is not None:
         data = json.loads(manifest.read_text(encoding="utf-8"))
         for e in data.get("verified", []):
             passed = title_is_about(e["class_id"], e["official_title"])

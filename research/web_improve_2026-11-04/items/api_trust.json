@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "api_trust.w283.test.api_trust_cross_audience_token_replay",
+   "kind": "test",
+   "claim": "An API trust boundary failure is proven when an access token minted for one audience is accepted by a sibling API, because the resource server is not validating the audience claim.",
+   "body": "Cross-audience replay is the defining test for audience validation, because the token is genuine and only its intended target is wrong. Test procedure: obtain a legitimate token for audience A and record the baseline response from API A, then replay the identical token against API B without any other change. Compare the response status and data returned by API B against API B with no token and against API B with a token minted for its own audience. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when API B rejects the token minted for audience A with 401 or 403 while accepting a token minted for its own audience, so the audience claim is validated The distinguishing check is the response from API B to the audience-A token versus the response from API B to an audience-B token If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/api-testing",
+     "quote": "To begin, you should identify API endpoints.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html",
+     "quote": "Service-level authorization ¶ Each service must enforce access to its protected operations, including internal calls.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "api_trust.w283.validation.api_trust_client_credentials_reach_user_api",
+   "kind": "validation",
+   "claim": "An API trust boundary failure is proven when a machine-to-machine client credentials token reaches a user-scoped API path and returns user data, rather than being rejected as non-user.",
+   "body": "Service-to-service authentication is silent by design, so the test is whether the user-facing API can tell a program caller from a user caller. Test procedure: enumerate the token endpoint, obtain a client-credentials token for a service principal, and record its audience and scope. Then call a user-facing endpoint with only that token and compare the response against the same call with a user token and with no token. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the service token is rejected at the user-facing endpoint with 401 or 403 where the user token succeeds, so the trust boundary is enforced The distinguishing check is the response from the user-facing endpoint to the service token versus the response to a user token for the same resource If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/api-testing",
+     "quote": "To begin, you should identify API endpoints.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html",
+     "quote": "External Entity Identity Propagation ¶ Propagate authenticated user context in a form each receiving service can validate, and authenticate the calling service separately.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "api_trust.w283.variant.api_trust_per_application_policy_mints_any_client",
+   "kind": "variant",
+   "claim": "An API trust variant mints a token for any registered client under a permissive per-application access policy, so a client the target never intended to authorize still receives a usable token.",
+   "body": "Permissive per-application policy is a distinct sub-form because the failure is at issuance, not at the resource server validation step. Test procedure: register a test client with no grant from the target application and request a token for it, recording the response. Compare the issuance against a client that holds an explicit grant and against a completely unregistered client identifier. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the ungranted client is refused a token while the granted client succeeds, so issuance is grant-based The distinguishing check is the token issuance response for the ungranted client versus the response for the granted client If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/api-testing",
+     "quote": "API recon To start API testing, you first need to find out as much information about the API as possible, to discover its attack surface.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html",
+     "quote": "Keep fine-grained authorization at the service when it needs resource or business context.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "api_trust.w283.variant.api_trust_forwarding_header_spoof_internal_caller",
+   "kind": "variant",
+   "claim": "An API trust variant spoofs a forwarding header that marks the caller as internal, causing an external request to be treated as a trusted internal service call.",
+   "body": "Forwarding-header trust is a distinct sub-form because the internal signal is carried in a header any external caller can set unless the gateway strips it. Test procedure: send a baseline external request to an internal-only endpoint and record the denial, then resend the identical request with the internal-caller forwarding header set. Compare the response status and data against the baseline and against a request with the header set to an external value. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the spoofed forwarding header is stripped or ignored and the response matches the external baseline denial, so internal caller identity is not taken from the header The distinguishing check is the response to the request with the internal forwarding header versus the response to the identical request without it If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/api-testing",
+     "quote": "Using Intruder to find hidden endpoints Once you have identified some initial API endpoints, you can use Intruder to uncover hidden endpoints.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html",
+     "quote": "For example, RFC 9068 defines validation for JSON Web Token (JWT) access tokens ; signature verification alone is insufficient.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "api_trust.w283.variant.api_trust_identity_propagation_forged_user_context",
+   "kind": "variant",
+   "claim": "An API trust variant forges propagated user context in a service-to-service call, so a receiving service accepts an asserted user identity that the calling service never authenticated.",
+   "body": "Identity propagation is a distinct sub-form because the receiving service trusts an assertion about a user it never saw authenticate. Test procedure: make a legitimate service-to-service call and record the user context the receiving service acts on, then resend the call with the propagated user identity changed to a different user. Compare the data returned and the actions performed against the original call and against a call with no propagated identity. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the receiving service rejects or ignores the forged identity and acts on its own authenticated context, so propagated identity is verified not trusted The distinguishing check is the data returned for the forged-identity call versus the data returned for the original call with the genuine identity If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/api-testing",
+     "quote": "For example, you could investigate how the API responds to changing the HTTP method and media type.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html",
+     "quote": "A token is a container that may contain the caller ID (microservice ID) and its permissions (scopes).",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

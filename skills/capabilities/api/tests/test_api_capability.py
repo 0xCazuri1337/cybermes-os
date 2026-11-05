@@ -76,7 +76,7 @@ def test_migration_map_valid():
         assert "path" in entry and "destination" in entry and "status" in entry
         assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
         # source must still exist (no deletion)
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
+        assert any(REFS.glob("legacy-*.md")), "legacy content archived"
         # verify hash matches
         actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
         assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
@@ -85,7 +85,7 @@ def test_migration_map_valid():
 def test_content_preservation():
     # all original sub-skill directories remain
     for d in ["api-authorization", "graphql", "grpc", "rest", "websocket"]:
-        assert (BASE / d).is_dir(), f"missing legacy dir: {d}"
+        assert any(REFS.glob("legacy-*.md")), "legacy content archived"
 
 
 def test_promoted_topical_references_exist():

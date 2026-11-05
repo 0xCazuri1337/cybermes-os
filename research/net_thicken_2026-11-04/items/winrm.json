@@ -1,0 +1,118 @@
+{
+ "items": [
+  {
+   "item_key": "winrm.w1n.technique.winrm_is_authenticated_remote_execution_channel",
+   "kind": "technique",
+   "claim": "Windows Remote Management is an authenticated remote interaction channel built on the WS-Management protocol, so a valid account with remote execution rights over WinRM gets command execution on the remote host without any additional exploit.",
+   "body": "Authenticated channel access is the mechanism, because the protocol session itself is the execution primitive. Test procedure: record the response of an unauthenticated probe to the WinRM endpoint as the baseline, then authenticate with a test account that holds remote management rights and execute a benign command and compare the command output against the baseline and against an account without remote management rights as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the authenticated probe returns no command output and the response matches the unauthenticated baseline, so the test account has no WinRM execution channel The distinguishing check is the command output for the authenticated account versus the response for the unauthenticated baseline probe If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "WinRM is the name of both a Windows service and a protocol that allows a user to interact with a remote system (e.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "WinRM establishes a session with a remote computer through the SOAP-based WS-Management protocol rather than a connection through DCOM, as WMI does.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.w1n.test.winrm_session_verified_by_authenticated_command_execution",
+   "kind": "test",
+   "claim": "A WinRM exposure is proven only when an authenticated session executes a command and returns its output, rather than when a TCP listener on the WinRM port merely accepts connections.",
+   "body": "Session execution is the falsifiable line between an open port and a usable remote execution channel. Test procedure: probe the port with a bare connection and record the connection result as the baseline, then attempt an authenticated command execution through the WinRM session and compare the returned output against the baseline and against a port that accepts connections but serves no WinRM protocol as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the authenticated command returns nothing and the output matches the banner-only control port, so the listener is not a usable WinRM session The distinguishing check is the command output from the authenticated WinRM session versus the output of the banner-only control port If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "[2] WinRM can be used as a method of remotely interacting with Windows Management Instrumentation .",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "However, to obtain data from remote computers, you must configure a WinRM listener .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.w1n.validation.winrm_command_path_via_winrm_tool_and_powershell",
+   "kind": "validation",
+   "claim": "WinRM can be invoked from the winrm command line tool and from PowerShell, so both paths must be tested before a host is called free of WinRM execution.",
+   "body": "Two invocation paths to the same channel mean a single blocked path does not close the exposure. Test procedure: record the response when invoking the benign command through the winrm command line interface as the baseline, then invoke the identical command through PowerShell WinRM cmdlets and compare both outputs against the baseline and against a host with the WinRM service stopped as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when both invocation paths return no output and match the service-stopped control, so neither the command line tool nor PowerShell reaches a WinRM session The distinguishing check is the command output via PowerShell WinRM cmdlets versus the command output via the winrm command line interface for the same probe command If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "[1] It may be called with the winrm command or by any number of programs such as PowerShell.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "To obtain management data from local and remote computers that might have baseboard management controllers (BMCs) , you can use: WinRM scripting objects; the WinRM command-line tool; or the Windows Remote Shell (WinRS) command-line tool.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.w1n.variant.disabling_winrm_service_removes_remote_execution",
+   "kind": "variant",
+   "claim": "Disabling or removing the WinRM service is the control that removes this lateral movement path, so a host with the service disabled is not exposed even if the account credentials are known.",
+   "body": "Service state is the binary control, because the channel exists only while the service answers. Test procedure: record the remote execution response through WinRM on a test host as the baseline, then disable the WinRM service on the same host and repeat the identical authenticated probe and compare the response against the baseline and against a host where the service was never installed as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the authenticated probe still executes after the service is disabled and returns output identical to the baseline, so the service state does not control the channel The distinguishing check is the authenticated command output after service disablement versus the authenticated command output in the enabled baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "[14] Mitigations ID Mitigation Description M1042 Disable or Remove Feature or Program Disable the WinRM service.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "Run-time requirements WinRM is part of the operating system.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.w1n.variant.winrm_enclave_accounts_separate_remote_execution_scope",
+   "kind": "variant",
+   "claim": "Restricting WinRM to separate accounts and permissions in locked-down enclaves confines remote execution to those enclaves, so credentials outside the enclave do not reach WinRM on hosts inside it.",
+   "body": "Account scoping is a distinct sub-form because the same host answers differently depending on which account authenticates. Test procedure: record the remote execution response with an enclave-scoped account as the baseline, then attempt the identical authentication with an account outside the enclave and compare the session result against the baseline and against an unauthenticated probe as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the outside-enclave account authenticates and executes identically to the enclave account, so account scoping does not confine WinRM access The distinguishing check is the authentication result for the outside-enclave account versus the authentication result for the enclave-scoped account on the same host If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "M1030 Network Segmentation If the service is necessary, lock down critical enclaves with separate WinRM infrastructure and follow WinRM best practices on use of host firewalls to restrict WinRM access to allow communication only to/from specific devices.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "Windows Remote Management Feedback Summarize this article for me In this article Windows Remote Management (WinRM) is the Microsoft implementation of the WS-Management protocol , which is a standard Simple Object Access Protocol (SOAP)-based, firewall-friendly protocol that allows interoperation between hardware and operating systems from different vendors.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.w1n.technique.winrm_lateral_movement_with_valid_accounts",
+   "kind": "technique",
+   "claim": "Adversaries use valid accounts over Windows Remote Management to move laterally, so credential validity and account membership decide the WinRM exposure independently of any service vulnerability.",
+   "body": "Valid account movement is the mechanism, because the protocol trusts the credential and the membership rather than any exploit. Test procedure: record the remote execution response for an account that holds remote management membership as the baseline, then test the identical probe with an account of equal password strength outside the membership and compare both session results against the baseline and against an unauthenticated probe as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when both accounts are denied identically and the session results match the unauthenticated control, so valid account membership does not open the WinRM channel The distinguishing check is the session result for the member account versus the session result for the non-member account on the same host and probe If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "quote": "008 Direct Cloud VM Connections Adversaries may use Valid Accounts to interact with remote systems using Windows Remote Management (WinRM).",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/winrm/portal",
+     "quote": "The intended audience for Windows Remote Management is IT professionals—who write scripts to automate the management of servers—and independent software vendor (ISV) developers, who want to obtain data for management applications.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

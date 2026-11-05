@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "path_traversal.w283.test.path_traversal_dotdot_read_etc_passwd",
+   "kind": "test",
+   "claim": "A path traversal flaw is proven when a parameter containing dot-dot-slash sequences reads a file outside the intended web root, such as the system password file.",
+   "body": "Reading a known system file is the defining test because the content is recognisable and cannot be produced by the intended file lookup. Test procedure: request an image or file through the application normally and record the baseline response, then resend the identical request with a filename parameter containing dot-dot-slash sequences pointing outside the web root. Compare the response body against the baseline and against a request with a non-existent traversal filename as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the traversal request returns the same not-found response as the non-existent filename control, so the file lookup is confined to the web root The distinguishing check is the response body for the traversal filename versus the response body for the non-existent filename control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/file-path-traversal",
+     "quote": "/etc/passwd This causes the application to read from the following file path: /var/www/images/.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://owasp.org/www-community/attacks/Path_Traversal",
+     "quote": "indexOf('fa fa-search') > -1; } Path Traversal Overview A path traversal attack (also known as directory traversal) aims to access files and directories that are stored outside the web root folder.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "path_traversal.w283.test.path_traversal_absolute_path_read",
+   "kind": "test",
+   "claim": "A path traversal variant is proven when an absolute pathname in a parameter reads a file outside the intended directory, without any dot-dot sequences.",
+   "body": "Absolute path traversal is a distinct sub-form because it needs no sequence filtering bypass and works wherever the parameter is used as a filesystem path. Test procedure: record the baseline response for a normal file request, then resend the identical request with an absolute pathname in the filename parameter. Compare the response body against the baseline and against an absolute pathname of a file that does not exist as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the absolute pathname request is rejected or returns the not-found control response, so the parameter is not used as an unrestricted filesystem path The distinguishing check is the response body for the absolute pathname versus the response body for the non-existent absolute pathname control If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://owasp.org/www-community/attacks/Path_Traversal",
+     "quote": "indexOf('fa fa-search') > -1; } Path Traversal Overview A path traversal attack (also known as directory traversal) aims to access files and directories that are stored outside the web root folder.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/22.html",
+     "quote": "Path traversal also covers the use of absolute pathnames such as \"/usr/local/bin\" to access unexpected files.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "path_traversal.w283.validation.path_traversal_error_message_path_disclosure",
+   "kind": "validation",
+   "claim": "A path traversal attempt is supported when error messages disclose filesystem path information, which helps an attacker craft the correct traversal strings for the target hierarchy.",
+   "body": "Path disclosure in errors is the supporting signal because it converts blind traversal into a directed one. Test procedure: send a file request with a deliberately invalid filename and record the error response as the baseline, then send the same request with a traversal sequence and compare the error messages. Note whether either response discloses an absolute filesystem path and use that path to refine a follow-up traversal request. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when error responses contain no filesystem path information and are identical for the invalid and traversal requests, so the errors do not assist traversal The distinguishing check is the error response text for the traversal request versus the error response text for the invalid filename baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/file-path-traversal",
+     "quote": "/etc/passwd This causes the application to read from the following file path: /var/www/images/.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/22.html",
+     "quote": "In the context of path traversal, error messages which disclose path information can help attackers craft the appropriate attack strings to move through the file system hierarchy.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "path_traversal.w283.variant.path_traversal_double_encoding_bypass",
+   "kind": "variant",
+   "claim": "A path traversal variant uses double-encoded dot-dot sequences to bypass a filter that only decodes the parameter once before checking for traversal patterns.",
+   "body": "Double encoding is a distinct sub-form because the filter and the filesystem decode the input a different number of times. Test procedure: record the baseline response for a normal file request, then send the same request with a double-encoded traversal sequence in the filename parameter. Compare the response body against a single-encoded traversal request and against a double-encoded non-existent filename as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the double-encoded sequence is treated as a literal filename and returns the not-found control response, so decoding happens before or after filtering consistently The distinguishing check is the response body for the double-encoded traversal versus the response body for the double-encoded non-existent filename If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/file-path-traversal",
+     "quote": "How to carry out path traversal attacks and circumvent common obstacles.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://owasp.org/www-community/attacks/Path_Traversal",
+     "quote": "/)” sequences and its variations or by using absolute file paths, it may be possible to access arbitrary files and directories stored on file system including application source code or configuration and critical system files.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

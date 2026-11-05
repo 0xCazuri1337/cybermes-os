@@ -68,7 +68,7 @@ import re
 import sqlite3
 import time
 from typing import Any
-from urllib.parse import quote, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from . import store
 from . import tools as tools_mod
@@ -163,8 +163,17 @@ def derive_signals(*, head: str, body: str, status: int | None,
     sig: list[dict[str, Any]] = []
     low = body.lower()
 
-    if any(e in low for e in _SQL_ERRORS):
-        excerpt = next((e for e in _SQL_ERRORS if e in low), "")
+    has_template = any(e in low for e in _TEMPLATE_ERRORS)
+    sql_markers = [e for e in _SQL_ERRORS if e in low]
+    if has_template:
+        # A bare "syntax error" inside "template syntax error" (or
+        # "TemplateSyntaxError") is template evidence, not database
+        # evidence. Drop the generic syntax markers only; a strong SQL
+        # marker (mysql/postgres/sqlstate/ora-/...) still counts.
+        sql_markers = [m for m in sql_markers
+                       if m not in ("syntax error", "sintax error")]
+    if sql_markers:
+        excerpt = sql_markers[0]
         i = low.find(excerpt)
         sig.append({
             "kind": "sql_error_or_behaviour",
@@ -241,6 +250,51 @@ def cors_signals(head: str) -> list[dict[str, Any]]:
     return []
 
 
+def open_redirect_signals(head: str, request_url: str,
+                          status: int | None) -> list[dict[str, Any]]:
+    """Location header pointing at an absolute URL on a DIFFERENT host.
+
+    Only a 3xx that sends the browser off-origin counts; a relative
+    Location (the same-site next-page redirect) is normal behaviour and
+    yields no signal. `urlparse` is imported at module scope.
+    """
+    if status is None or not (300 <= status < 400):
+        return []
+    location = _header(head, "location")
+    if not location:
+        return []
+    location = location.strip()
+    req_host = (urlparse(request_url).hostname or "").lower()
+    parsed = urlparse(location)
+    if parsed.scheme.lower() == "javascript":
+        return [{
+            "kind": "open_redirect",
+            "statement": (f"HTTP {status} redirects to a javascript: URL "
+                          f"{location!r} (request host {req_host!r})"),
+            "signals": ["redirect_parameter", "javascript_scheme"],
+            "evidence": {"status": status, "location": location,
+                         "request_url": request_url},
+        }]
+    dest_host = (parsed.hostname or "").lower()
+    if parsed.netloc:
+        # Scheme-relative "//evil.example/x" has netloc but no scheme.
+        dest_host = dest_host or (parsed.netloc or "").lower()
+    else:
+        return []  # relative Location: no off-site hop observed
+    if parsed.scheme.lower() not in ("http", "https", ""):
+        return []
+    if not dest_host or dest_host == req_host:
+        return []
+    return [{
+        "kind": "open_redirect",
+        "statement": (f"HTTP {status} redirects to {location!r} (request "
+                      f"host {req_host!r}, redirect host {dest_host!r})"),
+        "signals": ["redirect_parameter", "external_host_allowed"],
+        "evidence": {"status": status, "location": location,
+                     "request_url": request_url},
+    }]
+
+
 def security_header_signals(head: str) -> list[dict[str, Any]]:
     """Absence of hardening is evidence, but it is NOT a vulnerability class,
     so it is recorded as a contextual observation with no signals."""
@@ -255,6 +309,149 @@ def security_header_signals(head: str) -> list[dict[str, Any]]:
             "evidence": {"missing": missing},
         }]
     return []
+
+
+def _payload_from_url(request_url: str) -> str:
+    """The reflection payload present in the authorized base URL.
+
+    R49 F1: _recon_http previously called derive_signals() with no
+    payload, so user_input_reflected could never fire. The operator-
+    supplied base URL already carries the attack parameter value
+    (e.g. /yonder?echoq=<script>...); that value is the payload that
+    was actually sent and may be reflected. Return the first query
+    value that looks like an XSS payload, else the first query value,
+    else "". A second generic <script> injection probe would also
+    reflect inside SQL error messages (FP on sqli endpoints), so the
+    honest single-identity path is to test the payload that the
+    authorized URL already sent.
+    """
+    try:
+        q = urlparse(request_url).query
+        if not q:
+            return ""
+        pairs = parse_qs(q, keep_blank_values=True)
+        values = [v[0] for v in pairs.values() if v]
+        for v in values:
+            if _XSS_REFLECT.search(v):
+                return v
+        return values[0] if values else ""
+    except Exception:
+        return ""
+
+
+_TRAVERSAL_MARKERS = ("root:x:0:0:", "root:x:0:", "root::0:", ":x:0:0:root")
+_SSRF_FETCH_MARKERS = ("ami-id", "instance-id", "ami-0", "ami-0c", "ami-0dead",
+                       "local-ipv4", "meta-data:", "metadata:")
+
+
+def path_traversal_signals(head: str, body: str, request_url: str,
+                           status: int | None) -> list[dict[str, Any]]:
+    """file_path_parameter + dotdot_accepted, from observed request/response.
+
+    R49 F2: SIGNATURES requires file_path_parameter; no emitter existed.
+    Honest single-identity signal: the query value looks like a file
+    path (contains ../ or /etc-like path) AND the response contains
+    /etc/passwd content (root:x:0). A path-like value alone yields
+    only file_path_parameter (insufficient to classify); the content
+    marker proves the server read the file.
+    """
+    low = (body or "").lower()
+    try:
+        pairs = parse_qs(urlparse(request_url).query, keep_blank_values=True)
+    except Exception:
+        return []
+    vals = [v for vs in pairs.values() for v in vs if v]
+    if not vals:
+        return []
+    has_path = any(("../" in v or "..\\" in v or v.startswith("/")
+                   or "/etc/" in v or "passwd" in v or ("\\" in v and ".." in v))
+                   for v in vals)
+    has_dotdot = any("../" in v or "..\\" in v for v in vals)
+    has_abs = any(v.startswith("/") and "/etc/" in v for v in vals)
+    if not (has_path or has_dotdot or has_abs):
+        return []
+    has_marker = any(m in low for m in _TRAVERSAL_MARKERS)
+    if has_marker and (has_dotdot or has_abs):
+        signals = ["file_path_parameter"]
+        if has_dotdot:
+            signals.append("dotdot_accepted")
+        elif has_abs:
+            signals.append("absolute_path_accepted")
+        return [{
+            "kind": "file_path_parameter",
+            "statement": (f"file path parameter {vals!r} was accepted; "
+                          f"HTTP {status} response contains /etc/passwd "
+                          f"content (root:x:0) indicating server-side "
+                          f"file read: {body[:200]!r}"),
+            "signals": signals,
+            "evidence": {"status": status, "param_values": vals[:5],
+                         "marker": "root:x:0"},
+        }]
+    # Path-like value but no content marker: not yet a finding.
+    return [{
+        "kind": "file_path_parameter",
+        "statement": (f"query value {vals!r} looks like a file path but "
+                      f"HTTP {status} response contains no traversal "
+                      f"content marker"),
+        "signals": ["file_path_parameter"],
+        "evidence": {"status": status, "param_values": vals[:5]},
+    }]
+
+
+def ssrf_signals(head: str, body: str, request_url: str,
+                 status: int | None) -> list[dict[str, Any]]:
+    """url_parameter_fetched_by_server + internal/metadata support.
+
+    R49 F2: SIGNATURES requires url_parameter_fetched_by_server; no
+    emitter existed. Honest signal: a query value is a URL AND the
+    response contains fetched-content markers (cloud metadata).
+    A URL value alone yields only the base signal (classifier needs
+    an 'any' hit too, so no finding is filed without content proof).
+    """
+    low = (body or "").lower()
+    try:
+        pairs = parse_qs(urlparse(request_url).query, keep_blank_values=True)
+    except Exception:
+        return []
+    vals = [v for vs in pairs.values() for v in vs if v]
+    url_vals = [v for v in vals
+                if v.lower().startswith(("http://", "https://", "//"))]
+    if not url_vals:
+        return []
+    has_fetch = any(m in low for m in _SSRF_FETCH_MARKERS) or (
+        "169.254.169.254" in low and ("ami" in low or "instance" in low))
+    internal = any(("169.254.169.254" in v or "169.254" in v
+                    or "metadata" in v.lower() or "meta-data" in v.lower()
+                    or v.startswith("http://127.") or v.startswith("http://10.")
+                    or v.startswith("http://192.168."))
+                   for v in url_vals)
+    metadata = any(("meta-data" in v.lower() or "metadata" in v.lower())
+                   for v in url_vals)
+    if has_fetch:
+        signals = ["url_parameter_fetched_by_server"]
+        if internal:
+            signals.append("internal_address_reachable")
+        if metadata:
+            signals.append("metadata_endpoint")
+        if not (internal or metadata):
+            signals.append("internal_address_reachable")
+        return [{
+            "kind": "url_parameter_fetched_by_server",
+            "statement": (f"URL parameter {url_vals!r} appears fetched "
+                          f"by the server; HTTP {status} response contains "
+                          f"fetched metadata content: {body[:200]!r}"),
+            "signals": signals,
+            "evidence": {"status": status, "param_values": url_vals[:5],
+                         "fetch_marker": True},
+        }]
+    return [{
+        "kind": "url_parameter_fetched_by_server",
+        "statement": (f"query value {url_vals!r} is a URL but HTTP "
+                      f"{status} response contains no fetched-content "
+                      f"marker"),
+        "signals": ["url_parameter_fetched_by_server"],
+        "evidence": {"status": status, "param_values": url_vals[:5]},
+    }]
 
 
 def _differential_count(body: str) -> int | None:
@@ -1127,15 +1324,53 @@ class ActiveHuntExecutor:
                 continue
             head, body = _split_response(res.get("raw", ""))
             status = _status(head)
-            sigs = (derive_signals(head=head, body=body, status=status,
-                                   probe_pairs=[])
-                    + cors_signals(head) + security_header_signals(head))
+            # Collect initial + second probes (R49 F1/F2). The reflection
+            # payload is the value the authorized base URL already sent
+            # (F1) -- passing it is what lets user_input_reflected fire.
+            probes: list[tuple[str, dict[str, Any], str, str, int | None]] = [
+                (host, res, head, body, status)]
+            # Second probes (single-identity-safe): one traversal and one
+            # server-fetch probe reusing the base URL's first param name.
+            try:
+                _u = urlparse(host)
+                _qs = parse_qs(_u.query, keep_blank_values=True)
+                if _qs:
+                    _pname = next(iter(_qs))
+                    def _swap(val: str) -> str:
+                        _items = [(k, v) for k, vs in _qs.items() for v in vs]
+                        _items = [(k, val if k == _pname else v) for k, v in _items]
+                        return _u._replace(query=urlencode(_items)).geturl()
+                    for _val in ("../../etc/passwd",
+                                 "http://169.254.169.254/latest/meta-data/"):
+                        try:
+                            _pr = self.probe_url(_swap(_val))
+                        except Exception:
+                            continue
+                        if not _pr.get("ok"):
+                            continue
+                        _ph, _pb = _split_response(_pr.get("raw", ""))
+                        probes.append((_swap(_val), _pr, _ph, _pb,
+                                       _status(_ph)))
+            except Exception:
+                pass
+            sigs: list[dict[str, Any]] = []
+            requests_all: list[dict[str, Any]] = []
+            for _url, _res, _head, _body, _st in probes:
+                sigs += (derive_signals(head=_head, body=_body, status=_st,
+                                        probe_pairs=[],
+                                        payload=_payload_from_url(_url))
+                         + open_redirect_signals(_head, _url, _st)
+                         + cors_signals(_head) + security_header_signals(_head)
+                         + path_traversal_signals(_head, _body, _url, _st)
+                         + ssrf_signals(_head, _body, _url, _st))
+                requests_all.append(
+                    {"url": _url, "raw": _res.get("raw", ""),
+                     "status": _st, "payload": _payload_from_url(_url),
+                     "provenance": _res.get("provenance")})
             sigs_all += sigs
             all_signals = sorted({s for o in sigs for s in o.get("signals", [])})
             classified = classify_behaviour(all_signals).get("classification")
-            requests = [{"url": host, "raw": res.get("raw", ""),
-                         "status": status, "payload": None,
-                         "provenance": res.get("provenance")}]
+            requests = requests_all
             for sev, cid, title in self._rank(sigs, classified):
                 f = self.record_finding(title=title, class_id=cid, severity=sev,
                                         endpoint=host, observations=sigs,
@@ -1294,7 +1529,15 @@ class ActiveHuntExecutor:
         """
         by_sig = {s for o in sigs for s in o.get("signals", [])}
         out: list[tuple[str, str, str]] = []
-        if {"sql_error_or_behaviour"} & by_sig:
+        # A template signature outranks a generic SQL error on the same
+        # response: the shared substring "syntax error" must not file an
+        # SSTI disclosure as a database leak. A boolean differential is
+        # independent, strong SQL evidence and still files sqli.
+        if {"template_rendered"} & by_sig:
+            out.append(("medium", "ssti",
+                        "Template engine error disclosure (server-side "
+                        "template injection surface)"))
+        elif {"sql_error_or_behaviour"} & by_sig:
             if {"boolean_differential"} & by_sig:
                 out.append(("high", "sqli",
                             "Boolean-blind SQL condition with database error "
@@ -1307,6 +1550,10 @@ class ActiveHuntExecutor:
             out.append(("high", "sqli",
                         "Boolean-blind SQL condition (true/false predicate "
                         "yields different result counts)"))
+        if {"redirect_parameter"} & by_sig:
+            out.append(("medium", "open_redirect",
+                        "Off-site open redirect (Location points to an "
+                        "absolute URL on a different host)"))
         if {"cors_header_present", "origin_reflected"} <= by_sig:
             if "credentials_with_wildcard" in by_sig:
                 out.append(("high", "cors",
@@ -1319,6 +1566,28 @@ class ActiveHuntExecutor:
         if {"user_input_reflected"} & by_sig:
             out.append(("medium", "xss",
                         "User input reflected into an executable HTML context"))
+        # R49 F2: traversal needs content-marker backup (dotdot_accepted),
+        # not just a path-like value; ssrf needs fetched content, not
+        # just a URL value. classify_behaviour enforces the same rule.
+        if {"file_path_parameter"} <= by_sig and (
+                {"dotdot_accepted", "absolute_path_accepted"} & by_sig):
+            out.append(("medium", "path_traversal",
+                        "Path traversal: file path parameter accepted with "
+                        "/etc/passwd content in the response (root:x:0)"))
+        if {"url_parameter_fetched_by_server"} <= by_sig and (
+                {"internal_address_reachable", "metadata_endpoint",
+                 "redirect_followed"} & by_sig):
+            out.append(("medium", "ssrf",
+                        "SSRF: URL parameter fetched by the server with "
+                        "metadata/internal content in the response"))
+        # IDOR (R49 F2): deliberately NO emitter. With a single identity
+        # there is no honest signal that the object belongs to another
+        # user; object_reference alone (sequential numeric id) does not
+        # prove cross-user access, so classify_behaviour's SIGNATURES
+        # (which needs other_user_object/ownership_check_absent) cannot
+        # be satisfied without a second-object / two-identity differential
+        # probe, which the single-GET executor does not have. Filing
+        # idor from a lone 200 body would be fabrication.
         if not out and classified and classified != "UNKNOWN":
             # MEASURED — THIS FILED A FINDING WITH NOTHING BEHIND IT. The
             # fallback fired on `classified != "UNKNOWN"` alone, so a single
@@ -1430,8 +1699,11 @@ class ActiveHuntExecutor:
                                           "scheme": scheme, "host": host,
                                           "port": port}
         observed_signals = sorted({
-            s for o in derive_signals(head=head, body=body, status=status,
-                                      probe_pairs=[])
+            s for o in (derive_signals(head=head, body=body, status=status,
+                                       probe_pairs=[],
+                                       payload=_payload_from_url(url))
+                        + path_traversal_signals(head, body, url, status)
+                        + ssrf_signals(head, body, url, status))
             for s in o.get("signals", [])})
         classified = classify_behaviour(observed_signals).get("classification")
         if classified:

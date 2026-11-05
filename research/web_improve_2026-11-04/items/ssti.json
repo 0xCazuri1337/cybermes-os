@@ -1,0 +1,80 @@
+{
+ "items": [
+  {
+   "item_key": "ssti.w283.test.ssti_math_expression_evaluated_server_side",
+   "kind": "test",
+   "claim": "A server-side template injection is proven when a mathematical expression in a parameter is evaluated by the template engine and the computed result appears in the response.",
+   "body": "Math evaluation is the standard proof because a computed result cannot be produced by merely reflecting input. Test procedure: send a baseline request with a plain string in the suspect parameter and record the response, then send the identical request with a template math expression such as the engine's multiplication syntax in the same parameter. Compare the response for the computed numeric result against the baseline and against a parameter value containing the same characters without template syntax. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the expression appears verbatim in the response and no computed result is returned, so the parameter is passed as data rather than evaluated as template syntax The distinguishing check is the presence of the computed numeric result in the probe response versus the verbatim expression in the baseline response If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/server-side-template-injection",
+     "quote": "However, by setting mathematical operations as the value of the parameter, we can test whether this is also a potential entry point for a server-side template injection attack.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1336.html",
+     "quote": "For example, in some template languages, an attacker could inject the expression \"{{7*7}}\" and determine if the output returns \"49\" instead.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ssti.w283.validation.ssti_exception_on_template_syntax_fuzz",
+   "kind": "validation",
+   "claim": "A server-side template injection is supported when fuzzing a parameter with template syntax characters raises an application exception, showing the input reaches the template engine as syntax.",
+   "body": "An exception on syntax fuzzing is the detection signal that distinguishes a template context from a plain string context before exploitation. Test procedure: send a baseline request with a benign parameter value and record the response, then send the same request with a sequence of template syntax characters in the parameter. Compare the response status and error content against the baseline and against a parameter value with the same characters outside any template context. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the syntax fuzzing produces the same response as the baseline with no exception, so the parameter does not reach the template engine as syntax The distinguishing check is the response status and error content for the syntax-fuzzed parameter versus the baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/server-side-template-injection",
+     "quote": "Perhaps the simplest initial approach is to try fuzzing the template by injecting a sequence of special characters commonly used in template expressions, such as ${{ .",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1336.html",
+     "quote": "Description The product uses a template engine to insert or process externally-influenced input, but it does not neutralize or incorrectly neutralizes special elements or syntax that can be interpreted as template expressions or other code directives when processed by the engine.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ssti.w283.variant.ssti_user_input_concatenated_into_template",
+   "kind": "variant",
+   "claim": "A server-side template injection variant concatenates user input directly into the template string before rendering, so the input becomes part of the template itself rather than data passed to it.",
+   "body": "Concatenation is a distinct sub-form because the flaw is in how the template is constructed, not in how the engine is configured. Test procedure: record the baseline response for a normal request that renders the template, then submit input containing template directives in the parameter that the application builds the template from. Compare the rendered output for the effect of the directives against a request where the same input is only rendered as displayed text. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the submitted directives are rendered as literal text and have no effect on the output structure, so the input is passed as data not concatenated into the template The distinguishing check is the rendered output structure for the directive-bearing input versus the output for the same input rendered as plain text If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/server-side-template-injection",
+     "quote": "Server-side template injection attacks can occur when user input is concatenated directly into a template, rather than passed in as data.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1336.html",
+     "quote": "Description The product uses a template engine to insert or process externally-influenced input, but it does not neutralize or incorrectly neutralizes special elements or syntax that can be interpreted as template expressions or other code directives when processed by the engine.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ssti.w283.variant.ssti_template_engine_sandbox_escape",
+   "kind": "variant",
+   "claim": "A server-side template injection variant escapes the template engine sandbox to reach server-side objects, so a template expression can access attributes outside the sandbox's intended scope.",
+   "body": "Sandbox escape is a distinct sub-form because the injection succeeds even where the engine's restricted mode is enabled but incomplete. Test procedure: send a baseline request for a page that renders user-influenced template content, then submit a template expression that traverses from a rendered object to an attribute outside the intended scope. Compare the response for the out-of-scope value against the baseline and against the same expression in a sandboxed control page. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the out-of-scope attribute is inaccessible and the expression fails or renders empty, so the sandbox restricts traversal as intended The distinguishing check is the presence of the out-of-scope value in the probe response versus its absence in the sandboxed control response If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/server-side-template-injection",
+     "quote": "This allows attackers to inject arbitrary template directives in order to manipulate the template engine, often enabling them to take complete control of the server.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1336.html",
+     "quote": "Potential Mitigations Phase(s) Mitigation Architecture and Design Choose a template engine that offers a sandbox or restricted mode, or at least limits the power of any available expressions, function calls, or commands.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

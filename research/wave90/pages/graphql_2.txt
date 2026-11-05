@@ -1,0 +1,294 @@
+:root{--nextra-primary-hue:319deg;--nextra-primary-saturation:100%;--nextra-primary-lightness:44.1%;--nextra-navbar-height:64px;--nextra-menu-height:3.75rem;--nextra-banner-height:2.5rem;--nextra-bg:251,251,249;}.dark{--nextra-primary-hue:319deg;--nextra-primary-saturation:100%;--nextra-primary-lightness:90%;--nextra-bg:15,15,12;} Global Object Identification | GraphQL 
+html {
+ --font-sans: '__hostGrotesk_4b1926', '__hostGrotesk_Fallback_4b1926';
+ --font-mono: '__commitMono_9d2e4e', '__commitMono_Fallback_9d2e4e';
+} ((e,t,r,n,o,i,a,l)=>{let s=document.documentElement,u=["light","dark"];function c(t){(Array.isArray(e)?e:[e]).forEach(e=>{let r="class"===e,n=r&&i?o.map(e=>i[e]||e):o;r?(s.classList.remove(...n),s.classList.add(i&&i[t]?i[t]:t)):s.setAttribute(e,t)}),l&&u.includes(t)&&(s.style.colorScheme=t)}if(n)c(n);else try{let e=localStorage.getItem(t)||r,n=a&&"system"===e?window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light":e;c(n)}catch(e){}})("class","theme","system",null,["light","dark"],null,true,true) document.documentElement.setAttribute('dir','ltr') Learn Resource Hub Community Blog &)]:no-underline">AI &)]:text-pri-base dark:[a:has(>&)]:text-pri-light [a:hover:has(>&)]:no-underline [a:hover_&]:before:border-transparent">GraphQLConf 2026 &)]:text-emerald-600 dark:[a:has(>&)]:text-emerald-400 [a:hover:has(>&)]:no-underline [a:hover_&]:before:border-transparent">GraphQL Days GraphQL.JS Tutorial input::placeholder]:text-neu-700 [&>input]:bg-neu-0/[.55] [&>input]:text-neu-900"> &]:border-neu-300 [[aria-expanded=true]>&]:bg-neu-0 [[aria-expanded=true]>&]:dark:border-neu-100"> light Learn Introduction Schemas and Types Queries Mutations Subscriptions Validation Execution Response Introspection Best Practices Introduction Thinking in Graphs Serving over HTTP File Uploads Authorization Pagination Schema Design Error Handling Global Object Identification Caching Performance Security Federation Robust Applications Common GraphQL over HTTP Errors Naming Conventions and Design Standards Schema Governance Schema Ownership and Governance Models Governance Tooling Schema Review Schema Change Management &]:border-neu-300 [[aria-expanded=true]>&]:bg-neu-0 [[aria-expanded=true]>&]:dark:border-neu-100"> light On This Page Specification Reserved Types Node Interface Introspection Node root field Introspection Field stability Plural identifying root fields Fields Question? Give us feedback → Edit this page Learn Global Object Identification Global Object Identification 
+ 
+ Consistent object access enables simple caching and object lookups 
+ 
+ To provide options for GraphQL clients to elegantly handle caching and data
+refetching, GraphQL servers need to expose object identifiers in a standardized
+way. 
+ For this to work, a client will need to query via a standard mechanism to
+request an object by ID. Then, in the response, the schema will need to provide a
+standard way of providing these IDs. 
+ Because little is known about the object other than its ID, we call these
+objects “nodes.” Here is an example query for a node: 
+ { 
+ node ( id : " 4 " ) { 
+ id 
+ ... on User { 
+ name 
+ } 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ 
+ The GraphQL schema is formatted to allow fetching any object via the node field on the root query object. This
+returns objects which conform to a “Node” interface . 
+ The id field can be extracted out of the response safely, and can be stored for re-use via caching and refetching. 
+ Clients can use interface fragments to extract additional information specific to the type which conform to the node interface. In this case a “User”. 
+ 
+ The Node interface looks like: 
+ # An object with a Globally Unique ID 
+ interface Node { 
+ # The ID of the object. 
+ id : ID ! 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ With a User conforming via: 
+ type User implements Node { 
+ id : ID ! 
+ # Full name 
+ name : String ! 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ Specification 
+ Everything below describes with more formal requirements a specification around object
+identification in order to conform to ensure consistency across server implementations. These
+specifications are based on how a server can be compliant with the Relay API client, but
+can be useful for any client. 
+ Reserved Types 
+ A GraphQL server compatible with this spec must reserve certain types and type names
+to support the consistent object identification model. In particular, this spec creates
+guidelines for the following types: 
+ 
+ An interface named Node . 
+ The node field on the root query type. 
+ 
+ Node Interface 
+ The server must provide an interface called Node . That interface
+must include exactly one field, called id that returns a non-null ID . 
+ This id should be a globally unique identifier for this object, and given
+just this id , the server should be able to refetch the object. 
+ Introspection 
+ A server that correctly implements the above interface will accept the following
+introspection query, and return the provided response: 
+ { 
+ __type ( name : " Node " ) { 
+ name 
+ kind 
+ fields { 
+ name 
+ type { 
+ kind 
+ ofType { 
+ name 
+ kind 
+ } 
+ } 
+ } 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ yields 
+ { 
+ " __type " : { 
+ " name " : " Node " , 
+ " kind " : " INTERFACE " , 
+ " fields " : [ 
+ { 
+ " name " : " id " , 
+ " type " : { 
+ " kind " : " NON_NULL " , 
+ " ofType " : { 
+ " name " : " ID " , 
+ " kind " : " SCALAR " 
+ } 
+ } 
+ } 
+ ] 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ Node root field 
+ The server must provide a root field called node that returns the Node 
+interface. This root field must take exactly one argument, a non-null ID
+named id . 
+ If a query returns an object that implements Node , then this root field
+should refetch the identical object when value returned by the server in the
+ Node ’s id field is passed as the id parameter to the node root field. 
+ The server must make a best effort to fetch this data, but it may not always
+be possible; for example, the server may return a User with a valid id ,
+but when the request is made to refetch that user with the node root field,
+the user’s database may be unavailable, or the user may have deleted their
+account. In this case, the result of querying this field should be null . 
+ Introspection 
+ A server that correctly implements the above requirement will accept the
+following introspection query, and return a response that contains the
+provided response. 
+ { 
+ __schema { 
+ queryType { 
+ fields { 
+ name 
+ type { 
+ name 
+ kind 
+ } 
+ args { 
+ name 
+ type { 
+ kind 
+ ofType { 
+ name 
+ kind 
+ } 
+ } 
+ } 
+ } 
+ } 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ yields 
+ { 
+ " __schema " : { 
+ " queryType " : { 
+ " fields " : [ 
+ // This array may have other entries 
+ { 
+ " name " : " node " , 
+ " type " : { 
+ " name " : " Node " , 
+ " kind " : " INTERFACE " 
+ }, 
+ " args " : [ 
+ { 
+ " name " : " id " , 
+ " type " : { 
+ " kind " : " NON_NULL " , 
+ " ofType " : { 
+ " name " : " ID " , 
+ " kind " : " SCALAR " 
+ } 
+ } 
+ } 
+ ] 
+ } 
+ ] 
+ } 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ Field stability 
+ If two objects appear in a query, both implementing Node with identical
+IDs, then the two objects must be equal. 
+ For the purposes of this definition, object equality is defined as follows: 
+ 
+ If a field is queried on both objects, the result of querying that field on
+the first object must be equal to the result of querying that field on the
+second object. 
+ 
+ If the field returns a scalar, equality is defined as is appropriate for
+that scalar. 
+ If the field returns an enum, equality is defined as both fields returning
+the same enum value. 
+ If the field returns an object, equality is defined recursively as per the
+above. 
+ 
+ 
+ 
+ For example: 
+ { 
+ fourNode : node ( id : " 4 " ) { 
+ id 
+ ... on User { 
+ name 
+ userWithIdOneGreater { 
+ id 
+ name 
+ } 
+ } 
+ } 
+ fiveNode : node ( id : " 5 " ) { 
+ id 
+ ... on User { 
+ name 
+ userWithIdOneLess { 
+ id 
+ name 
+ } 
+ } 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ might return: 
+ { 
+ " fourNode " : { 
+ " id " : " 4 " , 
+ " name " : " Mark Zuckerberg " , 
+ " userWithIdOneGreater " : { 
+ " id " : " 5 " , 
+ " name " : " Chris Hughes " 
+ } 
+ }, 
+ " fiveNode " : { 
+ " id " : " 5 " , 
+ " name " : " Chris Hughes " , 
+ " userWithIdOneLess " : { 
+ " id " : " 4 " , 
+ " name " : " Mark Zuckerberg " 
+ } 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ Because fourNode.id and fiveNode.userWithIdOneLess.id are the same, we are
+guaranteed by the conditions above that fourNode.name must be the same as
+ fiveNode.userWithIdOneLess.name , and indeed it is. 
+ Plural identifying root fields 
+ Imagine a root field named username , that takes a user’s username and
+returns the corresponding user: 
+ { 
+ username ( username : " zuck " ) { 
+ id 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ might return: 
+ { 
+ " username " : { 
+ " id " : " 4 " 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ Clearly, we can link up the object in the response, the user with ID 4,
+with the request, identifying the object with username “zuck”. Now imagine a
+root field named usernames , that takes a list of usernames and returns a
+list of objects: 
+ { 
+ usernames ( usernames : [ " zuck" , " moskov " ]) { 
+ id 
+ } 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ might return: 
+ { 
+ " usernames " : [ 
+ { 
+ " id " : " 4 " 
+ }, 
+ { 
+ " id " : " 6 " 
+ } 
+ ] 
+ } &]:_opacity-100 focus-within:_opacity-100 _flex _gap-1 _absolute _right-4 _top-2"> 
+ For clients to be able to link the usernames to the responses, it needs to
+know that the array in the response will be the same size as the array
+passed as an argument, and that the order in the response will match the
+order in the argument. We call these plural identifying root fields , and
+their requirements are described below. 
+ Fields 
+ A server compliant with this spec may expose root fields that accept a list of input
+arguments, and returns a list of responses. For spec-compliant clients to use these fields,
+these fields must be plural identifying root fields , and obey the following
+requirements. 
+ NOTE Spec-compliant servers may expose root fields that are not plural
+identifying root fields ; the spec-compliant client will just be unable to use those
+fields as root fields in its queries. 
+ Plural identifying root fields must have a single argument. The type of that
+argument must be a non-null list of non-nulls. In our usernames example, the
+field would take a single argument named usernames , whose type (using our type
+system shorthand) would be [String!]! . 
+ The return type of a plural identifying root field must be a list, or a
+non-null wrapper around a list. The list must wrap the Node interface, an
+object that implements the Node interface, or a non-null wrapper around
+those types. 
+ Whenever the plural identifying root field is used, the length of the
+list in the response must be the same as the length of the list in the
+arguments. Each item in the response must correspond to its item in the input;
+more formally, if passing the root field an input list Lin resulted in output
+value Lout , then for an arbitrary permutation P , passing the root field
+ P(Lin) must result in output value P(Lout) . 
+ Because of this, servers are advised to not have the response type
+wrap a non-null wrapper, because if it is unable to fetch the object for
+a given entry in the input, it still must provide a value in the output
+for that input entry; null is a useful value for doing so. next lesson Caching Explore caching techniques and ID strategies that make client-side performance and object reuse more effective. Go to next lesson &]:border-neu-300 [[aria-expanded=true]>&]:bg-neu-0 [[aria-expanded=true]>&]:dark:border-neu-100"> light Learn Introduction Best Practices Frequently Asked Questions FAQ Training Courses Code GitHub Specification Libraries & Tools Services & Vendors Community Resources Events Contribute to GraphQL Landscape Shop & More Blog GraphQL Foundation Community Grant Brand Guidelines Code of Conduct Join GraphQLConf 2026 May 19–20 Fremont, California a:focus]:text-current [&>a:focus]:!-outline-offset-[6px] [&>a:focus]:ring-transparent [&>a:hover]:bg-neu-0/90 [&>a:hover]:text-current [&_svg]:!h-8"> &]:border-neu-300 [[aria-expanded=true]>&]:bg-neu-0 [[aria-expanded=true]>&]:dark:border-neu-100"> light Copyright © 2026 The GraphQL Foundation. All rights reserved. {"props":{"pageProps":{}},"page":"/learn/global-object-identification","query":{},"buildId":"0W9e9F4s_O7W2gHKYS00f","nextExport":true,"autoExport":true,"isFallback":false,"scriptLoader":[]} if (window.navigator.platform.includes("Mac")) document.documentElement.classList.add("mac")

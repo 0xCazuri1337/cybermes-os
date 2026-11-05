@@ -1,0 +1,118 @@
+{
+ "items": [
+  {
+   "item_key": "ad_group_policy.w1n.technique.gpo_settings_live_as_files_in_predictable_sysvol_path",
+   "kind": "technique",
+   "claim": "Group Policy settings are stored as files under the predictable SYSVOL Policies network path, so write access to that path allows a non-administrator to change policy content that every computer in the domain consumes.",
+   "body": "The SYSVOL template is the file-side copy of the policy, so writability of that path is the write primitive. Test procedure: inventory the SYSVOL Policies tree as a low-privilege user and record which GPO folders are writable, then place a harmless test file in a writable policy folder and compare directory listing responses before and after the probe against a read-only policy folder as the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the SYSVOL Policies folders show no writable entries for the low-privilege user and the test file cannot be created, so file-side write access is not available to that principal The distinguishing check is the directory listing and file creation result for the writable policy folder versus the read-only policy folder baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "GPOs are containers for group policy settings made up of files stored within a predictable network path \\ \\SYSVOL\\ \\Policies\\ .",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+     "quote": "Wait for the SYSVOL DFSR replication to be completed for the policy to be available.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.w1n.test.default_gpo_read_permission_lets_any_user_inventory_policy",
+   "kind": "test",
+   "claim": "Because all domain accounts can read GPOs by default, a low-privilege test can inventory policy settings to locate the delegation and linking that GPO abuse needs.",
+   "body": "Default read access makes policy contents discoverable to every domain user, so reconnaissance needs no privilege. Test procedure: enumerate GPO identifiers and policy contents with a low-privilege account that holds no administrative rights and record the readable policy list, then compare it with the GPO list returned to an account with no domain membership as the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the low-privilege account cannot list or read GPO contents beyond public defaults and the readable list matches the no-membership baseline, so policy contents are not discoverable to ordinary users The distinguishing check is the readable GPO list for the ordinary domain account versus the GPO list for the no-membership baseline account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "By default all user accounts in the domain have permission to read GPOs.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+     "quote": "When a group policy refresh occurs on the client, a task is created and scheduled to run every five minutes for one day.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.w1n.validation.delegated_gpo_write_verified_by_container_and_sysvol_compare",
+   "kind": "validation",
+   "claim": "Delegated GPO write access is proven when the Active Directory GPO container permissions and the SYSVOL Policies files both change for the same GPO, not when only one side changes.",
+   "body": "Both sides of the policy must move together, because the container permission is the grant and the SYSVOL file is what the machines execute. Test procedure: record the GPO container access control list and the SYSVOL template hash for one GPO as the baseline, then perform a benign permitted edit through the delegation path and compare both the container permissions and the SYSVOL template against the baseline and against a GPO without delegation as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when only the container permissions change while the SYSVOL template hash stays identical to the baseline, so no policy content was actually written The distinguishing check is the SYSVOL template hash for the delegated GPO versus the SYSVOL template hash for the non-delegated control GPO after the same probe If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "[1] [2] Like other objects in AD, GPOs have access controls associated with them.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+     "quote": "The group policy created on your local AD triggers enrollment into Intune without any user interaction.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.w1n.variant.malicious_gpo_modification_delivers_code_via_scheduled_task",
+   "kind": "variant",
+   "claim": "A malicious GPO modification can deliver code domain-wide through a Scheduled Task, because the group policy computer configuration runs a task on every affected machine.",
+   "body": "Scheduled task delivery through policy is a distinct sub-form because the payload arrives with the policy refresh instead of a direct file copy. Test procedure: record the scheduled tasks present on a test machine as the baseline, then apply a benign policy-driven task through a test GPO that is linked to a test organizational unit and compare the task list on a machine inside the unit against a machine outside the unit as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no new task appears on the test machine after the policy refresh and the in-scope and out-of-scope machines show identical task lists, so policy-driven task delivery does not reach the machine The distinguishing check is the scheduled task list on the in-scope machine versus the scheduled task list on the out-of-scope control machine after the same refresh If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "Malicious GPO modifications can be used to implement many other malicious behaviors such as Scheduled Task/Job , Disable or Modify Tools , Ingress Tool Transfer , Create Account , Service Execution , and more.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+     "quote": "When the autoenrollment Group Policy is enabled, a task is created in the background that initiates the MDM enrollment.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.w1n.variant.group_policy_precedence_over_mdm_as_privileged_deployment_channel",
+   "kind": "variant",
+   "claim": "When the same setting exists in Group Policy and in MDM, Group Policy takes precedence, so a GPO write overrides the management channel normally used to harden the machines.",
+   "body": "Precedence is a distinct sub-form because the GPO write wins over the channel defenders use to manage the fleet. Test procedure: configure the same setting value through both Group Policy and MDM for a test machine and record the effective value as the baseline, then change only the Group Policy value and compare the effective value against the MDM-configured value after the next policy refresh. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the effective value follows the MDM configuration after the Group Policy change and both channels produce identical results, so Group Policy does not override the management channel The distinguishing check is the effective setting value after the Group Policy change versus the effective value after the MDM-only change on the same machine If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "Group policy allows for centralized management of user and computer settings in Active Directory (AD).",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+     "quote": "Starting in Windows 10, version 1709, when the same policy is configured in Group Policy and MDM, Group Policy policy takes precedence over MDM.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.w1n.technique.gpo_access_control_permissions_are_delegable_to_non_admin",
+   "kind": "technique",
+   "claim": "GPO access control permissions can be delegated to an ordinary user, so a non-administrator can hold the exact write right that GPO abuse needs without domain administrator membership.",
+   "body": "Delegation is the boundary condition for the non-admin path, because the permission grant is what converts an ordinary user into a policy writer. Test procedure: record the GPO access control list for a test GPO as the baseline, then check which non-administrative principals hold write-eligible permissions on the container and compare the permission set against a GPO with no delegation as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no non-administrative principal holds write-eligible permissions on the test GPO container and the permission set matches the no-delegation control, so the access control cannot be delegated to ordinary users The distinguishing check is the write-eligible principals on the delegated GPO container versus the principals on the no-delegation control GPO If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "It is possible to delegate GPO access control permissions, e.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/client-management/enroll-a-windows-10-device-automatically-using-group-policy",
+     "quote": "For this policy to work, you must verify that the MDM service provider allows Group Policy initiated MDM enrollment for domain-joined devices.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

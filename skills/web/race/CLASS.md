@@ -365,6 +365,18 @@ Queue group A = 10x POST /api/cart/apply-coupon with promo=X, group B = 10x POST
 
 *Disproof:* If only one order in the burst carries the discount and later orders show the full price, the two windows never aligned and no chain occurred.
 
+**** A payment / refund endpoint that stores the `Idempotency-Key` result but does not bind it to the request body hash lets a retry with the same key and a different amount/endpoint replay overwrite or double-charge instead of returning the original cached result or a 409.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: R1 — Idempotency-Key not bound to request body (key reuse with different payload double-executes)
+
+*Disproof:* ** If the same key with a different body always yields 409 (or the original cached result with no second ledger entry), and concurrent same-key calls produce exactly one committed debit, there is no idempotency-key binding gap.
+
+**** A single-use code / referral endpoint behind GraphQL that batches N operations per HTTP request checks “already used” per operation within the same request but commits only at end-of-request, so N aliased operations inside one batch all pass the check and commit multiple redemptions.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: R3 — GraphQL-batch race on single-use codes (multi-operation single-request bypass of per-request atomicity)
+
+*Disproof:* ** If a batch of N fields redeeming the same code results in exactly one success and N-1 “already used” errors (verified by a follow-up account read), there is no batch race.
+
 ## Variations
 
 **Bypass: single-use token consumption flag written after the side effect - replaying the privileged action in parallel before the flag commits wins the race.**
@@ -384,6 +396,18 @@ An idempotency implementation that scopes the dedup key on session rather than o
 Two bypass shapes. (1) Order of operations: the handler validates the invite/reset token, performs the privileged action, and only then sets tokens.used_at - racing just widens an already-open window, so replay 20 parallel POST /api/invites/accept with the same token. (2) Idempotency scoping: an Idempotency-Key table keyed on (key) or (key, session_id) lets you bypass by changing one byte of the key or firing from a second session/tab with a copied key; per-(user, operation) scoping does not.
 
 *Disproof:* If the second request with the identical key returns the original stored response and only one token.used_at row exists, consumption was atomic and the key is enforced per operation.
+
+**Balance race is a variant where concurrent transfer requests each pass a balance check before any debit is applied, overdrawing the account.**
+
+Mechanism: a race condition on account balance lets concurrent transfers all pass the balance check before the debit is written, overdrawing the balance. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when concurrent transfers are serialized by locking and the total debited never exceeds the starting balance.
+
+**OTP race is a variant where concurrent OTP verification requests all pass before the OTP is invalidated, allowing multiple uses.**
+
+Mechanism: OTP verification that checks then invalidates in separate steps has a race window where concurrent requests all verify the same OTP. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when concurrent OTP submissions result in only one success and the OTP is invalidated for the rest.
 
 ## Technology / Framework Considerations
 
@@ -409,6 +433,14 @@ Not yet researched.
 Check two killers: your HTTP/1.1 client reused one keep-alive socket or the proxy capped concurrency, so nothing overlapped (parallel latency should be near sequential, not N times slower). Second, you hit an edge cache, not the origin - API8:2023 notes discrepancies across the server chain cause desync. Put a unique nonce in each request and confirm all 20 appear in responses from the same origin with distinct upstream timings.
 
 *Disproof:* If per-request nonces all come back from the origin with distinct timings, the requests did overlap in the app and the cache theory is dead.
+**Hypothesis:** Two parallel balance decrements each returning 200 prove double-spend
+- Invalidated by: the persisted ledger showed a single decrement with one winner and one conflict rejection, so no double-spend persisted
+- **Rejection rule:** an optimistic response is not a double-spend; require the persisted ledger to show both decrements before reporting a race
+
+**Hypothesis:** Two simultaneous referral submissions both returning 200 prove double-referral credit
+- Invalidated by: the sequential baseline produced the same count and per-request nonces were distinct, so the requests never overlapped at the origin
+- **Rejection rule:** parallel 200s are not a race; require a persisted double-credit plus proof the requests overlapped at the origin before reporting a race
+
 **Hypothesis:** Reject the finding if your requests were serialised by tooling or if you measured a CDN/cache instead of the application.
 - Invalidated by: If per-request nonces all come back from the origin with distinct timings, the requests did overlap in the app and the cache theory is dead.
 - **Rejection rule:** Reject the finding if your requests were serialised by tooling or if you measured a CDN/cache instead of the application.
@@ -418,6 +450,12 @@ Check two killers: your HTTP/1.1 client reused one keep-alive socket or the prox
 - **Rejection rule:** Prove concurrency before claiming a race: single-threaded baseline plus distinct origin timings, otherwise you measured your own tooling
 
 ## Validation
+
+**A race condition validation is proven when multiple threads interact with the same data at the same time and cause unintended behavior, because the collision happens inside the race window.**
+
+Test procedure: record the data result for a single-threaded operation as the baseline, then run concurrent operations on the same data and compare the result against the baseline and against a locked operation as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Unintended data results from concurrent operations that differ from the baseline prove the thread collision.
+
+*Disproof:* Refuted when concurrent operations return the same result as the single-threaded baseline and match the locked control, so no race occurred. The distinguishing check is the concurrent result versus the baseline.
 
 **Prove the race by breaking an invariant single-threaded use cannot reach: negative balance, two votes from one account, more items shipped than paid for.**
 
@@ -430,6 +468,24 @@ State the invariant first (balance >= 0; one vote per user per round; shipped <=
 Record GET /api/cart first (uses_remaining=0). Fire 20 parallel POST /api/redeem with the same code, then re-read state. Proof needs all three: >=2 responses carry the reduced total, the counter moved by 1 not 20, and the side effects appear N times (N orders, N gift-card draws). Log the full response set and the post-state; a counter that moved 20 times means you hit a multi-use code, not a race.
 
 *Disproof:* If the counter incremented once per success (20 increments for 20 successes), the limit was enforced atomically and no race occurred.
+
+**To decide this case, observe: Discard the race-condition report when the double effect appeared in a single interleaved pair and does not recur over dozens of repetitions, because one anomalous outcome is indistinguishable from scheduler noise and from your own client's retry.**
+
+Derived from bizlogic.fprule.single_interleaved_pair_is_not_a_race, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+
+*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (bizlogic.fprule.single_interleaved_pair_is_not_a_race) states the full boundary.
+
+**A race condition test is proven when parallel requests inside the race window let a user claim a one-time discount multiple times, because concurrent checks pass before the discount is marked used.**
+
+Test procedure: record the discount result for a single sequential request as the baseline, then send parallel requests for the same code and compare the number of successful claims against the baseline and against a second sequential attempt as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Multiple successful claims from parallel requests that exceed the single sequential baseline prove the race window.
+
+*Disproof:* Refuted when parallel requests yield only one successful claim matching the sequential baseline, so no collision occurred. The distinguishing check is the parallel claim count versus the baseline.
+
+**Race condition on a single-use coupon is proved by submitting the same coupon concurrently and observing it accepted more than once.**
+
+Mechanism: a race condition in check-then-act on a single-use coupon lets concurrent requests all pass the check before any writes the used state. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when concurrent coupon submissions result in only one acceptance and the rest are rejected as already used.
 
 **To decide this case, observe: Put a unique nonce in each request and confirm all 20 appear in responses from the same origin with distinct upstream timings.**
 
@@ -451,12 +507,23 @@ Not yet researched.
 
 ## References
 
+- **aniljaiswal.com** (research)
+  - <https://aniljaiswal.com/blog/idempotency-keys-payment-apis>
+- **coreinnovate.co** (research)
+  - <https://coreinnovate.co/blog/building-idempotent-payment-apis>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/362.html>
+  - <https://cwe.mitre.org/data/definitions/366.html>
   - <https://cwe.mitre.org/data/definitions/367.html>
   - <https://cwe.mitre.org/data/definitions/370.html>
+- **factlen.com** (research)
+  - <https://factlen.com/news/how-client-generated-idempotency-keys-and-atomic-locks-prevent-duplicate-api-deb-36899-def33bcb>
+- **github.com** (research)
+  - <https://github.com/ethicalrohitt/hackerone-reports/blob/main/TOPRACECONDITION.md>
 - **hackerone.com** (disclosure)
   - <https://hackerone.com/reports/1717650>
+- **httpwg.org** (standard)
+  - <https://httpwg.org/specs/rfc9110.html>
 - **owasp.org** (taxonomy)
   - <https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/>
   - <https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/>
@@ -466,9 +533,15 @@ Not yet researched.
   - <https://portswigger.net/web-security/race-conditions>
 - **postgresql.org** (writeup)
   - <https://www.postgresql.org/docs/current/transaction-iso.html>
+- **projectdiscovery.io** (research)
+  - <https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught>
 - **redis.io** (writeup)
   - <https://redis.io/docs/latest/develop/using-commands/transactions/>
 - **sqlite.org** (writeup)
   - <https://sqlite.org/isolation.html>
+- **www.assumed-breach.com** (research)
+  - <https://www.assumed-breach.com/blog/graphql-authz>
+- **zeriflow.com** (research)
+  - <https://zeriflow.com/blog/race-condition-web-security-guide>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

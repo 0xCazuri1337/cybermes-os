@@ -1,0 +1,164 @@
+{
+ "items": [
+  {
+   "item_key": "windows_privesc_hijack.technique.nr2_dll_search_order_hijacking",
+   "kind": "technique",
+   "claim": "DLL search order hijacking executes attacker code by planting a trojan DLL in a directory the loader checks before the legitimate library's location.",
+   "body": "Mechanism: Windows searches a sequence of special and standard locations when loading a DLL, and a planted library in an earlier location is loaded instead of the legitimate one. The hunter traces which directories a privileged process searches and checks each for writability. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no privileged process searches a writable directory, or the legitimate library is found in an earlier location; then the planted DLL is never loaded and no hijack occurs.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "An adversary can plant a trojan DLL in a directory that will be prioritized by the DLL search order over the location of a legitimate library.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "Loads the specified module into the address space of the calling process.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.test.nr2_privileged_process_search_trace_compare",
+   "kind": "test",
+   "claim": "A hijack test compares a privileged process's library search against a process that does not use the writable directory, because only the privileged search reaching the writable location proves hijackability.",
+   "body": "Mechanism: the test records which directories the privileged process searches for a given DLL, attempts to plant a probe library in the writable directory, and compares the loaded module against a baseline process. Loading the probe proves the search order reaches the writable location. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the privileged process never searches the writable directory or loads the legitimate library; then no hijack path exists for that process.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "This search order is a sequence of special and standard search locations that a program checks when loading a DLL.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "If the string specifies a module name without a path and the file name extension is omitted, the function appends the default library extension \".DLL\" to the module name.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.variant.nr2_sideloading_legitimate_application_variant",
+   "kind": "variant",
+   "claim": "The sideloading variant hijacks a legitimate application that loads a DLL from its own directory, because planting the DLL beside the application makes the application execute the payload.",
+   "body": "Mechanism: side-loading plants a payload DLL next to a legitimate application and invokes the application, which loads the planted library. The hunter compares the application's loaded modules against a baseline run without the planted library. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the application loads the DLL from a protected system location or the planted library is ignored; then sideloading does not execute the payload.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "Side-loading involves hijacking which DLL a program loads by planting and then invoking a legitimate application that executes their payload(s).",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "The module can be a library module (a .dll file) or an executable module (an .exe file).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.signal.nr2_phantom_dll_load_from_writable_dir",
+   "kind": "signal",
+   "claim": "A privileged process loading a DLL from a user-writable directory is the signal of hijack exposure, because the loader trusted a location the attacker controls.",
+   "body": "Mechanism: module load telemetry records the path each DLL was loaded from, and a load from a writable directory by a privileged process stands out against system-location loads. The signal compares load paths against a baseline of system directories. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every DLL loaded by privileged processes comes from protected system locations; then no writable load path exists and the signal does not fire.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "While DLLs are not malicious by nature, they can be abused through mechanisms such as side-loading, hijacking search order, and phantom DLL hijacking.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "Loads the specified module into the address space of the calling process.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.prerequisite.nr2_privileged_process_search_order_first",
+   "kind": "prerequisite",
+   "claim": "A writable directory proves nothing until a privileged process is shown to search it, because an unsearched directory is never consulted by the loader.",
+   "body": "Mechanism: the prerequisite traces the privileged process's search order for the target DLL and records each directory consulted. Only a writable directory appearing in that order advances to a hijack probe. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the privileged process's search order excludes the writable directory; then the directory is not a hijack path and the claim must be withdrawn.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "This search order is a sequence of special and standard search locations that a program checks when loading a DLL.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "If no flags are specified, the behavior of this function is identical to that of the LoadLibrary function.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.fp_rule.nr2_writable_path_directory_is_not_hijacking",
+   "kind": "fp_rule",
+   "claim": "A writable directory in the search path does not prove DLL hijacking, because hijacking requires a privileged process to actually search that directory.",
+   "body": "Mechanism: the rejection rule traces the privileged process's search order and compares it against a process that does not use the directory. Only a privileged search including the writable directory defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if a privileged process's search order includes the writable directory and loads from it; then the hijack path is real.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "DLLs are libraries that contain code and data that can be simultaneously utilized by multiple programs.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "Loads the specified module into the address space of the calling process.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.validation.nr2_planted_library_executed_by_service",
+   "kind": "validation",
+   "claim": "A hijack validation plants a probe library and verifies the privileged service executes it, because only execution proves the search order reaches the writable location.",
+   "body": "Mechanism: the validator plants a probe DLL that records its execution, restarts or triggers the service, and compares the probe record against a baseline run without the planted library. Execution of the probe validates the hijack. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the service starts without loading the planted library or the probe never executes; then the validation fails and no hijack is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "Adversaries may execute their own malicious payloads by hijacking the search order that Windows uses to load DLLs.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "The module can be a library module (a .dll file) or an executable module (an .exe file).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.technique.nr2_loader_chains_split_functionality",
+   "kind": "technique",
+   "claim": "Adversaries split loader functions across multiple DLLs to hinder analysis, because each DLL alone contains only part of the payload chain.",
+   "body": "Mechanism: a main DLL loads separated export functions from secondary DLLs, so collecting only one file misses the chain. The hunter collects every DLL the process loads and compares the full chain against a baseline of legitimate loads. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the process loads only a single legitimate DLL with no secondary loads; then there is no split chain to analyse.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1574/001/",
+     "quote": "Adversaries using multiple DLL files can split the loader functions across different DLLs, with a main DLL loading the separated export functions.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/libloaderapi/nf-libloaderapi-loadlibraryexa",
+     "quote": "If the string specifies a module name without a path and the file name extension is omitted, the function appends the default library extension \".DLL\" to the module name.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

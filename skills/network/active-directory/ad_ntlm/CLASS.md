@@ -30,6 +30,12 @@ NTLM is the default fallback client-server authentication protocol inside Window
 
 *Disproof:* If the estate is homogeneous and every domain-joined host is Kerberos-only with NTLM disabled at the DC and on all clients, then any NTLM handshake is by definition outside the baseline and no per-host baseline work is required to call it anomalous.
 
+**Computer account coercion primitives can be triggered by Authenticated Users, so any authenticated low-privilege account is a prerequisite-satisfying coercer for relay.**
+
+Mechanism: the vulnerable RPC functions accept calls from Authenticated Users, meaning the coercion does not need privileged access. The hunter triggers coercion from a low-privilege authenticated account and compares the resulting authentication against a baseline unauthenticated call that must fail. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if coercion succeeds only from a privileged account or fails from Authenticated Users; then low privilege does not satisfy the prerequisite.
+
 ## Attack Surface
 
 Surface: **ad**.
@@ -37,6 +43,12 @@ Surface: **ad**.
 The entry points and enabling conditions for this surface are enumerated under **Preconditions**; the observable signals are under **Detection**.
 
 ## Detection
+
+**A detection signal fires when anomalous LLMNR and NBT-NS traffic coincides with unauthorized SMB relay attempts, because the combination distinguishes poisoning from ordinary name resolution noise.**
+
+Mechanism: detection correlates UDP 5355 and UDP 137 anomalies with registry changes re-enabling multicast resolution and with relay attempts. The signal compares the correlated pattern against ordinary LLMNR traffic from a baseline host with no relay attempt. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the same LLMNR and NBT-NS pattern occurs on baseline hosts with no relay attempt; then the pattern is ordinary noise and must not fire.
 
 **A convincing observation for this class is: Adjacent behaviour that produces the same observable result: NTLM authentication traffic cannot be treated as an anomaly until a per-host baseline of legitimate NTLM authentication has been established for that host.**
 
@@ -658,9 +670,72 @@ The relay primitive is that NTLM's proof is possession of a response keyed on a 
 
 *Disproof:* If the target service rejects the relayed exchange because message signing or channel binding is mandatory, or if no adversary-controlled authentication can be induced on the path, then NTLM relay cannot succeed and any such report is a false positive.
 
+**LLMNR, NBT-NS and mDNS poisoning forces a host that cannot resolve a name to send its username and NTLMv2 response to the poisoner, so name resolution spoofing is the capture step of NTLM relay.**
+
+Mechanism: the poisoner answers LLMNR (UDP 5355), NBT-NS (UDP 137) and mDNS (UDP 5353) queries as if it were the requested host. The hunter poisons the name, captures the relayed authentication material, and compares the captured response against a baseline resolution with no poisoner present. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the host resolves the name through DNS or a static entry and never sends authentication material to the poisoner; then poisoning captured nothing and no relay material exists.
+
+**NTLM cannot verify the server identity, so a client that authenticates to a spoofed server hands the attacker a response that can be relayed to the real server.**
+
+Mechanism: the client computes its response against the challenge it receives, without checking that the challenger is the intended server. The hunter stands up a spoofed server, collects the response, relays it to the real target, and compares the resulting session against a baseline direct authentication by the same client. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the client refuses to authenticate to the spoofed server or the real server requires a server-bound check the relayed response fails; then no relayable response was obtained.
+
+**A captured NTLM response can be encapsulated into LDAP, MSSQL or HTTP relay targets instead of SMB, so the same captured material reaches different services.**
+
+Mechanism: once the NTLM response is captured, the relay tool encapsulates it into the target protocol and presents it to that service. The hunter relays the same captured response into LDAP, MSSQL and HTTP targets separately and compares which service accepts it against a baseline target that never received the response. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every non-SMB target rejects the encapsulated response or requires signing or channel binding the relay cannot satisfy; then encapsulation into that protocol does not reach the service.
+
+**Printer Bug and PetitPotam coerce a victim computer to authenticate to the attacker without user interaction, supplying the relay material on demand.**
+
+Mechanism: the coercion primitive calls a vulnerable RPC function on the victim that makes the victim connect to an attacker-controlled path, and the connection attempt carries the victim computer account authentication. The hunter triggers the coercion, captures the authentication, and compares it against a baseline host that was never coerced. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the victim service runs as a low-privilege account that does not impersonate a privileged context, or the RPC function is patched; then coercion produces no usable authentication and no relay follows.
+
+**If the CA server is not configured with the IF_ENFORCEENCRYPTICERTREQUEST attribute, an attacker can exploit this vulnerability to conduct NTLM relay attacks against the RPC service without requiring signing.**
+
+ccount. 
+ If CertificateMappingMethods includes the UPN bit (0x4) (located at HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\SecurityProviders\Schannel). An attacker can compromise any account, even those without a userPrincipalName, such as machine accounts, including Domain Controllers, through the proxy account controlled with GenericWrite permissions.  
+ 
+ ESC11 - Relaying NTLM to ICPR 
+ If the CA server is not configured with the IF_ENFORCEENCRYPTICERTREQUEST attribute, an attacker can exploit this vulnerability to conduct NTLM relay attacks against the RPC service without requiring signing. By leveraging authentication coercion, it is possible to relay any Domain Computer’s authentication request to the CA and request a certificate as that machine account. This effectively grants access to any machine within the domain and poses a risk of a full Domain compromise. 
+ As seen in ESC8, an attacker can potentially gain full control of a domain by requesting a certificate for the Domain
+
+*Disproof:* Refuted when the CA has the encryption enforcement configured so that NTLM relay to the RPC enrollment interface requires signing and the relay fails or the certificate request is denied. Settle it by attempting the NTLM relay against the CA RPC service and requesting a certificate; if signing is required and the relay does not yield a certificate, the vulnerability is not exploitable.
+
 ## Variations
 
-Not yet researched.
+**An NTLM relay variant relays intercepted NTLMv1/v2 hashes to an SMB target, so the relayed hash authenticates as the victim without the victim's password.**
+
+The sub-form is hash relay to SMB: in some cases NTLMv1/v2 hashes can be intercepted and relayed to access and execute on other systems, and adversaries may encapsulate the hashes into other protocols such as LDAP, MSSQL and HTTP. The probe relays a captured hash to an SMB target and compares the authentication result with a direct password baseline, verifying the variant when the relayed hash authenticates as the victim. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the relayed hash is rejected by the SMB target and only the direct baseline authenticates, showing relay is not accepted.
+
+**An NTLM relay variant poisons LLMNR name resolution, so a host that cannot resolve a name sends its NTLMv2 hash to the attacker's system where it can be relayed or cracked.**
+
+The sub-form is LLMNR-poisoning relay: LLMNR allows hosts on the same local link to perform name resolution, and if the requested host requires identification the username and NTLMv2 hash are sent to the adversary-controlled system. The probe triggers a name-resolution miss and compares whether an NTLMv2 hash is sent to the attacker's system with a baseline where LLMNR is disabled, verifying the variant when the hash is captured. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so no NTLMv2 hash is sent to the attacker's system and the result matches the disabled baseline, showing LLMNR does not disclose hashes.
+
+**The ADCS ESC8 variant relays coerced authentication to web enrollment over HTTP or HTTPS without Extended Protection for Authentication, obtaining a certificate for the victim.**
+
+Mechanism: IIS web enrollment supports channel binding only over HTTPS, so relay over HTTP or with EPA disabled succeeds. The hunter coerces authentication, relays it to the enrollment endpoint, and compares certificate issuance against a baseline endpoint that enforces EPA. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the enrollment endpoint enforces EPA or the victim cannot enroll a suitable certificate; then relay yields no certificate for the victim.
+
+**The drop-the-MIC variant relays an SMB connection to LDAPS by removing the integrity check, turning an SMB capture into a domain controller session.**
+
+Mechanism: on hosts vulnerable to CVE-2019-1040 the relay removes the MIC from the authentication, so the SMB-captured response can be presented to LDAPS. The hunter relays SMB to LDAPS with and without MIC removal and compares which attempt the domain controller accepts. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the domain controller still rejects the MIC-less relay or the CVE is patched; then the variant reaches no LDAPS session.
+
+**The SOCKS relay variant treats a relayed connection as a proxy for follow-on tooling, so a single captured authentication gives the attacker a chained network path.**
+
+Mechanism: the relay tool launches a SOCKS proxy for the relayed connection, and follow-on tools run through it. The hunter establishes the relay, runs a probe tool through the SOCKS proxy, and compares its success against the same tool run without the relayed path. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the SOCKS proxy carries no usable relayed session or the follow-on tool fails through it; then the variant adds no chained path.
 
 ## Technology / Framework Considerations
 
@@ -704,7 +779,52 @@ The victim's NTLM authentication and the attacker's SMB listener do not establis
 
 *Disproof:* A signing-enabled SMB server is a blocked relay target for that path, not proof that a relay succeeded. Do not downgrade the finding to informational without checking the other target protocols, and do not report success from the victim's authentication alone.
 
+**A captured NTLM response alone does not prove relay, because relay also requires a target that accepts the response without signing or channel binding.**
+
+Mechanism: the rejection rule checks whether any target actually accepted the relayed response in a session. Only an accepted relayed session defeats the rule; a captured response with no accepting target does not. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the captured response was in fact accepted by a target in a relayed session; then capture plus acceptance is relay and the rule must not reject it.
+**Hypothesis:** LLMNR name-resolution poisoning traffic proves NTLM relay is possible
+- Invalidated by: the target required channel binding and rejected the relayed response while accepting direct authentication, so relay was not possible
+- **Rejection rule:** poisoning traffic is not relayability; require the target to actually accept a relayed authentication before reporting NTLM relay
+
+**Hypothesis:** SMB signing is a target-side control: a successful SMB relay requires a server that does not require signing, while a signing requirement causes the relayed session to fail rather than proving the victim was compromised.
+- Invalidated by: A signing-enabled SMB server is a blocked relay target for that path, not proof that a relay succeeded. Do not downgrade the finding to informational without checking the other target protocols, and do not report success from the victim's authentication alone.
+- **Rejection rule:** SMB signing is a target-side control: a successful SMB relay requires a server that does not require signing, while a signing requirement causes the relayed session to fail rather than proving the victim was compromised.
+
+**Hypothesis:** NTLM authentication traffic on the network proves NTLM relay is possible
+- Invalidated by: the target rejected relayed authentication and required channel binding, so the presence of NTLM traffic did not make relay possible
+- **Rejection rule:** NTLM traffic is not relayability; require a target that actually accepts relayed authentication before reporting NTLM relay
+
+**Hypothesis:** A server that offers NTLM proves it will accept relayed credentials
+- Invalidated by: the relayed authentication was rejected while the direct authentication succeeded, so the server did not accept relayed credentials
+- **Rejection rule:** offering NTLM is not accepting relay; require a relayed authentication to succeed before claiming NTLM relay exposure
+
 ## Validation
+
+**An LDAP relay validation checks that both LDAP signing and LDAP channel binding are enforced, because either control alone can be bypassed by relay variants that drop the other.**
+
+Mechanism: LDAP signing and channel binding are DC-level settings that must both be enforced to stop relay. The validator reads both settings on the target DC and runs a relay probe, comparing the outcome against a DC where neither is enforced. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the validator finds only one of the two enforced yet the relay probe still fails for both; then the single control, not the pair, governs and the pair-validation premise is wrong.
+
+**An NTLMv2 relay validation confirms the target validates the Message Integrity Code, because a target that drops the MIC allows a man-in-the-middle to tamper with the exchange.**
+
+Mechanism: the MIC protects all three NTLM messages and the server validates it on receipt. The validator flips a bit in the exchange and compares authentication success against an unmodified baseline exchange, treating failure of the tampered exchange as MIC validation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the tampered exchange authenticates as well as the baseline; then the target does not validate the MIC and the relay claim stands unmitigated.
+
+**An SMB signing validation confirms the target actually requires signing, because signing enabled but not required still leaves the target relayable.**
+
+Mechanism: the validator parses the SMB negotiate response for the signing required bit and attempts a relay probe against the target. Only a target that both sets the required bit and rejects the relay probe validates as signing-enforced; the result is compared against a known unsigned baseline target. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the target sets the signing required bit yet still accepts the relay probe; then the bit is decorative and the target is not signing-enforced.
+
+**An NTLM relay test verifies relay exposure by comparing SMB signing enforcement on the target against a signing-required baseline.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the SMB session signing state and compare it against the baseline where signing is required; verify relay risk only when the server accepts unsigned NTLM challenge-response and a replayed Type 3 response is accepted. Record the request response and the signature mismatch behaviour as the differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a server that negotiates NTLM from one that actually permits relay without SMB signing.
 
 **To decide this case, observe: Absent those artifacts, and absent any NTLMv2 challenge/response pair relayed onward to a second service, the correct classification is coercion attempt with unconfirmed credential exposure.**
 
@@ -717,6 +837,24 @@ Derived from ad_ntlm.fp_rule.single_outbound_smb_type3_is_unc_coercion_not_hash_
 Capture and relay are separate observations. The proofpoint detection records the attacker-controlled SMB listener by its default NTLM challenge and GUID, which shows that a victim was induced to authenticate. It does not show that those credentials were accepted by a second service. To close the chain, test a target that does not enforce signing or channel binding, and record the authenticated session or command output on that target. The Microsoft analysis of the KrbRelayUp RBCD path states the same precondition for LDAP: the protocol must not use signing between clients and domain controllers, so an environment with signing enforced is a negative result even when the capture artifact is present.
 
 *Disproof:* The relay claim fails when the capture host shows only the default Impacket challenge/GUID and no second authenticated session, or when the intended target enforces SMB signing, LDAP signing, or EPA and rejects the relayed credentials.
+
+**A name-resolution poisoning test compares authentication material captured when the poisoner answers LLMNR queries with material captured during normal DNS resolution, because only the poisoned capture proves spoofing.**
+
+Mechanism: with the poisoner active, a failed name lookup sends authentication material to the attacker, while normal DNS resolution sends it to the legitimate server. The test runs the same lookup with and without the poisoner and compares where the authentication material went. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the poisoned and baseline runs send authentication material to the same destination; then the poisoner did not divert the resolution and no capture is proven.
+
+**A relay test compares a session established by relaying a captured response against a session the attacker could establish by cracking that response, because relay success without cracking is the proof of relay.**
+
+Mechanism: relaying forwards the live response in real time, while cracking would need the password itself. The test relays the captured response to the target, records the established session, and compares it against a baseline in which no relay was performed and no password was recovered. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the relayed session is no stronger than the baseline with no authentication at all; then the response was not relayed into a usable session.
+
+**An SMB relay test compares a relay attempt against a target whose SMB signing required bit is set with the same attempt against one where it is not, because only the unsigned target should accept the relay.**
+
+Mechanism: SMB signing negotiated in the SMB headers governs whether the relayed session can be used. The test relays identical captured authentication to both targets and compares acceptance, treating acceptance only by the unsigned target as proof of relay exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if both targets accept the relay equally, or both reject it; then signing state does not govern the outcome and the differential proves nothing about signing.
 
 ## Impact
 
@@ -738,20 +876,31 @@ Not yet researched.
   - <https://amandaguglieri.github.io/hackinglife/authentication/ntlm/>
 - **attack.mitre.org** (taxonomy)
   - <https://attack.mitre.org/techniques/T1557/001/>
+- **blackhillsinfosec.com** (blog)
+  - <https://www.blackhillsinfosec.com/bypass-ntlm-message-integrity-check-drop-the-mic>
 - **cyberdefenders.org** (practitioner)
   - <https://cyberdefenders.org/cybersecurity-glossary/active-directory-security/>
 - **helpnetsecurity.com** (news)
+  - <https://helpnetsecurity.com/2025/07/04/ntlm-relay-attacks/>
   - <https://www.helpnetsecurity.com/2025/07/04/ntlm-relay-attacks/>
   - <https://www.helpnetsecurity.com/2025/10/21/cisa-warns-of-windows-smb-flaw-under-active-exploitation-cve-2025-33073/>
 - **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/archive/blogs/miriamxyra/stop-using-lan-manager-and-ntlmv1>
+  - <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-nlmp/>
   - <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/ldap-signing>
+  - <https://learn.microsoft.com/en-us/windows-server/security/kerberos/ntlm-overview>
+  - <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-interception-defense>
   - <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
-- **media.blackhat.com** (practitioner)
-  - <https://media.blackhat.com/us-13/US-13-Duckwall-Pass-the-Hash-WP.pdf>
 - **microsoft.com** (research)
   - <https://www.microsoft.com/en-us/security/blog/2022/05/25/detecting-and-preventing-privilege-escalation-attacks-leveraging-kerberos-relaying-krbrelayup/>
+- **nccgroup.com** (research)
+  - <https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-certificate-services-adcs-against-exploitation/>
 - **proofpoint.com** (research)
   - <https://www.proofpoint.com/us/blog/threat-insight/ta577s-unusual-attack-chain-leads-ntlm-data-theft>
+- **rapid7.com** (writeup)
+  - <https://www.rapid7.com/blog/post/2021/08/03/petitpotam-novel-attack-chain-can-fully-compromise-windows-domains-running-ad-cs/>
+- **raw.githubusercontent.com** (code)
+  - <https://raw.githubusercontent.com/fortra/impacket/master/examples/ntlmrelayx.py>
 - **securelist.com** (research)
   - <https://securelist.com/tr/network-anomaly-detection-in-kata/120892/>
 - **specterops.io** (research)

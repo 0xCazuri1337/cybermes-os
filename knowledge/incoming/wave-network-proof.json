@@ -1,0 +1,818 @@
+{
+ "items": [
+  {
+   "item_key": "ad_group_policy.test.delegated_gpo_write_verified_by_sysvol_and_container_compare",
+   "kind": "test",
+   "claim": "A group policy write test compares the SYSVOL Policies template and the AD GPO container against the approved baseline to verify delegated GPO write access.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. A GPO write is verified only when both halves change together: the Group Policy container in the domain partition and the template under SYSVOL Policies. Probe gpresult and the SYSVOL Policies path, compare versionNumber and the template hash against the baseline, and verify the change with a second query of the container. Replay is unnecessary; a second administrative read is the independent probe.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates delegated write from a read-only GPO view, which shows the container without any SYSVOL template change.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The Group Policy container is stored in the domain partition of Active Directory, while the Group Policy template is located in the SYSVOL folder on each domain controller (DC)."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "GPOs are containers for group policy settings made up of files stored within a predictable network path \\ \\SYSVOL\\ \\Policies\\ ."
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.test.seimpersonate_token_theft_verified_by_whoami_groups_differential",
+   "kind": "test",
+   "claim": "A token theft test verifies SeImpersonatePrivilege escalation by comparing whoami /groups in a child process against the parent access token baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Run whoami /priv in the parent to establish the baseline, then impersonate or duplicate the SYSTEM access token and compare whoami /groups in the spawned child. The escalation is verified only when the child carries the SYSTEM token groups and the parent did not. Replay the same probe as the current user to confirm the differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That rules out mere membership in Administrators without a stolen primary token.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/privilege-constants",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "Privilege Constants (Authorization) Feedback Summarize this article for me In this article Privileges determine the type of system operations that a user account can perform."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "An adversary can use built-in Windows API functions to copy access tokens from existing processes; this is known as token stealing."
+    }
+   ]
+  },
+  {
+   "item_key": "winrm.test.open_5985_verified_as_winrm_session_not_banner",
+   "kind": "test",
+   "claim": "A WinRM test verifies an open port 5985 is a usable WinRM session by probing the WinRM service response and comparing it against a banner-only baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe TCP 5985 with a WinRM request and compare the response against a plain banner grab; verify the session only when the WinRM protocol negotiates and the remote command response returns. A banner that merely mentions WinRM without a session response fails the test. Replay from a second host to confirm reachability.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a live WinRM service from a port that only looks like WinRM.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/powershell/scripting/security/remoting/winrm-security",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "PowerShell Remoting default settings PowerShell Remoting with WinRM listens on the following ports: HTTP: 5985 HTTPS: 5986 By default, PowerShell Remoting only allows connections from members of the Administrators group."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/006/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "WinRM is the name of both a Windows service and a protocol that allows a user to interact with a remote system (e."
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.test.service_binary_write_verified_by_scm_access_right_compare",
+   "kind": "test",
+   "claim": "A service abuse test verifies writable service binary access by comparing SCM service access rights against the baseline for the service control manager.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the service binary ACL and the SCM access rights, compare SERVICE_CHANGE_CONFIG and SERVICE_ALL_ACCESS against the baseline for authorised administrators, and verify with a second query of the service object security descriptor. The primitive is confirmed only when a non-administrator holds change-config on a SYSTEM service.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a readable service binary from a writable one that grants code execution as SYSTEM.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "SC_MANAGER_CREATE_SERVICE (0x0002) Required to call the CreateService function to create a service object and add it to the database."
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "### Aggregate Service Triggers (undocumented) Observed on Windows 11 for some services (e."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ntlm.test.ntlm_relay_verified_by_smb_signing_differential",
+   "kind": "test",
+   "claim": "An NTLM relay test verifies relay exposure by comparing SMB signing enforcement on the target against a signing-required baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the SMB session signing state and compare it against the baseline where signing is required; verify relay risk only when the server accepts unsigned NTLM challenge-response and a replayed Type 3 response is accepted. Record the request response and the signature mismatch behaviour as the differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a server that negotiates NTLM from one that actually permits relay without SMB signing.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "SMB signing requirements can involve both outbound signing, which covers traffic from the SMB client, and inbound signing, which covers traffic to the server."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1557/001/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Link-Local Multicast Name Resolution (LLMNR) and NetBIOS Name Service (NBT-NS) are Microsoft Windows components that serve as alternate methods of host identification."
+    }
+   ]
+  },
+  {
+   "item_key": "tunneling_pivoting.test.pivot_verified_by_new_reachability_differential",
+   "kind": "test",
+   "claim": "A tunneling pivot test verifies pivoting by comparing reachability to an internal pivot host before and after the tunnel against a no-tunnel baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the internal pivot target directly to establish the baseline (unreachable), then establish the tunnel and replay the same probe through the proxy; verify the pivot only when the second probe succeeds through the tunnel and the direct probe still fails. Compare port forwarding behaviour for local, remote and dynamic forwarding.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a proxy that merely exists from one that actually bridges two networks.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Many tools exist that enable traffic redirection through proxies or port redirection, including HTRAN , ZXProxy, and ZXPortMap."
+    },
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "source_type": "cheatsheet",
+     "host": "www.thehacker.recipes",
+     "quote": "Need to do some SSH config work Theory \u200b Port forwarding is a pivoting technique that allows network packets to be relayed from a port to another."
+    }
+   ]
+  },
+  {
+   "item_key": "pass_the_hash.validation.hash_replay_verified_by_cleartext_free_authentication",
+   "kind": "validation",
+   "claim": "A pass the hash validation verifies hash authentication by comparing a successful authentication response using only the NTLM hash against a cleartext-needed baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the authentication endpoint with the captured NTLM hash and no cleartext password; verify pass the hash only when the response grants the same session as the legitimate hash authentication baseline. Compare the replayed response against a control account whose hash was not captured, which must fail.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a recovered hash from a hash that actually authenticates as the user.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1550/002/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Pass the hash (PtH) is a method of authenticating as a user without having access to the user's cleartext password."
+    },
+    {
+     "url": "https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-mitigating-pass-the-hash-attacks-in-active-directory/",
+     "source_type": "research",
+     "host": "www.nccgroup.com",
+     "quote": "Disable NTLM Authentication: Use more secure protocols like Kerberos, which uses tickets for authentication instead of hashes."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_enumeration.test.domain_enumeration_verified_by_ldap_and_net_user_differential",
+   "kind": "test",
+   "claim": "An Active Directory domain enumeration test verifies enumeration by comparing LDAP and net user /domain responses against a baseline that returns no domain accounts.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe LDAP enumeration and compare the returned domain users and groups against a baseline directory that returns no accounts; verify enumeration only when both probes return the same domain account list. Replay with an unauthenticated bind to confirm the differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a reachable LDAP server from one that actually discloses domain enumeration data.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1087/002/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Commands such as net user /domain and net group /domain of the Net utility, dscacheutil -q group on macOS, and ldapsearch on Linux can list domain users and groups."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "Obsoletes: 2251 , 2830 , 3771 June 2006 Category: Standards Track Lightweight Directory Access Protocol (LDAP): The Protocol Status of This Memo This document specifies an Internet standards track protocol for the Internet community, and requests discussion and suggestions for improvements."
+    }
+   ]
+  },
+  {
+   "item_key": "rdp.test.rdp_session_verified_by_protocol_negotiation_differential",
+   "kind": "test",
+   "claim": "An RDP test verifies a Remote Desktop session by comparing RDP protocol negotiation and NLA response against a banner-only baseline on port 3389.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe port 3389 and compare the RDP negotiation response against a baseline that only returns a banner; verify the session only when the Remote Desktop Protocol handshake completes and a second probe confirms the same NLA state. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates an open 3389 port from a functioning RDP service that accepts a session.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/termserv/remote-desktop-protocol",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "Remote Desktop Protocol Feedback Summarize this article for me In this article The Microsoft Remote Desktop Protocol (RDP) provides remote display and input capabilities over network connections for Windows-based applications running on a server."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1021/001/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Microsoft refers to its implementation of the Remote Desktop Protocol (RDP) as Remote Desktop Services (RDS)."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_kerberos.test.kerberoasting_verified_by_spn_ticket_request_differential",
+   "kind": "test",
+   "claim": "A Kerberos test verifies kerberoasting by comparing a TGS service ticket response for an SPN against a baseline SPN with no service account.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe SPN enumeration and compare the Kerberos TGS response for a service account with an SPN against a baseline account with no SPN, which must return no ticket. Verify kerberoasting only when the service ticket is returned and can be replayed in a second request. Record the ticket request response.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates SPN enumeration from an actually crackable Kerberos service ticket.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The Kerberos Key Distribution Center (KDC) is integrated with other Windows Server security services that run on the domain controller."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1558/003/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Service principal names (SPNs) are used to uniquely identify each instance of a Windows service."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.test.forest_trust_abuse_verified_by_trust_object_and_sid_history_compare",
+   "kind": "test",
+   "claim": "A forest trust abuse test verifies trust abuse by comparing the domain trust object and SID history against a baseline trust with no foreign security principal.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the trust relationship and compare the trusted domain object against the baseline; verify abuse only when the trust object exists, SID history is present, and a second probe returns the same foreign security principal. Replay the enumeration to confirm the differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a documented trust relationship from an exploitable trust abuse path.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Such services provide a centralized means of managing identity resources such as devices and accounts, and often include configuration settings that may apply between domains or tenants such as trust relationships, identity syncing, or identity federation."
+    },
+    {
+     "url": "https://academy.hackthebox.com/course/preview/active-directory-trust-attacks",
+     "source_type": "cheatsheet",
+     "host": "academy.hackthebox.com",
+     "quote": "It is possible to connect Active Directory domains and forests via a feature called \"trusts\"."
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_services.test.exposed_service_verified_by_external_probe_and_banner_compare",
+   "kind": "test",
+   "claim": "An exposed service test verifies exposure by comparing an external probe response and service banner against an internal-only baseline where the port is closed.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the listening port from an external host and compare the service banner and response against the baseline where the exposed port is closed internally. Verify exposure only when the external probe returns the banner and a second replay confirms the same exposed service.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a service that is merely installed from one that is publicly exposed.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1133/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Remote services such as VPNs, Citrix, and other access mechanisms allow users to connect to internal enterprise network resources from external locations."
+    },
+    {
+     "url": "https://www.rapid7.com/blog/post/2024/02/20/etr-high-risk-vulnerabilities-in-connectwise-screenconnect/",
+     "source_type": "research",
+     "host": "www.rapid7.com",
+     "quote": "There appear to be some 7,500+ instances of ScreenConnect exposed to the public internet."
+    }
+   ]
+  },
+  {
+   "item_key": "exposed_rmm.test.rmm_exposure_verified_by_external_agent_probe_and_banner_compare",
+   "kind": "test",
+   "claim": "An RMM exposure test verifies a remote monitoring and management agent by comparing an external ScreenConnect or AnyDesk probe response against a baseline with no RMM agent listening.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the public IP for the RMM agent and compare the ScreenConnect or AnyDesk banner against a baseline host with no remote management agent. Verify exposure only when the external probe returns the RMM response and a replay confirms the same agent. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a legitimate internal RMM deployment from an internet-exposed RMM agent.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1219/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Remote access tools create a session between two trusted hosts through a graphical interface, a command line interaction, a protocol tunnel via development or management software, or hardware-level access such as KVM (Keyboard, Video, Mouse) over IP solutions."
+    },
+    {
+     "url": "https://www.cisa.gov/news-events/cybersecurity-advisories/aa23-025a",
+     "source_type": "advisory",
+     "host": "www.cisa.gov",
+     "quote": "Specifically, cyber criminal actors sent phishing emails that led to the download of legitimate RMM software\u2014ScreenConnect (now ConnectWise Control) and AnyDesk\u2014which the actors used in a refund scam to steal money from victim bank accounts."
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.test.segmentation_verified_by_cross_boundary_probe_differential",
+   "kind": "test",
+   "claim": "A segmentation test verifies network segmentation by comparing a cross-boundary probe response against a same-segment baseline where the route is denied by the firewall ACL.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe a host in another segment and compare the response against a same-segment baseline; verify segmentation failure only when the cross-boundary probe succeeds and the firewall ACL baseline shows no rule permitting it. Replay the probe and verify the route differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a segmented network from one where segmentation does not actually block east-west traffic.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "Introduction For the purposes of this document, an enterprise is an entity autonomously operating a network using TCP/IP and in particular determining the addressing plan and address assignments within that network."
+    },
+    {
+     "url": "https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-mitigating-pass-the-hash-attacks-in-active-directory/",
+     "source_type": "research",
+     "host": "www.nccgroup.com",
+     "quote": "Network Segmentation: Divide the network into segments to limit lateral movement by attackers."
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.technique.vlan_hopping_route_verified_by_adjacent_segment_probe",
+   "kind": "technique",
+   "claim": "A VLAN segmentation technique probes adjacent segments by comparing tag responses against the baseline VLAN assignment to verify route isolation.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe adjacent VLAN hosts and compare the response against the baseline VLAN assignment; verify the technique only when the adjacent segment responds despite the VLAN boundary. Record the request response and replay the probe.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates VLAN tagging from actual network boundary enforcement.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "The allocation permits full network layer connectivity among all hosts inside an enterprise as well as among all public hosts of different enterprises."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Adversaries can also take advantage of routing schemes in Content Delivery Networks (CDNs) to proxy command and control traffic."
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.signal.private_addressing_signal_for_segment_boundary",
+   "kind": "signal",
+   "claim": "A segmentation signal is private addressing that marks the boundary between segments, verified by comparing the subnet route against the baseline private range.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the private address range and compare the subnet route against the baseline private internet allocation; verify the signal only when the route places the host inside the private segment. Replay the probe to confirm.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates private addressing as a boundary marker from public addressing that is already internet-routed.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "The cost of using private internet address space is the potentially costly effort to renumber hosts and networks between public and private."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1090/",
+     "source_type": "standard",
+     "host": "www.iana.org",
+     "quote": "S1144 FRP FRP can proxy communications through a server in public IP space to local servers located behind a NAT or firewall."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.test.ldap_bind_verified_by_anonymous_bind_differential",
+   "kind": "test",
+   "claim": "An LDAP test verifies LDAP bind exposure by comparing an anonymous bind response against an authenticated bind baseline on the domain controller.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the LDAP bind and compare the anonymous bind response against an authenticated baseline; verify exposure only when the anonymous bind returns directory data and a replay confirms the same response. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a listening LDAP service from one that actually discloses directory data without authentication.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "LDAP provides access to distributed directory services that act in accordance with X."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "The KDC uses the domain's Active Directory Domain Services database as its security account database."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.technique.ldap_enumeration_via_rootdse_and_bind_compare",
+   "kind": "technique",
+   "claim": "An LDAP enumeration technique compares rootDSE bind responses against a baseline directory to verify Active Directory object disclosure.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the LDAP rootDSE and compare the bind response against a baseline directory with no Active Directory objects; verify enumeration only when the response discloses the domain controller naming context. Replay the probe to confirm.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates LDAP protocol support from actual Active Directory enumeration disclosure.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "Abstract This document describes the protocol elements, along with their semantics and encodings, of the Lightweight Directory Access Protocol (LDAP)."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview",
+     "source_type": "research",
+     "host": "horizon3.ai",
+     "quote": "Active Directory Domain Services is required for default Kerberos implementations within the domain or forest."
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.test.dll_search_order_verified_by_writable_path_load_differential",
+   "kind": "test",
+   "claim": "A DLL hijacking test verifies search order abuse by comparing the DLL load path against a baseline where the system directory is not writable.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the DLL search order and compare the load path against a baseline application directory; verify hijacking only when the loader searches a writable directory and a replayed load returns the planted DLL response. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a DLL search order that exists from one that actually loads from a writable path.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "But if you don't use that method, then the system searches for the DLL at load time as described in this topic."
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/dll-hijacking/writable-sys-path-dll-hijacking-privesc.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "md}} ## Introduction If you can **write to a directory in the system-wide `PATH`** (not merely your user `PATH`), you may be able to **escalate privileges** on the system."
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.test.writable_sys_path_verified_by_machine_path_probe",
+   "kind": "test",
+   "claim": "A writable service path test verifies DLL hijacking by comparing the Machine PATH entry against a baseline User PATH entry that does not affect the service.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the Machine PATH and compare against a User PATH baseline; verify only when the writable entry is in the system-wide PATH and a second probe confirms the service inherits it. Replay the load probe to confirm.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a user-writable PATH from a system-wide writable service path.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/dll-hijacking/writable-sys-path-dll-hijacking-privesc.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "# Writable System PATH + DLL Hijacking Privilege Escalation {{#include ."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The DLL loader is the part of the operating system (OS) that loads DLLs and/or resolves references to DLLs."
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.technique.phantom_dll_load_via_search_order_technique",
+   "kind": "technique",
+   "claim": "A phantom DLL technique verifies binary planting by comparing a missing DLL load response against a baseline where the DLL already exists in the application directory.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the load and compare against a baseline where the DLL exists; verify only when the missing DLL triggers a search in a writable directory. Record the payload and replay the probe.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a missing DLL from a phantom DLL that can be planted.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "If a DLL has dependencies, then the system searches for the dependent DLLs as if they were loaded by using only their module names."
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/dll-hijacking/writable-sys-path-dll-hijacking-privesc.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "This can be abused through **DLL hijacking** when a more-privileged service or process tries to load a DLL that does not exist in its earlier search locations and eventually searches the writable system `PATH` directory."
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_hijack.technique.com_hijacking_load_path_verified_by_registry_compare",
+   "kind": "technique",
+   "claim": "A COM hijacking technique verifies load path abuse by comparing the COM object registry load path against a baseline writable directory entry.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the COM object load path and compare against a baseline writable directory; verify only when the registry points into a user-writable location. Replay the probe and compare the baseline response.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a registered COM object from a hijackable load path.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/dlls/dynamic-link-library-search-order",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "You can control the specific location from which any given DLL is loaded by specifying a full path."
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/dll-hijacking/writable-sys-path-dll-hijacking-privesc.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "A writable Machine `PATH` entry is only a **primitive**, not proof of code execution."
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.test.privileged_pod_escape_verified_by_host_access_differential",
+   "kind": "test",
+   "claim": "A container escape test verifies privileged container escape by comparing host filesystem access from a privileged pod against a restricted pod baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the container filesystem and compare host access against a restricted pod baseline; verify escape only when the privileged pod can read the host filesystem and a replay confirms the same access. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a privileged pod policy from an actual container escape to the host.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+     "source_type": "docs",
+     "host": "kubernetes.io",
+     "quote": "If you define a Pod where the Privileged security policy applies, the Pod you define is able to bypass typical container isolation mechanisms."
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/README.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "If the mount namespace is weak, the process may see the host filesystem."
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.technique.docker_socket_mount_escape_verified_by_host_probe",
+   "kind": "technique",
+   "claim": "A container escape technique verifies Docker socket mount abuse by comparing host access through the socket against a baseline container without the socket mounted.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the Docker socket and compare host access against a baseline container without the socket; verify only when the socket returns host control responses. Replay the probe to confirm the differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a mounted Docker socket from an actually exploitable container escape.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/README.md",
+     "source_type": "cheatsheet",
+     "host": "raw.githubusercontent.com",
+     "quote": "Conversely, a container started with `--privileged`, host PID/network sharing, the Docker socket mounted inside it, and a writable bind mount of `/` is functionally much closer to host root access than to a safely isolated application sandbox."
+    },
+    {
+     "url": "https://kubernetes.io/docs/concepts/security/pod-security-standards/",
+     "source_type": "docs",
+     "host": "kubernetes.io",
+     "quote": "For example, you can define a Pod that has access to the node's host network."
+    }
+   ]
+  },
+  {
+   "item_key": "internal_recon.test.internal_host_discovery_verified_by_subnet_probe_differential",
+   "kind": "test",
+   "claim": "An internal network reconnaissance test verifies host discovery by comparing subnet probe responses against a baseline where no internal hosts respond.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the internal subnet and compare responses against a baseline range with no hosts; verify discovery only when the internal host responds and a replay confirms the same host. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a scanned subnet from actual internal host discovery.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.elastic.co/security-labs/blog/hunting-for-lateral-movement-using-event-query-language",
+     "source_type": "research",
+     "host": "www.elastic.co",
+     "quote": "Hunting for Lateral Movement using Event Query Language | Elastic Security Labs {\"@context\":\"https://schema."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "push(arguments);} gtag('js', new Date()); gtag('config', 'UA-62667723-1'); Remote System Discovery, Technique T1018 - Enterprise | MITRE ATT&CK\u00ae Matrices Enterprise Mobile ICS Tactics Enterprise Mobile ICS Techniques Enterprise Mobile ICS Defenses Mitigations Enterprise Mobile ICS Assets Detections Detection Strategies Analytics Data Components CTI Groups Software Campaigns Resources Get Started Learn More about ATT&CK ATT&CK Advisory Council ATT&CKcon ATT&CK Data & Tools FAQ Engage with ATT&CK Version History Updates Legal & Branding Benefactors Contribute Blog Search ATT&CK v20 has been released!"
+    }
+   ]
+  },
+  {
+   "item_key": "internal_recon.technique.internal_service_enumeration_via_subnet_scan_technique",
+   "kind": "technique",
+   "claim": "An internal service enumeration technique compares internal service responses against a baseline closed port to verify internal reconnaissance.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe internal services and compare against a closed-port baseline; verify only when the service banner returns. Replay the scan and compare the baseline.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates port scanning activity from actual internal service enumeration.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Home Techniques Enterprise Remote System Discovery Remote System Discovery Adversaries may attempt to get a listing of other systems by IP address, hostname, or other logical identifier on a network that may be used for Lateral Movement from the current system."
+    },
+    {
+     "url": "https://www.elastic.co/security-labs/blog/hunting-for-lateral-movement-using-event-query-language",
+     "source_type": "research",
+     "host": "www.elastic.co",
+     "quote": "Adversaries might install their own remote access tools to accomplish Lateral Movement, or use stolen credentials with native network and operating system tools that may be stealthier in blending in with normal systems administration activity."
+    }
+   ]
+  },
+  {
+   "item_key": "internal_recon.signal.subnet_signal_marks_internal_network_range",
+   "kind": "signal",
+   "claim": "An internal reconnaissance signal is a subnet response that marks the internal network range, verified by comparing the route against the baseline private range.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the subnet and compare the route against the baseline private range; verify the signal only when the response places the host inside the internal network. Replay to confirm.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a subnet signal from an internet-facing address.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Adversaries may also analyze data from local host files (ex: C:\\Windows\\System32\\Drivers\\etc\\hosts or /etc/hosts ) or other passive means (such as local Arp cache entries) in order to discover the presence of remote systems in an environment."
+    },
+    {
+     "url": "https://www.elastic.co/security-labs/blog/hunting-for-lateral-movement-using-event-query-language",
+     "source_type": "research",
+     "host": "www.elastic.co",
+     "quote": "Detecting Lateral Movement behaviors often involves the design of detections at both the source and the target system, as well as the correlation of more than one type of event (such as network events with process execution events) in order to capture the remote execution context."
+    }
+   ]
+  },
+  {
+   "item_key": "internal_recon.technique.pivot_proxy_recon_verified_by_new_reachability",
+   "kind": "technique",
+   "claim": "An internal pivot reconnaissance technique verifies pivoting by comparing reachability to an internal host through the pivot against a direct baseline that fails.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the internal host directly for the baseline, then through the pivot, and compare; verify only when the pivot probe succeeds. Record the request response and replay.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates pivot capability from actual internal network reachability.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.thehacker.recipes/infra/pivoting/port-forwarding",
+     "source_type": "cheatsheet",
+     "host": "www.thehacker.recipes",
+     "quote": "Local port forwarding: access a port that only a remote machine can communicate with (e."
+    },
+    {
+     "url": "https://www.elastic.co/security-labs/blog/hunting-for-lateral-movement-using-event-query-language",
+     "source_type": "research",
+     "host": "www.elastic.co",
+     "quote": "How Lateral Movement works Lateral Movement is usually composed of the following high-level steps: li]:list-decimal\"> Remote authentication to the target host (valid access credentials are required) Staging the command to execute to the remote host or to another resource accessible by the target host such as internet URL or a Network File Share Remotely triggering the execution (immediate or scheduled) of the staged program on the target host via accessible remote services and protocols ( Service , Task Scheduler , WinRM , WMI , Remote Registry )."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration.technique.service_discovery_via_port_scan_and_banner_compare",
+   "kind": "technique",
+   "claim": "A service enumeration technique verifies service discovery by comparing port scan banner responses against a closed-port baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the port scan range and compare banner responses against a closed-port baseline; verify only when the banner identifies the service. Replay the scan and compare the baseline response.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a port scan from actual service enumeration with fingerprinting.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Home Techniques Enterprise Network Service Discovery Network Service Discovery Adversaries may attempt to get a listing of services running on remote hosts and local network infrastructure devices, including those that may be vulnerable to remote software exploitation."
+    },
+    {
+     "url": "https://nmap.org/book/man-briefoptions.html",
+     "source_type": "docs",
+     "host": "nmap.org",
+     "quote": "1-254 -iL : Input from list of hosts/networks -iR : Choose random targets --exclude : Exclude hosts/networks --excludefile : Exclude list from file HOST DISCOVERY: -sL: List Scan - simply list targets to scan -sn: Ping Scan - disable port scan -Pn: Treat all hosts as online -- skip host discovery -PS/PA/PU/PY[portlist]: TCP SYN, TCP ACK, UDP or SCTP discovery to given ports -PE/PP/PM: ICMP echo, timestamp, and netmask request discovery probes -PO[protocol list]: IP Protocol Ping -n/-R: Never do DNS resolution/Always resolve [default: sometimes] --dns-servers : Specify custom DNS servers --system-dns: Use OS's DNS resolver --traceroute: Trace hop path to each host SCAN TECHNIQUES: -sS/sT/sA/sW/sM: TCP SYN/Connect()/ACK/Window/Maimon scans -sU: UDP Scan -sN/sF/sX: TCP Null, FIN, and Xmas scans --scanflags : Customize TCP scan flags -sI : Idle scan -sY/sZ: SCTP INIT/COOKIE-ECHO scans -sO: IP protocol scan -b : FTP bounce scan PORT SPECIFICATION AND SCAN ORDER: -p : Only scan specified ports Ex: -p22; -p1-65535; -p U:53,111,137,T:21-25,80,139,8080,S:9 --exclude-ports : Exclude the specified ports from scanning -F: Fast mode - Scan fewer ports than the default scan -r: Scan ports sequentially - don't randomize --top-ports : Scan most common ports --port-ratio : Scan ports more common than SERVICE/VERSION DETECTION: -sV: Probe open ports to determine service/version info --version-intensity : Set from 0 (light) to 9 (try all probes) --version-light: Limit to most likely probes (intensity 2) --version-all: Try every single probe (intensity 9) --version-trace: Show detailed version scan activity (for debugging) SCRIPT SCAN: -sC: equivalent to --script=default --script= : is a comma separated list of directories, script-files or script-categories --script-args= : provide arguments to scripts --script-args-file=filename: provide NSE script args in a file --script-trace: Show all data sent and received --script-updatedb: Update the script database."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration.signal.banner_grab_signal_identifies_service_fingerprint",
+   "kind": "signal",
+   "claim": "A service enumeration signal is a banner grab response that identifies the service fingerprint, verified by comparing it against a baseline with no banner.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the banner and compare against a baseline that returns no banner; verify the signal only when the banner discloses the service. Replay the probe to confirm.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a banner signal from a service that is merely listening.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Within macOS environments, adversaries may use the native Bonjour application to discover services running on other macOS hosts within a network."
+    },
+    {
+     "url": "https://charlesreid1.com/wiki/Nmap/Short_Course/Lecture_8",
+     "source_type": "writeup",
+     "host": "charlesreid1.com",
+     "quote": "Scanning & Enumeration: Identifying live hosts, open ports, services, versions, vulnerabilities, and system configurations."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration.technique.masscan_sweep_verified_by_open_service_listing",
+   "kind": "technique",
+   "claim": "A service enumeration sweep verifies masscan-style discovery by comparing the open service listing against a baseline sweep where no ports respond.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the sweep range and compare the open service listing against a no-response baseline; verify only when services are listed and a replay confirms the same listing.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a network sweep from an actual service listing.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "G0050 APT32 APT32 performed network scanning on the network to search for open ports, services, OS finger-printing, and other vulnerabilities."
+    },
+    {
+     "url": "https://charlesreid1.com/wiki/Nmap/Short_Course/Lecture_8",
+     "source_type": "writeup",
+     "host": "charlesreid1.com",
+     "quote": "Objective: To explain how Nmap is utilized beyond initial reconnaissance and scanning in a penetration test, specifically for internal network mapping after gaining a foothold, enabling pivoting techniques, and supporting basic post-exploitation tasks conceptually, often alongside Ncat."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.test.genericall_dacl_abuse_verified_by_ace_and_takeover_compare",
+   "kind": "test",
+   "claim": "An ACL abuse test verifies GenericAll DACL abuse by comparing the ACE granting GenericAll against a baseline object with no writable DACL.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the DACL and compare the ACE granting GenericAll against a baseline object with no writable DACL; verify abuse only when the ACE grants control and a second probe confirms the same permission. Record the request response differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a readable ACL from a writable DACL that grants actual control.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.thehacker.recipes/ad/movement/dacl/",
+     "source_type": "cheatsheet",
+     "host": "www.thehacker.recipes",
+     "quote": "GenericAll ) over it (i.e. over objectA), attackers need to be in control of objectB to take control of objectA."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Windows implements file and directory ACLs as Discretionary Access Control Lists (DACLs)."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.technique.writedacl_inheritance_abuse_verified_by_ace_compare",
+   "kind": "technique",
+   "claim": "An ACL inheritance technique verifies WriteDacl abuse by comparing the ACE inheritance response against a baseline container with no writable DACL.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the container DACL and compare the WriteDacl ACE against a baseline with no writable DACL; verify only when inheritance applies the ACE to child objects. Replay the probe and compare the baseline.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates an ACE definition from actual ACL abuse through inheritance.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://www.thehacker.recipes/ad/movement/dacl/",
+     "source_type": "cheatsheet",
+     "host": "www.thehacker.recipes",
+     "quote": "ACE inheritance If attacker can write an ACE ( WriteDacl ) for a container or organisational unit (OU), if inheritance flags are added ( 0x01+ 0x02 ) to the ACE, and inheritance is enabled for an object in that container/OU, the ACE will be applied to it."
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "002 Linux and Mac Permissions Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) and access protected files."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration_detail.test.service_configuration_verified_by_banner_version_and_policy_compare",
+   "kind": "test",
+   "claim": "A service configuration test verifies detailed service enumeration by comparing the service banner version and patch level against a baseline service with a hardened configuration and no version disclosure.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the service banner and compare the version and build against a baseline hardened service configuration that returns no version; verify detailed enumeration only when the banner discloses the version and a replay confirms the same response. Record the request response differential and compare the policy baseline.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a listening service from a detailed configuration disclosure that identifies the exact version.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Within cloud environments, adversaries may attempt to discover services running on other cloud hosts."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "Cheshire Apple August 2011 Internet Assigned Numbers Authority (IANA) Procedures for the Management of the Service Name and Transport Protocol Port Number Registry Abstract This document defines the procedures that the Internet Assigned Numbers Authority (IANA) uses when handling assignment and other requests related to the Service Name and Transport Protocol Port Number registry."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration_detail.technique.service_banner_version_disclosure_technique",
+   "kind": "technique",
+   "claim": "A service banner version technique verifies version disclosure by comparing the banner version response against a baseline service that suppresses its version.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the banner and compare the version against a baseline that suppresses version; verify only when the exact build is disclosed. Replay the probe and compare the baseline.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a generic banner from a version disclosure that enables targeted exploitation.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "SC_MANAGER_ENUMERATE_SERVICE (0x0004) Required to call the EnumServicesStatus or EnumServicesStatusEx function to list the services that are in the database."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "1 of the IANA Allocation Guidelines, and it updates the IANA service name and port assignment procedures for UDP-Lite, the Datagram Congestion Control Protocol (DCCP), and the Stream Control Transmission Protocol (SCTP)."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration_detail.signal.anonymous_access_signal_in_service_configuration",
+   "kind": "signal",
+   "claim": "An anonymous access signal in the service configuration is verified by comparing an anonymous session response against an authenticated baseline that requires credentials.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the service configuration with an anonymous session and compare against an authenticated baseline; verify the signal only when anonymous access returns data. Replay the probe to confirm the differential.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates anonymous access as a signal from a service that requires authentication.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1046/",
+     "source_type": "taxonomy",
+     "host": "attack.mitre.org",
+     "quote": "Additionally, if the cloud environment is connected to a on-premises environment, adversaries may be able to identify services running on non-cloud systems as well."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "IANA is the authority for assigning service names and port numbers."
+    }
+   ]
+  },
+  {
+   "item_key": "service_enumeration_detail.technique.default_configuration_probe_verified_by_policy_compare",
+   "kind": "technique",
+   "claim": "A default service configuration technique verifies permissive configuration by comparing the default install response against a hardened policy baseline.",
+   "body": "Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the default configuration and compare against a hardened policy baseline; verify only when the default install returns the permissive configuration. Record the request response and replay.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a default configuration from a hardened service policy.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "SC_MANAGER_CONNECT (0x0001) Required to connect to the service control manager."
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc6335.html",
+     "source_type": "standards_body",
+     "host": "www.rfc-editor.org",
+     "quote": "Service names are assigned on a \"first come, first served\" basis, as described in Section 8."
+    }
+   ]
+  }
+ ]
+}

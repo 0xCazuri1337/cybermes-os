@@ -205,13 +205,14 @@ def _resolve_skill_paths(scenario: str, mode: str) -> list[str]:
         candidates.append(line)
 
     usable: list[str] = []
+    root_resolved = ROOT.resolve(strict=False)
     for candidate in candidates:
         relative = Path(candidate)
         if relative.is_absolute() or ".." in relative.parts:
             continue
         resolved = (ROOT / relative).resolve()
         try:
-            resolved.relative_to(ROOT)
+            resolved.relative_to(root_resolved)
         except ValueError:
             continue
         if resolved.is_file():
@@ -308,7 +309,7 @@ def _load_or_bootstrap_session(
             "target": target,
             "active_target_access": False,
             "validation_only": True,
-            "workspace": workspace.relative_to(ROOT).as_posix(),
+            "workspace": workspace.relative_to(ROOT.resolve(strict=False)).as_posix(),
         },
     }
     _atomic_write_json(session_path, record)
@@ -425,7 +426,7 @@ def run_preflight(args: argparse.Namespace) -> int:
             "target": target,
             "scenario": args.scenario,
             "mode": args.mode,
-            "workspace": workspace.relative_to(ROOT).as_posix(),
+            "workspace": workspace.relative_to(ROOT.resolve(strict=False)).as_posix(),
             "resolved_skill_paths": skill_paths,
             "dispatch_plan": dispatch_plan,
             "warnings": warnings,

@@ -46,6 +46,12 @@ Exploitation of edge appliances commonly begins with a request for a static admi
 
 *Disproof:* If the appliance never served that asset path, or the same requests occur steadily from stable client infrastructure with no subsequent exploitation, the traffic is ordinary client behaviour.
 
+**A convincing observation for this class is: A server MUST generate a Content-Length field with a value of "0" if no payload body is to be sent in the response.**
+
+Derived from open_redirect.auto.t.f25977d9, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.
+
+*Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (open_redirect.auto.t.f25977d9) states the full boundary.
+
 **CWE-444 (Inconsistent Interpretation of HTTP Requests, aka 'HTTP Request/Response Smuggling') is the canonical weakness describing how a malformed or unexpected HTTP message can be interpreted differently by the client/server than by intermediary HTTP agents such as load balancers, reverse proxies, web caching proxies, and application firewalls, letting an adversary smuggle a message to the client/server without the intermediary being aware of it.**
 
 HTTP requests or responses (messages) can be malformed or unexpected in ways that cause web servers or clients to interpret the messages in different ways than intermediary HTTP agents such as load balancers, reverse proxies, web caching proxies, application firewalls, etc. For example, an adversary may be able to add duplicate or different header fields that a client or server might interpret as one set of messages, whereas the intermediary might interpret the same sequence of bytes as a different set of messages. The inconsistent parsing and interpretation of messages can allow the adversary to smuggle a message to the client/server without the intermediary being aware of it. This weakness is usually the result of the usage of outdated or incompatible HTTP protocol versions in the HTTP agents. Modern frameworks also expand the attack surface through protocol downgrades (HTTP/2 to HTTP/1.1), cleartext HTTP/2 (H2C) upgrades, header normalization mismatches, and connection reuse across protocol boundaries.
@@ -65,6 +71,14 @@ Derived from smuggling.fp_rule.auto.derived, which states the boundary for this 
 *Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (smuggling.fp_rule.auto.derived) states the full boundary.
 
 ## Exploitation
+
+**This component was vulnerable to this request smuggling attack, which could enable modifying request headers and/or URL sent to customer origins.**
+
+ss HTTP / 1.1 // 
+ Host : victim . example . com 
+ Thus, the smuggled request could inject headers and its URL into a subsequent valid request sent on the same connection to a Pingora reverse proxy service. CDN request smuggling and hijacking On April 11, 2025, Cloudflare was in the process of rolling out a Pingora proxy component with caching support enabled to a subset of CDN free plan traffic. This component was vulnerable to this request smuggling attack, which could enable modifying request headers and/or URL sent to customer origins. As previously noted, the security researcher reported that they were also able to cause visitors to Cloudflare sites to make subsequent requests to their own malicious origin and observe which site URLs the visitor was originally attempting to access. During our investigation, Cloudflare found that certain origin servers would be susceptible to this secondary attack effect. The smuggled request i
+
+*Disproof:* Refuted when the Pingora component rejects the smuggled request or does not modify the URL and headers sent to the customer origin. Settle it by sending a smuggled request with an injected header and comparing the origin-bound request; if headers and URL arrive unchanged, the component is not vulnerable to this smuggling path.
 
 **The three canonical attack orientations are CL.TE (front-end uses Content-Length, back-end uses Transfer-Encoding), TE.CL (front-end uses Transfer-Encoding, back-end uses Content-Length), and TE.TE (both support Transfer-Encoding but one is induced not to process it).**
 
@@ -141,29 +155,6 @@ or this page to function normally.
  Keeping the HTML size to ~1KB. Easy for payload
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“It basically enables you to hide a payload in plain sight.”) does not occur under a test that isolates that control.
-
-**It does not indicate successful exploitation on patched devices.**
-
-dating and patching will not remove access for attackers that have already established persistence within a compromise the network. 
- As of Sept. 27, 2026, Palo Alto Networks Cortex Xpanse has identified the presence of 50,277 exposed instances potentially vulnerable to these CVEs based on our telemetry. 
- Unit 42 Managed Threat Hunting Queries 
- This query looks for CVE-2026-88771 log poisoning. It does not indicate successful exploitation on patched devices. Unpatched devices will lead to execution if this log poisoning is present on a system. 
-
- 
- 
- 
- 
- 
- 
-dataset = citrix_adc_raw 
- 
-| filter _raw_log contains "pitboss" 
- 
-| alter log_type = arrayindex(regextract(_raw_log, " ]+>(?:[A-Za-z]{3}[ ]+[0-9]{1,2}[ ]+|[ ]+[0-9]{2}/[0-9]{2}/[0-9]{4}:)[0-9]{2}:[0-9]{2}:[0-9]{2}.+default ([\w]+)"), 0), 
- 
-log_sub_type = arrayindex(regextract(_raw_log, " ]+>(?:
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "It does not indicate successful exploitation on patched devices.".
 
 **It does not indicate successful exploitation on patched devices.**
 
@@ -466,6 +457,24 @@ Write-up provenance: zweilosec/htb-writeups :: linux-machines/hard/quick-write-u
 
 *Disproof:* Refuted when a front end rejects ambiguous framing outright, or when both hops agree on message boundaries for the same request, leaving no request to smuggle.
 
+**** When a front end treats `Content-Length: 0` (or an early `100 Continue` response) as “body is empty” while the back end still reads `Content-Length` bytes (or vice versa), a 0.CL or CL.0 desync hides a smuggled request even on stacks that correctly reject conflicting `Content-Length`+`Transfer-Encoding` pairs.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: M1 — 0.CL / CL.0 desync via `Expect: 100-continue` (Kettle, Black Hat 2025)
+
+*Disproof:* ** If sending `Expect: 100-continue` with `Content-Length: 0` and a body always yields a clean `100`/`400` and no second response on the connection, and a 0.CL probe produces identical responses to the baseline for the same connection reuse, there is no 0.CL/CL.0 desync at that hop.
+
+**** An intermediary that accepts an h2c Upgrade request from the client but forwards it downstream as a plain HTTP/1.1 request (stripping or mishandling `Connection`/`Upgrade`/`HTTP2-Settings`) lets an attacker smuggle a second request inside the upgrade body that a strict H2 parser would have rejected.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: M2 — h2c `Upgrade` smuggling (upgrade request smuggled as HTTP/1.1 `Connection: Upgrade` + `Upgrade: h2c`)
+
+*Disproof:* ** If every Upgrade request is either rejected or completed downstream as a real HTTP/2 upgrade (backend sees `HTTP2-Settings` / PREFACE and no smuggled body executed), and a downgraded smuggled body produces no poisoned second response on connection reuse, there is no h2c Upgrade smuggling at that hop.
+
+**** A back end that rejects obfuscated `Transfer-Encoding` headers but a front end that normalises chunk extensions (e.g. `Transfer-Encoding: chunked; x=`) differently can still be desynchronised; this survived fixes that block simple TE obfuscations like `Transfer-Encoding :`, tab/space variants, and duplicate TE headers alone.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: M3 — Chunk-extension / TE-obfuscation desync (2024–2025 weaponised variants)
+
+*Disproof:* ** If refusals are identical for chunk-extension probes and for the classic TE-obfuscation set (same 400, no second response on reused connection), and both hops resolve the same body boundary for chunk-extended messages, there is no chunk-extension differential.
+
 ## Variations
 
 **A Transfer-Encoding whose final coding is not chunked makes the message body length underivable, so a front-end that only special-cases the literal value chunked can be pushed into framing with a different layer than the back-end uses.**
@@ -503,6 +512,12 @@ A request carrying Transfer-Encoding: gzip can desynchronise a chain even with n
 HackTricks reference: HTTP Request Smuggling / HTTP Desync Attack (pentesting-web/http-request-smuggling/README.md)
 
 *Disproof:* Refuted if both hops reject the gzip-coded message identically with a 400 for attacker and victim alike, or if the intermediary strips the encoding and the back end sees clean framing.
+
+**HTTP request smuggling TE.CL is a variant where a Transfer-Encoding header that the front server ignores causes the back server to treat a body as a new request.**
+
+Mechanism: TE.CL smuggling makes the front server forward a body that the back server treats as a new request, poisoning the connection for the next user. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when both servers agree on the request boundary and the next request on the connection returns its own correct response.
 
 ## Technology / Framework Considerations
 
@@ -557,6 +572,33 @@ Required before treating this as a finding: capture the response that demonstrat
 The observation is a tiny HTML attachment that appears inert to mail and web filters, contains an encoded blob, and reconstructs a payload client-side, which is filed under smuggling because the payload crosses a boundary unseen by the filter. It is a different class. HTML smuggling operates entirely inside one browser and one origin: the sender hid the payload inside image polyglots, called the PNG or GIF files from remote so the HTML stays small, and added dynamic XOR encryption to the payloads hidden inside the image. No intermediary parses two conflicting request framings. HTTP request smuggling is a disagreement between a front-end and back-end HTTP parser over where one request ends and the next begins; a real instance looks like a server whose REST parser incorrectly handles pipelined HTTP requests, which allows successive requests to overwrite the previously parsed HTTP method, URL and body, and is filed as inconsistent interpretation of HTTP requests (CWE-444). The distinguishing test is where the payload boundary is drawn: for HTML smuggling, one request and one response, and the payload materializes in the DOM; for smuggling, two requests where the victim's request is prefixed to or swallowed by the attacker's. Classify on the parser disagreement, not on the payload being hidden.
 
 *Disproof:* A replayed pair of requests with conflicting Content-Length and Transfer-Encoding framing makes the back-end serve the second request under the first request's connection, showing two HTTP parsers disagreeing rather than a single client-side reconstruction.
+**Hypothesis:** Request smuggling is prevented by using HTTP/2 end to end and disabling HTTP downgrading if possible; making the front-end server normalize ambiguous requests and the back-end server reject any that remain, closing the TCP connection in the process; and never assuming that requests will not have a body.
+- Invalidated by: Refuted if an authoritative source shows that request tunnelling attacks can bypass these controls, e.g., by keeping the front-end and back-end on separate connections so that request smuggling still reaches the back-end despite HTTP/2 end-to-end and connection-reuse disabled.
+- **Rejection rule:** Request smuggling is prevented by using HTTP/2 end to end and disabling HTTP downgrading if possible; making the front-end server normalize ambiguous requests and the back-end server reject any that remain, closing the TCP connection in the process; and never assuming that requests will not have a body.
+
+**Hypothesis:** Concluding that a front-end and back-end disagree because one accepts and one drops a malformed header is a false positive unless the request was actually forwarded, since a dropped header at the edge never reaches the tier whose behaviour you are comparing.
+- Invalidated by: It IS a real disagreement if the header demonstrably reaches the back-end - present in the origin's received headers or honoured as a distinct parameter there - and is simultaneously ignored, dropped, or treated as a duplicate by the front-end. Capture both hops or read both logs; if the header exists in only one, the layers never disagreed, and the header-name variant of this finding should be discarded rather than reported.
+- **Rejection rule:** Concluding that a front-end and back-end disagree because one accepts and one drops a malformed header is a false positive unless the request was actually forwarded, since a dropped header at the edge never reaches the tier whose behaviour you are comparing.
+
+**Hypothesis:** A roughly 1KB HTML file that downloads an image polyglot and reconstructs an XOR-obfuscated payload in the browser is HTML smuggling, not HTTP request smuggling; smuggling requires two HTTP parsers to disagree on message boundaries.
+- Invalidated by: A replayed pair of requests with conflicting Content-Length and Transfer-Encoding framing makes the back-end serve the second request under the first request's connection, showing two HTTP parsers disagreeing rather than a single client-side reconstruction.
+- **Rejection rule:** A roughly 1KB HTML file that downloads an image polyglot and reconstructs an XOR-obfuscated payload in the browser is HTML smuggling, not HTTP request smuggling; smuggling requires two HTTP parsers to disagree on message boundaries.
+
+**Hypothesis:** A 400 on a request with both Content-Length and Transfer-Encoding proves desync
+- Invalidated by: the clean request and the conflicting request each received their own correct response, so the front end rejected the conflict and no second request was queued
+- **Rejection rule:** a spec-mandated 400 on conflicting framing is a negative control, not desync; desync requires a later request to receive a response it did not ask for
+
+**Hypothesis:** A slow response after a malformed header proves front-end/back-end disagreement
+- Invalidated by: both completed in the same time and the following response matched its own request, so the delay was ordinary latency and no queue poisoning occurred
+- **Rejection rule:** timing alone is not desync; require a response that belongs to a different request than the one that triggered it before claiming smuggling
+
+**Hypothesis:** Two Transfer-Encoding headers that are both accepted prove TE.TE smuggling
+- Invalidated by: the back end executed only the first request in both cases and the second request never appeared in the access log, so no desync occurred
+- **Rejection rule:** header acceptance is not desync; TE.TE requires a second request to be parsed by one layer and not the other, which only a queued-response mismatch proves
+
+**Hypothesis:** A different status code through a proxy proves the proxy and origin frame differently
+- Invalidated by: the direct and proxied responses matched and the subsequent request received its own response, so the layers framed the request identically
+- **Rejection rule:** a status difference across hops is not framing disagreement; require a queued response mismatch on a shared connection to prove different framing
 
 ## Validation
 
@@ -572,11 +614,23 @@ When a probable request smuggling vulnerability has been detected, you can obtai
 
 *Disproof:* Refuted if an authoritative source shows the differential-response test is unreliable, e.g., when the back-end shares a single connection with other users or receives many requests simultaneously, producing false negatives that mask the vulnerability.
 
+**A request smuggling test is proven when an intermediary does not interpret malformed HTTP requests consistently, because the front and back ends desync on the smuggled request.**
+
+Test procedure: record the response for a well-formed request as the baseline, then send a malformed request with conflicting length headers and compare the response against the baseline and against a rejected malformed request as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A desynced response for the malformed request that differs from the baseline proves inconsistent interpretation.
+
+*Disproof:* Refuted when the malformed request is rejected and the response matches the baseline, so no desync occurred. The distinguishing check is the malformed response versus the baseline.
+
 **An invalid or duplicated Content-Length with no Transfer-Encoding is an unrecoverable framing error that must yield 400, so a 400 on that probe confirms the endpoint's framing validation and closes off the CL.CL variant there.**
 
 RFC 9112 gives the recipient no discretion in this case: a message with no Transfer-Encoding and an invalid Content-Length has invalid framing and must be treated as an unrecoverable error, with a 400 for requests and a connection teardown for responses received by a proxy. That makes it a useful low-noise control in a test sequence - it tells you whether the tier you are probing validates framing at all, before you move to the ambiguous cases. It also keeps a report honest: if the endpoint answers 400 on a plain invalid Content-Length, a claim that it will forward conflicting framing downstream needs its own evidence, because the same validation layer would likely have caught it.
 
 *Disproof:* It is a real finding if the tier accepts the invalid Content-Length and forwards the message with the value intact, because that is precisely the precondition for the two-Content-Length variant. Note the spec's exception: a value that parses as a comma-separated list where every element is valid and all are identical is processed as that single value, so a probe using a consistent list is not invalid framing and a 400 there means something else - retry with a genuinely conflicting list before concluding.
+
+**HTTP request smuggling CL.TE is proved by sending a request with conflicting Content-Length and Transfer-Encoding headers and observing a second request response in the same connection.**
+
+Mechanism: request smuggling with CL.TE uses conflicting length headers, so the front and back servers disagree on request boundaries and a second response appears. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the conflicting headers are rejected with 400 and only one response is returned for the connection.
 
 **RFC 9113 makes an HTTP/2 message carrying connection-specific headers such as transfer-encoding or upgrade malformed and requires Content-Length to equal the sum of DATA frame payloads, so a downgrade hop that tolerates these is where H2-to-H1 smuggling hides.**
 
@@ -608,12 +662,23 @@ Not yet researched.
 
 ## References
 
-- **blog.trailofbits.com** (writeup)
+- **blog.cloudflare.com** (vendor_advisory)
+  - <https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora>
+- **blog.trailofbits.com** (docs)
   - <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/>
+- **crowdstrike.com** (writeup)
+  - <https://www.crowdstrike.com/blog/http-iframe-injecting-linux-rootkit/>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/444.html>
+- **github.com** (research)
+  - <https://github.com/blacklanternsecurity/red-run/blob/c8e44973851eb28fbe5ee63dfbfd58ca85a4b669/skills/web/request-smuggling/SKILL.md>
+  - <https://github.com/yaklang/hack-skills/blob/main/skills/request-smuggling/H2_SMUGGLING_VARIANTS.md>
 - **helpnetsecurity.com** (research)
   - <https://www.helpnetsecurity.com/2024/02/29/bobthesmuggler-open-source-tool-undetectable-payload-delivery/>
+- **httpwg.org** (standard)
+  - <https://httpwg.org/specs/rfc7231.html>
+- **i.blackhat.com** (research)
+  - <https://i.blackhat.com/BH-USA-25/Presentations/US-25-Kettle-HTTP1-Must-Die-The-Desync-Endgame-wp.pdf>
 - **lab.ctbb.show** (writeup)
   - <https://lab.ctbb.show/research/h2-WAF-Bypasses>
 - **nginx.org** (writeup)
@@ -622,23 +687,31 @@ Not yet researched.
   - <https://portswigger.net/research/request-smuggling>
   - <https://portswigger.net/web-security/request-smuggling>
   - <https://portswigger.net/web-security/request-smuggling/finding>
+- **proofpoint.com** (research)
+  - <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
 - **raw.githubusercontent.com** (reference)
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/http-connection-request-smuggling.md>
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/http-request-smuggling/README.md>
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/http-request-smuggling/request-smuggling-in-http-2-downgrades.md>
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/http-response-smuggling-desync.md>
   - <https://raw.githubusercontent.com/zweilosec/htb-writeups/master/linux-machines/hard/quick-write-up.md>
-- **rfc-editor.org** (writeup)
+- **rfc-editor.org** (docs)
   - <https://www.rfc-editor.org/rfc/rfc9112.html>
 - **talosintelligence.com** (vendor_advisory)
   - <https://www.talosintelligence.com/vulnerability_reports/TALOS-2018-0577>
 - **tomcat.apache.org** (research)
   - <https://tomcat.apache.org/tomcat-9.0-doc/config/http.html>
+- **tryhackme.com** (research)
+  - <https://tryhackme.com/room/http2requestsmuggling>
 - **unit42.paloaltonetworks.com** (writeup)
   - <https://unit42.paloaltonetworks.com/netscaler-zero-days-exploited/>
 - **w3.org** (primary)
   - <https://www.w3.org/Protocols/rfc2616/rfc2616-sec4.html>
 - **wstg.owasp.org** (primary)
   - <https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/07-Injection/16-HTTP_Request_Smuggling/>
+- **www.nccgroup.com** (research)
+  - <https://www.nccgroup.com/research/what-the-13-looks-like-a-case-study/>
+- **www.vulnsy.com** (research)
+  - <https://www.vulnsy.com/cheat-sheets/http-request-smuggling>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

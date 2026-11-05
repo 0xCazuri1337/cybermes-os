@@ -1,0 +1,118 @@
+{
+ "items": [
+  {
+   "item_key": "ad_ldap.w1n.technique.ldap_query_built_from_unneutralized_input",
+   "kind": "technique",
+   "claim": "An LDAP query constructed from externally influenced input without neutralizing special elements lets an attacker change the query the directory executes, which is the LDAP injection primitive.",
+   "body": "Unneutralized input reaching the filter is the mechanism, because the client-supplied string becomes directory query syntax. Test procedure: record the directory entries returned for a benign search attribute as the baseline, then submit the same search with special filter characters included in the attribute and compare the returned entries against the baseline and against a search with a never-matching attribute as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the special-character search returns the same entries as the benign baseline and the entries match the never-matching control shape, so the input was treated as data and did not alter the query The distinguishing check is the entries returned for the special-character search versus the entries returned for the benign baseline search If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/90.html",
+     "quote": "Description The product constructs all or part of an LDAP query using externally-influenced input from an upstream component, but it does not neutralize or incorrectly neutralizes special elements that could modify the intended LDAP query when it is sent to a downstream component.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "The Bind operation should be thought of as the \"authenticate\" operation.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.w1n.test.ldap_bind_validated_as_authentication_operation",
+   "kind": "test",
+   "claim": "An LDAP bind is proven to authenticate when the Bind operation exchanges authentication information, so a bind probe is only evidence when it carries credentials and the server answers with a success result rather than an anonymous entry listing.",
+   "body": "Bind semantics are the falsifiable point, because the operation either authenticates or it falls back to anonymous access. Test procedure: perform a bind with no credentials and record the response as the baseline, then perform the identical bind with test credentials and compare the result code and the returned entries against the baseline and against a bind with invalid credentials as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the credentialed bind returns the same anonymous entry listing as the no-credential baseline and the result code is identical, so the bind does not authenticate The distinguishing check is the result code and entries for the credentialed bind versus the result code and entries for the no-credential baseline bind If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "The Bind operation should be thought of as the \"authenticate\" operation.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/90.html",
+     "quote": "Impact Details Execute Unauthorized Code or Commands; Read Application Data; Modify Application Data Scope: Confidentiality, Integrity, Availability An attacker could include input that changes the LDAP query which allows unintended commands or code to be executed, allows sensitive data to be read or modified or causes other unintended behavior.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.w1n.variant.ldap_filter_injection_changes_query_semantics",
+   "kind": "variant",
+   "claim": "An attacker who supplies an address containing additional LDAP query elements changes the filter the directory evaluates, because the code fails to neutralize the string used to construct the query.",
+   "body": "Filter-closing injection is a distinct sub-form because the input breaks out of its own value and becomes query structure. Test procedure: record the entries returned for a benign address search as the baseline, then submit an address containing filter metacharacters that close and extend the filter and compare the returned entries against the baseline and against a literal search for the same characters as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the metacharacter address returns only the literal match entries and matches the control search, so the additional query elements were not incorporated The distinguishing check is the entries for the metacharacter address versus the entries for the literal control search with the same characters If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/90.html",
+     "quote": "search(searchBase, searchFilter, searchCtls); Because the code fails to neutralize the address string used to construct the query, an attacker can supply an address that includes additional LDAP queries.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "The server is then responsible for performing the necessary operation(s) in the Directory.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.w1n.validation.ldap_operation_executes_as_atomic_directory_action",
+   "kind": "validation",
+   "claim": "Each LDAP operation is processed as an atomic action by the server, so a directory modification either completes fully or leaves the directory unchanged and cannot be observed half-applied.",
+   "body": "Atomic operation semantics are the validation point, because a partially applied state would contradict the protocol contract. Test procedure: record the directory state of a test entry as the baseline, then perform a benign modification through the LDAP modify operation and compare the resulting entry state against the baseline and against an unmodified entry as the control, checking that both the attribute and its metadata move together. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the entry attribute changes while its metadata stays at the baseline value, so the operation was observably half-applied and not atomic The distinguishing check is the attribute state of the modified entry versus the metadata state of the same entry after the identical operation If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "Each operation is processed as an atomic action, leaving the directory in a consistent state.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/90.html",
+     "quote": "Description The product constructs all or part of an LDAP query using externally-influenced input from an upstream component, but it does not neutralize or incorrectly neutralizes special elements that could modify the intended LDAP query when it is sent to a downstream component.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.w1n.technique.ldap_message_envelope_carries_protocol_operations",
+   "kind": "technique",
+   "claim": "The LDAPMessage envelope carries the common fields required in every protocol exchange, so the message layer identifies which operation the directory will perform before any entry data is returned.",
+   "body": "The envelope is the mechanism, because the operation tag decides the directory action before entries are evaluated. Test procedure: record the reference responses for a benign search as the baseline, then send a malformed message with an unrecognizable protocol operation tag and compare the session result against the baseline and against a well-formed request as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the malformed message is processed like the well-formed baseline and returns entries, so the protocol operation tag did not decide the action The distinguishing check is the session result for the malformed protocol operation versus the session result for the well-formed baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "The term \"LDAP message layer\" refers to the LDAP Message Protocol Data Unit (PDU) services used in providing directory services, as well as associations established by these services.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/90.html",
+     "quote": "Description The product constructs all or part of an LDAP query using externally-influenced input from an upstream component, but it does not neutralize or incorrectly neutralizes special elements that could modify the intended LDAP query when it is sent to a downstream component.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_ldap.w1n.variant.ldap_referral_redirects_search_to_follow_on_server",
+   "kind": "variant",
+   "claim": "A referral in an LDAP result names another server that holds the requested entries, so following the referral continues the search on the follow-on server instead of ending at the first response.",
+   "body": "Referral following is a distinct sub-form because the directory answer is split across servers rather than returned in one response. Test procedure: record the entries returned directly by a search that can be answered from the first server as the baseline, then perform a search whose result is a referral and follow the referenced server and compare the entries returned by the follow-on server against the baseline and against a search that stops at the referral as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when no entries are returned after following the referral and the follow-on server returns the same result as stopping at the referral, so the referral does not continue the search The distinguishing check is the entries returned by the follow-on server versus the entries returned when the search stops at the referral response If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4511.html",
+     "quote": "It contains one or more references to one or more servers or services that may be accessed via LDAP or other protocols.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/90.html",
+     "quote": "Impact Details Execute Unauthorized Code or Commands; Read Application Data; Modify Application Data Scope: Confidentiality, Integrity, Availability An attacker could include input that changes the LDAP query which allows unintended commands or code to be executed, allows sensitive data to be read or modified or causes other unintended behavior.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

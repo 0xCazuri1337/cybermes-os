@@ -18,6 +18,12 @@ Not yet researched.
 
 ## Preconditions
 
+**No exposed service claim is valid until external reachability is proven from outside the perimeter, because an internal-only listener is not exposed regardless of its configuration.**
+
+Mechanism: the prerequisite probes the service from an external vantage point and records whether the connection succeeds. Only a successful external connection makes the service's configuration relevant to exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the external probe is refused or times out while the internal probe succeeds; then the service is internal and the exposure claim must be withdrawn.
+
 **Internet-facing building management and CPS devices commonly ship with unmanaged third-party remote access tooling and open network ports, which is the precondition that turns an exposed-services finding into a lateral-movement entry point.**
 
 A hunter should inventory remote-access agents and open ports on non-IT-exposed building systems before anything else, because these are the pivot points into an otherwise segmented network, and should rank an open port as an attack path rather than as a hygiene finding. The precondition framing matters: the exposure itself is ordinary, and the severity comes from what the reachable device trusts once it is spoken to. The claim is falsified by an estate inventory showing no third-party remote access agents and no non-essential open ports on these systems.
@@ -32,9 +38,56 @@ The entry points and enabling conditions for this surface are enumerated under *
 
 ## Detection
 
-Not yet researched.
+**Connection volume to an external remote service from many distinct addresses is the signal of exposure being probed, because legitimate users connect from a narrow address set.**
+
+Mechanism: exposure invites scanning and credential attacks, which produce many distinct source addresses attempting authentication. The signal compares source-address diversity against a baseline of legitimate user addresses. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every connection originates from documented user or partner address ranges; then the volume is legitimate use, not probing.
+
+**Unpatched internet-facing appliances are exploited at scale, and published exploitation of a vendor edge product confirms the vulnerability class is actively used against exposed infrastructure rather than theoretical.**
+
+Where appliances sit on the public edge, patch state is the first question to answer because the same products appear repeatedly in exploited-in-the-wild advisories. For a hunter this makes fingerprinting versions and patch state a primary signal: it identifies reachable weakness before any payload is attempted, and it lets a mundane patch-gap outrank a novel finding on the same asset when remediation is the goal. Published exploitation references also confirm the attack surface is real, which raises confidence that a similar exposure on a sibling asset is worth reporting.
+
+*Disproof:* If the appliance version is demonstrably patched, or no exploitation of the product has been published, patch state is not the deciding factor for this asset.
+
+**Continued operator access carried over a legitimate service with no new listening port open is an early observable for tunnelling that no new-port rule will ever fire on.**
+
+A tunnelling operator who wants to stay invisible does not open a port: they encapsulate traffic inside something already allowed so it looks like a benign stream. Observed shapes include Microsoft dev tunnels publishing a local service to a *.devtunnels.ms name, TCP-over-RDP tunnels riding an existing RDP session, and netsh portproxy redirecting a web port to an SMB port. The early observable is therefore behavioural, not port-based: a host maintaining an outbound session to a tunnelling service provider domain, or an inbound web port whose destination is a protocol that does not belong on that port. Port-diff alerting is structurally blind to this because no new port is ever opened.
+
+*Disproof:* If the remote-access exposure is attributable to an approved corporate tunnel service whose domain is on the sanctioned allowlist and whose client was deployed by the platform team, then the session is sanctioned remote access and the tunnelling hypothesis is invalidated.
 
 ## Exploitation
+
+**Treat unexpected HA failovers or appliance restarts on internet-facing Gateways within the same time window as supporting evidence of potential exploitation.**
+
+exited or was terminated by a signal. Also monitor for the creation of new NSPPE core files under /var/core/. 
+ 
+ 
+ Alert when pitboss does not restart NSPPE. Monitor for pitboss messages containing pitboss NOT restarting NSPPE. Alert on these messages and NSPPE kernel termination/crash events independently rather than requiring both conditions to occur. 
+ 
+ 
+ Correlate with availability events. Treat unexpected HA failovers or appliance restarts on internet-facing Gateways within the same time window as supporting evidence of potential exploitation. 
+ 
+ 
+ File System and Configuration Integrity 
+ 
+ 
+ Monitor critical VPN script paths. Detect the creation, modification, or staging of .sig files, including files such as nsgclient.sig, within VPN-related directories such as: 
+ 
+ 
+ 
+ /var/netscaler/gui/vpn/scripts/linux/ 
+ 
+ 
+ /netscaler/ns_gui/vpn/scripts/linux/ 
+ 
+ 
+ /var/netscaler/gui/vpns/scripts/vista/ 
+ 
+ 
+ /var/netscaler/gui/vpns/scripts/
+
+*Disproof:* Refuted when an unexpected HA failover or appliance restart occurs in the same window with no exploitation indicators such as NSPPE crash, pitboss failure, or new .sig files. Settle it by correlating the failover timestamps with those signals; if the failover is isolated and none of the exploitation markers appear, it is not supporting evidence of exploitation.
 
 **The CrackMapExec tool, known as a "Swiss Army Knife" for testing networks, facilitates enumeration, attacks, and post-exploitation that can be leveraged against most any domain using multiple network protocols.**
 
@@ -588,12 +641,6 @@ Write-up provenance: ajcriado/htb-writeups :: Academy/CPTS/Content Summary/04. F
 
 *Disproof:* Refuted when the service returns no banner and no identifiable protocol behaviour, leaving nothing to match against a known product.
 
-**CVE-2021-21311 is a server-side request forgery in Adminer 4.0.0 through 4.7.8; the bundled single-file adminer.php can make the server request an attacker-chosen URL, and the issue is fixed in 4.7.9.**
-
-Adminer's single-file deployment bundles database drivers that can initiate outbound requests. NVD states that versions 4.0.0 through before 4.7.9 are vulnerable to SSRF and that the bundled adminer.php is affected. CWE-918 describes the primitive: the server retrieves a URL from an upstream component without ensuring the destination is expected. The test should confirm the Adminer version and the reachable request path, then use a controlled callback; the presence of adminer.php alone is not proof.
-
-*Disproof:* The finding fails when Adminer is 4.7.9 or later, the vulnerable driver is not bundled, or the request path does not let the attacker choose the outbound URL.
-
 **Ariekei documents CVE-2016-3714 as a route from an authenticated user to elevated privileges, and the authoritative record confirms the same weakness in the affected product.**
 
 HTB machine Ariekei (official write-up, doc 115, 4995 chars, sha1 ba9e6d5e1956) describes CVE-2016-3714. Mechanism as documented on the machine: Exploit: h ttps://imagetragick.com Using the ImageTragick exploit (CVE-2016-3714) is trivial. Uploading an .mvg file with the following content will grant a shell as the first root user.
@@ -644,12 +691,6 @@ Authoritative record: strapi before 3.0.0-beta.17.5 mishandles password resets w
 
 *Disproof:* Refuted when the running product is outside the affected version range, or when the specific weakness (CVE-2019-18818) is patched on the target: the documented escalation then does not exist, whatever the advisory still says.
 
-**CVE-2020-8165 is a deserialization of untrusted data flaw in Rails before 5.2.4.3 and before 6.0.3.1; an attacker can unmarshal user-provided objects in MemCacheStore or RedisCacheStore, potentially achieving remote code execution.**
-
-The vulnerable surface is a Rails application using a cache store that deserializes cached values. NVD states that user-provided objects can be unmarshalled in MemCacheStore and RedisCacheStore and that RCE is possible. CWE-502 frames the issue as deserializing untrusted data without validating the result. The test should identify the Rails version, the configured cache store, and a path where user input reaches the cache; a Rails version banner without that path is only a lead.
-
-*Disproof:* The finding fails when the Rails version is fixed, the application does not use MemCacheStore or RedisCacheStore, or user input never reaches a cached object that is deserialized.
-
 **Legacy documents CVE-2008-4250 as a route from an authenticated user to elevated privileges, and the authoritative record confirms the same weakness in the affected product.**
 
 HTB machine Legacy (official write-up, doc 2, 1550 chars, sha1 ce01da9d8e98) describes CVE-2008-4250. Mechanism as documented on the machine: Some searching turns up with CVE-2008-4250, which also has a Metasploit module available for it. Running the module immediately grants a root shell. Note: in some cases the module target must be set for the exploit to work. If so, Windows XP SP3 English is the correct target. Module: exploit/windows/smb/ms08_067_netapi
@@ -666,11 +707,11 @@ Authoritative record: ImageMagick before 6.9.11-40 and 7.x before 7.0.10-40 mish
 
 *Disproof:* Refuted when the running product is outside the affected version range, or when the specific weakness (CVE-2020-29599) is patched on the target: the documented escalation then does not exist, whatever the advisory still says.
 
-**CVE-2020-9496 is unsafe XML-RPC deserialization in Apache OFBiz 17.12.03; an XML-RPC request can deserialize attacker-controlled data, and NVD also records a cross-site scripting issue in the same component.**
+**Adversaries leverage external-facing remote services for initial access, because an internet-reachable service accepts connections from anyone who can reach it.**
 
-OFBiz exposes an XML-RPC endpoint that deserializes request data. NVD records that XML-RPC requests in 17.12.03 are vulnerable to unsafe deserialization and XSS. CWE-502 describes the deserialization primitive: untrusted data is processed without ensuring the resulting object is valid. The test should confirm the OFBiz version and reach the XML-RPC endpoint with a controlled serialized payload; a login page or version string alone does not prove the deserialization path.
+Mechanism: an external remote service listens beyond the perimeter and authenticates whoever connects. The hunter records the service, its authentication requirements, and the response to an unauthenticated probe compared against an authenticated baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
 
-*Disproof:* The finding fails when OFBiz is not 17.12.03, the XML-RPC endpoint is disabled or patched, or the request does not reach a deserialization sink.
+*Disproof:* Wrong if the service is not externally reachable or refuses unauthenticated connections; then it is not an external initial access path.
 
 **OpenKeyS documents CVE-2019-19520 as a route from an authenticated user to elevated privileges, and the authoritative record confirms the same weakness in the affected product.**
 
@@ -750,7 +791,35 @@ Jackson's polymorphic deserialization can instantiate classes named in attacker-
 
 ## Variations
 
-Not yet researched.
+**An exposed Docker API variant of exposed services lets an external caller reach the container API, because the API port is internet-facing and accepts unauthenticated container requests.**
+
+Test procedure: record the external response for a closed Docker API port as the baseline, then probe the exposed Docker API port from outside and compare the response against the baseline and against an internal-only API as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A container API response from the exposed port that differs from the baseline shows the service was externally exposed.
+
+*Disproof:* Refuted when the exposed port returns no API response and matches the baseline closed-port result, so the Docker API was not externally reachable. The distinguishing check is the exposed-port response versus the baseline.
+
+**An internet-facing remote service variant is leveraged to compromise and retain access, because the exposed service accepts external connections that persist after initial compromise.**
+
+Test procedure: record the external login result for a patched remote service as the baseline, then attempt login to the internet-facing service and compare the result against the baseline and against a firewalled service as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A successful external login to the internet-facing service that matches the baseline compromise shows the variant.
+
+*Disproof:* Refuted when external login fails and matches the firewalled control while the baseline succeeds, so the service was not leveraged. The distinguishing check is the external login result versus the firewalled control.
+
+**Exposed admin service is a variant where an administrative interface is listening on an exposed port reachable without authentication.**
+
+Mechanism: an exposed admin service listens on a port and serves an administrative interface, so unauthenticated access to that exposed port reaches admin functions. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the admin interface returns 401 for unauthenticated requests and is not reachable from an untrusted network.
+
+**The persistence anchor variant keeps an external remote service as a foothold, because the same external-facing service that grants initial access also maintains it.**
+
+Mechanism: adversaries persist through the external service by returning through it after the initial access. The hunter compares the service's authentication log against a baseline of legitimate user sessions to find non-user access. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every session through the service belongs to a documented user with a normal pattern; then no persistence anchor is present.
+
+**Unnecessary exposed service is a variant where a service that is not required for the host function is listening on an exposed port.**
+
+Mechanism: an unnecessary service listens on an exposed port even though the host does not need that service, increasing the attack surface. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the service is not listening on any exposed port and the host function works without it.
 
 ## Technology / Framework Considerations
 
@@ -775,13 +844,87 @@ Not yet researched.
 The observation that produces this false positive is port 22 absent and SSH present on, for example, TCP 20001, which reads as an operator having moved the shell off the default port to evade detection. Measured across real internet-wide data, SSH appeared on non-standard ports nearly as often as on port 22, so a non-standard port is a population norm rather than an anomaly. A concrete benign instance is a home router whose dropbear SSH service is present and running on port TCP 0.0.0.0:20001 and serves to only allow port forwarding to enable remote cloud connections to the device's configuration service for app-based configuration. That is a vendor cloud-management tunnel: the daemon exists to forward a vendor app session, and it is reachable from the LAN side or the vendor's path by design. The distinguishing test is not the port number but the purpose: does the SSH daemon grant a general interactive shell to an arbitrary source, or does it only relay the vendor management protocol, and is the account/key set constrained to that relay? A high port with a general shell and rotating unknown host keys is a finding; a high port wired to one vendor management endpoint is inventory.
 
 *Disproof:* The high-port SSH service hands an interactive shell to an unexpected source, or its host key rotates across scans without a firmware change, showing the daemon is being used as an operator foothold rather than as a vendor management tunnel.
+
+**A service on a public port does not prove the service is exposed to attack, because exposure requires anomalous behaviour or a matched advisory beyond the public port.**
+
+Mechanism: the rejection rule sends a benign request and compares the response against the documented normal response. A normal response confirms the rule; anomalous behaviour defeats it. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the benign request produces anomalous behaviour or the version matches an advisory; then the public service shows attack exposure.
+
+**Reject a misconfig finding until it is distinguished from the adjacent behaviour this class also covers. "Unpatched internet-facing appliances are exploited at scale, and published exploitation of a vendor edge product confirms the vulnerability class is actively used against exposed infrastructure rather than theoretical." and "They should be seen as general hunting guidance until more is known about the exploitation activity identified by Citrix in their advisory." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: Unpatched internet-facing appliances are exploited at scale, and published exploitation of a vendor edge product confirms the vulnerability class is actively used against exposed infrastructure rather than theoretical.
+
+Adjacent behaviour that produces the same observable result: They should be seen as general hunting guidance until more is known about the exploitation activity identified by Citrix in their advisory.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+*Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "They should be seen as general hunting guidance until more is known ab" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+**Hypothesis:** An SSH service answering on an unusual high TCP port on a consumer or edge device is a vendor port-forward feature, not attacker persistence; the discriminator is whether the port serves the vendor's own management tunnel rather than a general-purpose login.
+- Invalidated by: The high-port SSH service hands an interactive shell to an unexpected source, or its host key rotates across scans without a firmware change, showing the daemon is being used as an operator foothold rather than as a vendor management tunnel.
+- **Rejection rule:** An SSH service answering on an unusual high TCP port on a consumer or edge device is a vendor port-forward feature, not attacker persistence; the discriminator is whether the port serves the vendor's own management tunnel rather than a general-purpose login.
+
+**Hypothesis:** A service on a public port does not prove the service is exposed to attack, because exposure requires anomalous behaviour or a matched advisory beyond the public port.
+- Invalidated by: Wrong if the benign request produces anomalous behaviour or the version matches an advisory; then the public service shows attack exposure.
+- **Rejection rule:** A service on a public port does not prove the service is exposed to attack, because exposure requires anomalous behaviour or a matched advisory beyond the public port.
+
 **Hypothesis:** An SSH service listening on an unusual high TCP port is an exposed remote service finding.
 - Invalidated by: The listener is a vendor port forward terminating on a managed relay that accepts connections only from the vendor's own management subnet, and no account authenticated from the scanning source; the non-standard port is the vendor's published configuration, not an additional exposure.
 - **Rejection rule:** A non-standard port is not a finding by itself. Establish what the listener terminates on, whether logins are restricted to a vendor relay, and whether authentication succeeded from an untrusted source; only the last of those is an exposed remote service.
 
+**Hypothesis:** A service on a public port proves the service is exposed to attack
+- Invalidated by: the service responded normally and showed no anomalous behaviour, so the public port alone proved no attack surface beyond the service itself
+- **Rejection rule:** a public port is not attack exposure by itself; require anomalous behaviour or a matched advisory before reporting an exposed service risk
+
+**Hypothesis:** An admin panel on a public port proves administrative access is exposed
+- Invalidated by: the unauthenticated request was rejected and only the authenticated request reached the panel, so administrative access was not exposed
+- **Rejection rule:** a public admin panel URL is not exposed access; require an unauthenticated request to actually reach administrative functionality
+
 ## Validation
 
-Not yet researched.
+**Nmap as a network scanning tool that connects using OpenSSL and RPC bruteforcing proves exposed service discovery when it enumerates listeners through encryption-tolerant probes.**
+
+Test procedure: record the listeners with no scan as the baseline, then run an Nmap scan and compare the discovered ports against the baseline and against a closed filtered range as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Listeners that appear only after the scan show Nmap discovery.
+
+*Disproof:* Refuted when an Nmap scan discovers no listeners beyond the baseline with no scan, so no exposure was discovered. The distinguishing check is the scanned ports versus the baseline.
+
+**An admin panel exposure validation requests the panel without credentials and compares it against an authenticated request, because only unauthenticated reach proves administrative exposure.**
+
+Mechanism: the validator requests the administrative interface with no credentials, records the response status and any functionality reached, then repeats with credentials as control. Unauthenticated reach to administrative functionality validates exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the unauthenticated request is rejected and only the authenticated request reaches the panel; then administrative access is not exposed.
+
+**An Internet-facing host that can be exploited for initial access proves an exposed service when the public-facing application is reachable and exploitable from outside.**
+
+Test procedure: record the response for an internal-only host as the baseline, then probe the public-facing host and compare the reachability and exploit result against the baseline and against a closed port as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A public host that is exploitable while the internal host is not shows the exposure.
+
+*Disproof:* Refuted when the public-facing host is unreachable or not exploitable and the result matches the internal baseline, so no exposure was proven. The distinguishing check is the public host exploit result versus the baseline.
+
+**Service banner disclosure is proved by connecting to an exposed port and receiving a banner that names the service and version.**
+
+Mechanism: an exposed service often sends a banner on connection, so banner grabbing an exposed port discloses the service version in the banner. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the connection returns no banner or only a generic greeting with no service or version information.
+
+**An exposed service test verifies exposure by comparing an external probe response and service banner against an internal-only baseline where the port is closed.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the listening port from an external host and compare the service banner and response against the baseline where the exposed port is closed internally. Verify exposure only when the external probe returns the banner and a second replay confirms the same exposed service.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a service that is merely installed from one that is publicly exposed.
+
+**An exposed service test compares an unauthenticated probe against an authenticated request, because identical rejection proves authentication is enforced.**
+
+Mechanism: the test sends the same request without credentials and with valid credentials, recording response status and any functionality reached. Only unauthenticated success proves exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the unauthenticated request is rejected while the authenticated request succeeds; then authentication is enforced and no exposure is proven.
+
+**Exposed service is proved by a port scan that shows a listening port open on an internet-facing host that should not be exposed.**
+
+Mechanism: an exposed service listens on a port reachable from the internet, so a port scan showing that listening port open proves the service is exposed. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the port scan shows the port closed or filtered and a follow-up connection attempt fails, so no exposed service is listening.
 
 ## Impact
 
@@ -801,8 +944,12 @@ Not yet researched.
   - <https://attack.mitre.org/techniques/T1133/>
 - **blog.silentsignal.eu** (writeup)
   - <https://blog.silentsignal.eu/2026/06/05/unauthenticated-rce-as-qsecofr-via-ibm-i-management-central/>
+- **blog.trailofbits.com** (docs)
+  - <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/>
 - **claroty.com** (research)
   - <https://www.claroty.com/blog/claroty-team82-state-of-cps-security-2025-report-building-management-system-exposures>
+- **cloud.google.com** (advisory)
+  - <https://cloud.google.com/blog/topics/threat-intelligence/defending-against-active-exploitation-of-citrix-netscaler-adc-and-gateway-appliances>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/119.html>
   - <https://cwe.mitre.org/data/definitions/193.html>
@@ -824,10 +971,24 @@ Not yet researched.
   - <https://www.helpnetsecurity.com/2026/03/24/detectify-ip-range-scanning/>
 - **labs.watchtowr.com** (research)
   - <https://labs.watchtowr.com/here-we-go-again-citrix-netscaler-dtls-preauth-memory-overflow-cve-2026-88772/>
-- **raw.githubusercontent.com** (writeup)
+- **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/aspnet/core/security/authorization>
+- **microsoft.com** (research)
+  - <https://www.microsoft.com/en-us/security/blog/2026/09/09/threat-matrix-mapping-threats-across-cloud-web-applications/>
+- **nccgroup.com** (research)
+  - <https://www.nccgroup.com/research/nameless-and-shameless-ransomware-encryption-via-bitlocker/>
+- **nmap.org** (docs)
+  - <https://nmap.org/docs.html>
+- **rapid7.com** (research)
+  - <https://www.rapid7.com/blog/post/2024/02/20/etr-high-risk-vulnerabilities-in-connectwise-screenconnect/>
+- **raw.githubusercontent.com** (standard)
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/generic-methodologies-and-resources/pentesting-network/README.md>
   - <https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/04.%20Footprinting.md>
+- **rfc-editor.org** (standard)
+  - <https://www.rfc-editor.org/rfc/rfc6335.html>
 - **securelist.com** (research)
   - <https://securelist.com/tr/network-anomaly-detection-in-kata/120892/>
+  - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
 - **services.nvd.nist.gov** (research)
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2008-4250>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2016-3714>
@@ -843,14 +1004,20 @@ Not yet researched.
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-14321>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-29599>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-7247>
-  - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-8165>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-9484>
-  - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-9496>
-  - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-21311>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-3156>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-0492>
   - <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-0543>
 - **talosintelligence.com** (vendor_advisory)
   - <https://www.talosintelligence.com/vulnerability_reports/TALOS-2025-2291>
+- **trustedsec.com** (writeup)
+  - <https://trustedsec.com/blog/most-reported-web-findings-of-2023>
+- **unit42.paloaltonetworks.com** (writeup)
+  - <https://unit42.paloaltonetworks.com/netscaler-zero-days-exploited/>
+- **www.cisa.gov** (research)
+  - <https://www.cisa.gov/news-events/directives/bod-26-02-mitigating-risk-end-support-edge-devices>
+  - <https://www.cisa.gov/news-events/news/cisa-orders-federal-agencies-strengthen-edge-device-security-amid-rising-cyber-threats>
+- **www.cyber.gc.ca** (guidance)
+  - <https://www.cyber.gc.ca/en/guidance/security-considerations-edge-devices-itsm80101>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

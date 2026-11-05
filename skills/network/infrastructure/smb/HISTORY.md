@@ -429,3 +429,195 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
       python -m wks.skillgen -->
  
 ```
+
+## 2026-11-04 00:46 — 24 diff lines
+- items: 12 (supported 8), FP rules 5, chains 1, state mature
+
+```diff
+--- smb@current
++++ smb@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `net` · CWE CWE-732 · OWASP —
+-> evidence: 12 items, 8 supported, 3 FP rules, 1 chains
++> evidence: 12 items, 8 supported, 5 FP rules, 1 chains
+ > maturity: **mature**
+ 
+ SMB carries authentication, file access and remote execution, and its signing configuration decides whether a captured authentication can be relayed.
+@@ -63,6 +63,12 @@
+ - **SMB-based lateral movement: unexpected SMB sessions from a host that was not an admin workstation**
+   - Killed by: the portproxy entry was a sanctioned administrative redirect with a documented owner, and the SMB peer was that application's backend; the toolkit was also living off the land by design, using built-in SMB/WMI/WinRM
+   - Rule: an SMB session from a management or tooling host is not lateral movement until the redirection and the protocol abuse are shown to lack a sanctioned administrative owner
++- **SMB signing disabled proves SMB relay will succeed**
++  - Killed by: the relayed authentication was rejected and signing was required on the target, so relay would not succeed
++  - Rule: disabled signing on one host is not relayability; require a relayed authentication to the actual target to succeed
++- **A public SMB share proves data exposure**
++  - Killed by: the anonymous session saw only an empty public folder and no data files, so the share exposed nothing sensitive
++  - Rule: a public share is not exposure until it actually contains readable data; list the anonymous view, not just the share name
+ 
+ ## Chains to
+ 
+```
+
+## 2026-11-04 01:03 — 27 diff lines
+- items: 14 (supported 10), FP rules 5, chains 1, state mature
+
+```diff
+--- smb@current
++++ smb@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `net` · CWE CWE-732 · OWASP —
+-> evidence: 12 items, 8 supported, 5 FP rules, 1 chains
++> evidence: 14 items, 10 supported, 5 FP rules, 1 chains
+ > maturity: **mature**
+ 
+ SMB carries authentication, file access and remote execution, and its signing configuration decides whether a captured authentication can be relayed.
+@@ -51,6 +51,15 @@
+ - SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.  _(merged 1 duplicate row(s))_
+   - **Disproof:** If the portproxy entry is present in the system's own configuration with a documented change owner and a legitimate reason (application load balancer, legacy app redirect), and the SMB peer matches that application's backend, then the traffic is administrative redirection and not attacker pivoting.
+   - Sources: <https://learn.microsoft.com/en-us/windows-server/networking/technologies/netsh/netsh-interface-portproxy> · <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
++
++## Variants
++
++- An SMB variant moves laterally through file shares, so access to one SMB share on a host becomes a path to interact with file shares on other hosts in the network.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so shares on the second host are unreachable from the first and match the no-share baseline, showing SMB access does not cross hosts.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/>
++- An SMB variant uses administrator-level Valid Accounts over SMB and admin shares, so an authenticated SMB session can interact with systems, transfer files and run transferred binaries remotely.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the low-privilege SMB session is denied share access and matches the denial baseline, showing admin shares enforce privilege.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/>
+ 
+ ## Chaining opportunities
+ 
+```
+
+## 2026-11-04 03:00 — 71 diff lines
+- items: 22 (supported 18), FP rules 7, chains 1, state mature
+
+```diff
+--- smb@current
++++ smb@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `net` · CWE CWE-732 · OWASP —
+-> evidence: 14 items, 10 supported, 5 FP rules, 1 chains
++> evidence: 22 items, 18 supported, 7 FP rules, 1 chains
+ > maturity: **mature**
+ 
+ SMB carries authentication, file access and remote execution, and its signing configuration decides whether a captured authentication can be relayed.
+@@ -37,6 +37,24 @@
+   - **Disproof:** If the target host requires SMB signing and has no administrator shares exposed, then a captured or coerced SMB authentication cannot be relayed or used for remote execution and only ordinary file access is possible.
+   - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://www.rfc-editor.org/rfc/rfc1002.html>
+ 
++## Tests
++
++- An SMB test verifies admin share access by comparing an anonymous share request against a baseline authenticated share request.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request shows the same anonymous admin share access to share content and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
++- An SMB test verifies dialect negotiation by comparing a legacy dialect offer against a baseline offer of a modern dialect only.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request shows the same acceptance of a legacy SMB dialect and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
++- An SMB test verifies named pipe access by comparing an authenticated pipe request against a baseline request without authentication.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request shows the same named pipe access without authentication and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
++- An SMB test verifies null session share enumeration by comparing a null session share listing against a baseline listing with authentication required.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request shows the same share content returned through a null session and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
++- An SMB test verifies the signing state that bounds relay by comparing authenticated behavior on a signing-required target against a baseline signing-disabled target.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request shows the same SMB relay acceptance on the target and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
++
+ ## Validation bar (how to prove it)
+ 
+ - A relay finding is bounded by the negotiated signing state, so the validation that separates a real relay path from a non-finding is a differential test of the same request with and without a valid signature, not the mere presence of an SMB listener.  _(merged 1 duplicate row(s))_
+@@ -54,12 +72,21 @@
+ 
+ ## Variants
+ 
++- An SMB variant executes a service through psexec over an admin share and returns a process on the target host.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
+ - An SMB variant moves laterally through file shares, so access to one SMB share on a host becomes a path to interact with file shares on other hosts in the network.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so shares on the second host are unreachable from the first and match the no-share baseline, showing SMB access does not cross hosts.
+   - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/>
++- An SMB variant relays an NTLM authentication to a share and obtains share access as the relayed account.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
+ - An SMB variant uses administrator-level Valid Accounts over SMB and admin shares, so an authenticated SMB session can interact with systems, transfer files and run transferred binaries remotely.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the low-privilege SMB session is denied share access and matches the denial baseline, showing admin shares enforce privilege.
+   - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/>
++- An SMB variant uses valid accounts and admin shares to move laterally to a host and execute a process as the account.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
++  - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
+ 
+ ## Chaining opportunities
+ 
+@@ -78,6 +105,12 @@
+ - **A public SMB share proves data exposure**
+   - Killed by: the anonymous session saw only an empty public folder and no data files, so the share exposed nothing sensitive
+   - Rule: a public share is not exposure until it actually contains readable data; list the anonymous view, not just the share name
++- **SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.**
++  - Killed by: If the portproxy entry is present in the system's own configuration with a documented change owner and a legitimate reason (application load balancer, legacy app redirect), and the SMB peer matches that application's backend, then the traffic is administrative redirection and not attacker pivoting.
++  - Rule: SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.
++- **SMB signing not required is only exploitable when a victim that can be coerced also has admin reach to an unsigned target.**
++  - Killed by: Would be wrong where the environment has no reachable unsigned target but does expose an unsigned web service such as AD CS enrolment, which gives an equivalent path.
++  - Rule: SMB signing not required is only exploitable when a victim that can be coerced also has admin reach to an unsigned target.
+ 
+ ## Chains to
+ 
+```
+
+## 2026-11-05 14:14 — 46 diff lines
+- items: 22 (supported 22), FP rules 9, chains 1, state mature
+
+```diff
+--- smb@current
++++ smb@new
+@@ -11,7 +11,7 @@
+      python -m wks.skillgen -->
+ 
+ > surface `net` · CWE CWE-732 · OWASP —
+-> evidence: 22 items, 18 supported, 7 FP rules, 1 chains
++> evidence: 22 items, 22 supported, 9 FP rules, 1 chains
+ > maturity: **mature**
+ 
+ SMB carries authentication, file access and remote execution, and its signing configuration decides whether a captured authentication can be relayed.
+@@ -54,6 +54,9 @@
+ - An SMB test verifies the signing state that bounds relay by comparing authenticated behavior on a signing-required target against a baseline signing-disabled target.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Wrong if the baseline request shows the same SMB relay acceptance on the target and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+   - Sources: <https://attack.mitre.org/techniques/T1021/002/> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
++- To decide this case, observe: Discard when the tester reported that authentication succeeded but no session could be used: without the shared session key the attacker cannot generate valid SMB signatures, and modern Windows hosts require signing by default.  _(merged 1 duplicate row(s))_
++  - **Disproof:** This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (smb.fprule.signing_required_ends_relay) states the full boundary.
++  - Sources: <https://mollysec.com/posts/smb-signing-and-ntlm-relay-explained/> · <https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/>
+ 
+ ## Validation bar (how to prove it)
+ 
+@@ -63,12 +66,24 @@
+ 
+ ## False-positive rules (when to reject it)
+ 
++- Hidden administrative shares (C$, ADMIN$, IPC$) answering on tcp/445 inside the corporate network are the DEFAULT Windows configuration, not an exposed-share vulnerability; do not file their existence as a finding unless the share is reachable from outside the assessed scope boundary or is created outside the default set (a custom share, a webroot share, or a share added by an operator).  _(merged 1 duplicate row(s))_
++  - **Disproof:** The same share is reachable from a host outside the assessed scope boundary (for example the public internet or a partner network), or the share name is not one of the Windows default administrative shares - a custom data share, an IIS webroot such as \inetpub\wwwroot, or a share created by an operator during deployment - which means somebody chose to expose it.
++  - Sources: <https://redcanary.com/threat-detection-report/techniques/windows-admin-shares/> · <https://www.ired.team/offensive-security/lateral-movement/lateral-movement-with-psexec.md>
+ - SMB signing not required is only exploitable when a victim that can be coerced also has admin reach to an unsigned target.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Would be wrong where the environment has no reachable unsigned target but does expose an unsigned web service such as AD CS enrolment, which gives an equivalent path.
+   - Sources: <https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/> · <https://www.rapid7.com/blog/post/2023/07/13/pentales-old-vulns-new-tricks/>
+ - SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.  _(merged 1 duplicate row(s))_
+   - **Disproof:** If the portproxy entry is present in the system's own configuration with a documented change owner and a legitimate reason (application load balancer, legacy app redirect), and the SMB peer matches that application's backend, then the traffic is administrative redirection and not attacker pivoting.
+   - Sources: <https://learn.microsoft.com/en-us/windows-server/networking/technologies/netsh/netsh-interface-portproxy> · <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
++- When the target enforces SMB signing the relay stops at authentication, so a signed-session failure is not a broken-signing finding.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Would be wrong where CVE-2019-1019 style session-key retrieval was possible, since then signing provides no protection against relay.
++  - Sources: <https://mollysec.com/posts/smb-signing-and-ntlm-relay-explained/> · <https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/>
++
++## Evidence requirements
++
++- A convincing observation for this class is: The observable that triggers this false positive is a share enumeration against an internal Windows host returning C$, ADMIN$ and IPC$ - names that appear on essentially every domain-joined machine because the Lanman Server enables them so that administrators and management software can drive hosts remotely over SMB.  _(merged 1 duplicate row(s))_
++  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (smb.fp_rule.admin_shares_present_is_default_windows) states the full boundary.
++  - Sources: <https://redcanary.com/threat-detection-report/techniques/windows-admin-shares/> · <https://www.ired.team/offensive-security/lateral-movement/lateral-movement-with-psexec.md>
+ 
+ ## Variants
+ 
+```

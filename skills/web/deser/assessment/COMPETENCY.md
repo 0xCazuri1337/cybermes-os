@@ -1,6 +1,6 @@
 # Methodology — Insecure Deserialization
 
-> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class deser --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 44 verified items. Regenerate with `python -m wks.methodgen --class deser --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Data is reconstructed into a live object graph whose type system then invokes attacker-reachable behaviour.
 
@@ -55,6 +55,13 @@ HackTricks reference: Keras Model Deserialization Rce And Gadget Hunting (generi
 
 _What to look for while mapping the surface, and where each signal tells you the rest of the procedure is worth running._
 
+**Base64-encoded fully-qualified Java class names appearing in request bodies to a GWT-RPC endpoint indicate the server deserializes attacker-named types.**
+
+Watch request bodies for long Base64 blobs that decode to a serialized Java object containing class names and field descriptors; that is the transport, not yet the vulnerability. Corroborate with the server-side policy files: a GWT-RPC serialization policy containing the client-fields decorator marks at least one method that should be reachable for deserialization. Raise the confidence further when a deliberately invalid field name comes back as an IncompatibleRemoteServiceException naming the injected field, which proves the server instantiated the named class before validating.
+
+- *Disproof:* If decoded blobs never contain a class descriptor, or every named-type payload is rejected by subtype validation before instantiation, the traffic is ordinary serialization without an exploitable sink.
+- *Evidence:* high_confidence — [bishopfox.com](https://bishopfox.com/blog/gwt-unpatched-unauthenticated-java-deserialization-vulnerability); [nccgroup.com](https://www.nccgroup.com/research/freddy-an-extension-for-automatically-identifying-deserialisation-issues-in-java-and-net-applications/)
+
 **A JEP290 bypass probe that comes back as IllegalArgumentException from the gadget payload, with the target rated non-vulnerable, is the record that the filter still holds for that gadget class.**
 
 A JEP290 bypass probe that comes back as IllegalArgumentException from the gadget payload, with the target rated non-vulnerable, is the record that the filter still holds for that gadget class.
@@ -84,6 +91,20 @@ HackTricks reference: 1098/1099/1050 - Pentesting Java RMI - RMI-IIOP (network-s
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
 
+**Pickle payloads can execute malicious behaviour during deserialization by abusing the Pickle VM's external module import mechanism, evading SOTA ML model scanners that only inspect conventional gadget/import patterns (ShadowPickle, 2026).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 5.2 ShadowPickle: malicious behaviour via the Pickle VM's external module import mechanism (2026)
+
+- *Disproof:* ** If a ShadowPickle-style payload naming an external module is rejected by a restricted unpickler or scanner with no import side effect, while a conventional pickle RCE control executes, the import-mechanism path is blocked on that loader.
+- *Evidence:* high_confidence — [arxiv.org](https://arxiv.org/html/2607.17503); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html)
+
+**The Gleipner benchmark (2025) shows Java deserialization gadget-chain detection has systematic false negatives, so a ysoserial-style gadget listed for a framework version is not evidence of exploitability until a probe through the real sink shows chained execution on that classpath.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 5.3 Java gadget-chain detection gaps are benchmarkable — classpath presence alone does not prove reachability
+
+- *Disproof:* ** If a gadget-chain probe through the actual sink produces a chained-execution marker (OOB/filesystem) while a truncated-chain control does not, the chain is reachable; if both produce identical no-execution responses, the gadget list was a false positive for that target.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html); [hal.science](https://hal.science/hal-04890074v1/file/FSE_2025__Gleipner_-6.pdf); [portswigger.net](https://portswigger.net/web-security/deserialization/exploiting)
+
 **When a deserialization sink only hands the attacker a file-like path, the server-side request can be sourced from the object-construction primitives invoked during reconstruction - a wrapper-backed stream object reaches the network whenever its scheme handler is enabled.**
 
 When a deserialization sink only hands the attacker a file-like path, the server-side request can be sourced from the object-construction primitives invoked during reconstruction - a wrapper-backed stream object reaches the network whenever its scheme handler is enabled.
@@ -92,6 +113,13 @@ HackTricks reference: Php Rce Abusing Object Creation New Usd Get A Usd Get B (n
 
 - *Disproof:* Refuted if the scheme's stream wrapper is disabled on the target, or if the constructed object never opens the URL so no outbound request is issued from the reconstruction path.
 - *Evidence:* high_confidence — [bishopfox.com](https://bishopfox.com/blog/gwt-unpatched-unauthenticated-java-deserialization-vulnerability); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/network-services-pentesting/pentesting-web/php-tricks-esp/php-rce-abusing-object-creation-new-usd_get-a-usd_get-b.md)
+
+**Pickle-based model poisoning can evade state-of-the-art scanners using Exception-Oriented Programming — hiding malicious opcode sequences behind exception-handling paths — with 9 EOP instances found in 2025 research, 7 bypassing all tested scanners, alongside 19 of 22 model-loading paths missed entirely.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 5.1 Exception-Oriented Programming (EOP) bypasses pickle model scanners (2025)
+
+- *Disproof:* ** If a scanner flags the EOP payload (or loading the model in a restricted unpickler raises an allowlist error before any exception path executes) and a plain pickle RCE control is also blocked, EOP evasion is not effective against that scanner/configuration.
+- *Evidence:* high_confidence — [arxiv.org](https://arxiv.org/html/2508.19774v1); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html)
 
 **The PHP deserialization surface is not confined to __destruct, because the engine invokes the serialization-time magic methods on attacker-chosen class names, so the hunt must first enumerate which of those hooks the reachable classes actually define.**
 
@@ -110,6 +138,13 @@ HackTricks reference: Deserialization (pentesting-web/deserialization/README.md)
 
 - *Disproof:* Refuted if type name handling is disabled end to end and no resolver honours an attacker-supplied type name, since then no dangerous gadget type can be selected however risky its properties are.
 - *Evidence:* high_confidence — [docs.python.org](https://docs.python.org/3/library/pickle.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/deserialization/README.md)
+
+**CVE-2020-8165 is a deserialization of untrusted data flaw in Rails before 5.2.4.3 and before 6.0.3.1; an attacker can unmarshal user-provided objects in MemCacheStore or RedisCacheStore, potentially achieving remote code execution.**
+
+The vulnerable surface is a Rails application using a cache store that deserializes cached values. NVD states that user-provided objects can be unmarshalled in MemCacheStore and RedisCacheStore and that RCE is possible. CWE-502 frames the issue as deserializing untrusted data without validating the result. The test should identify the Rails version, the configured cache store, and a path where user input reaches the cache; a Rails version banner without that path is only a lead.
+
+- *Disproof:* The finding fails when the Rails version is fixed, the application does not use MemCacheStore or RedisCacheStore, or user input never reaches a cached object that is deserialized.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html); [services.nvd.nist.gov](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-8165)
 
 **This code does not attempt to verify the source or contents of the file before deserializing it.**
 
@@ -224,12 +259,26 @@ fortunately, the code does not verify that the incoming data is legitimate. An a
 - *Disproof:* Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Since Pickle allows objects to define the process for how they should be unpickl”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html)
 
+**PHP's phar:// stream wrapper deserializes a PHAR's serialized manifest metadata implicitly when any filesystem operation is performed on the stream, so a polyglot file masquerading as an image can achieve RCE through an innocuous method such as file_exists().**
+
+PortSwigger notes that PHAR manifest files contain serialized metadata and that performing filesystem operations on a phar:// stream implicitly deserializes that metadata - meaning any filesystem method, including the seemingly benign file_exists(), can trigger deserialization; an attacker uploads a polyglot PHAR masquerading as an image and forces the application to open it via phar://, after which __wakeup() and __destruct() can kick off a gadget chain (PortSwigger).
+
+- *Disproof:* The PHAR technique requires the application to (1) accept a file that the attacker can upload, (2) pass that file into a phar:// stream, and (3) trigger a filesystem operation that reaches the phar wrapper. If uploads are restricted to non-executable types, the file is stored outside the web root, or no filesystem function is called on user input, the attack path is blocked.
+- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/deserialization/exploiting); [sonarsource.com](https://www.sonarsource.com/blog/phpbb3-phar-deserialization-to-remote-code-execution/)
+
 **Magic methods invoked automatically during deserialization (PHP __wakeup()/__destruct(), Java readObject()) and gadget chains let an attacker pass data into dangerous sinks without manually invoking functions; pre-built tools such as ysoserial (Java) and PHPGCC (PHP) ship known chains.**
 
 PortSwigger explains that magic methods are invoked automatically when their triggering event occurs, and that some are invoked during deserialization - for example PHP's unserialize() invokes __wakeup(), and Java's ObjectInputStream.readObject() is a magic method invoked during deserialization that can be overridden by Serializable classes to control field deserialization (PortSwigger). A gadget is a snippet of code already present in the application that helps an attacker achieve a goal; chaining multiple gadgets lets the attacker pass input into a dangerous sink gadget, and many vulnerabilities are exploitable only through such chains. ysoserial generates serialized objects from pre-discovered Java chains and even ships universal detection chains such as URLDNS (DNS lookup) and JRMPClient (TCP connection). PHPGCC provides PHP equivalent chains (PortSwigger).
 
 - *Disproof:* A class with a magic method is not inherently vulnerable: the magic method is only dangerous if it passes attacker-controlled data into a dangerous sink, and if the application does not deserialize untrusted input at all. Similarly, a gadget chain is only exploitable if the required classes and gadgets exist on the server's classpath.
 - *Evidence:* high_confidence — [community.owasp.org](https://community.owasp.org/vulnerabilities/Deserialization_of_untrusted_data); [portswigger.net](https://portswigger.net/web-security/deserialization/exploiting)
+
+**Treat it as possible gadget execution from a Java deserialization or injection path, and check whether that JVM is a log-event receiver.\n\n## Hunting for Java deserialization attacks\nHunting queries could return high signals or false positives.**
+
+github.com/elastic/protections-artifacts/blob/main/behavior/rules/linux/execution_shell_execution_via_java_parent_process.toml) \n* [Unusual File Creation by Web Server](https://github.com/elastic/detection-rules/blob/main/rules_building_block/persistence_web_server_sus_file_creation.toml)\n\nIf you see `java` spawn `bash`/`sh` without an LDAP/RMI/DNS precursor, do not pin it as a Log4Shell miss. Treat it as possible gadget execution from a Java deserialization or injection path, and check whether that JVM is a log-event receiver.\n\n## Hunting for Java deserialization attacks\nHunting queries could return high signals or false positives. These queries identify potentially suspicious behavior, but an investigation is required to validate the findings.\n\n### Hunting for leftover serialized LogEvent collectors\nGoal: find JVMs that *accept* TCP connections, especially on hosts that are not supposed to be log-event hubs.\n\n[Persistence Through Reverse/Bind Shells](https://github.com/elastic/detection-rules/blob/main/hunting/linux/d
+
+- *Disproof:* Refuted when a JVM that deserializes LogEvents without a known gadget library does not execute attacker-controlled code, or when no suspicious Java process spawning shell occurs. Settle it by inventorying the JVM classpath for gadget libraries and observing whether deserialization of a LogEvent reaches command execution; if no gadget executes despite the deserialization path, the execution claim fails.
+- *Evidence:* high_confidence — [elastic.co](https://www.elastic.co/security-labs/blog/axios-supply-chain-compromise-detections); [securelist.com](https://securelist.com/vulnerabilities-and-exploits-in-q2-2026/121091/)
 
 **Making an assumption that the code in the deserialized object is valid is dangerous and can enable exploitation.**
 
@@ -568,6 +617,13 @@ deserialization of untrusted YAML data in dashboard for data query and visualiza
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
+**An insecure deserialization flaw is supported when a post-deserialization check fails to prevent the attack, because the malicious object already executed during the deserialization process itself.**
+
+Post-deserialization checks are the classic false defence, and the test is whether code ran before the check could stop it. Test procedure: submit a serialized object that triggers observable behaviour during deserialization and record the baseline response, then submit the same object with the application's post-deserialization check disabled or bypassed by collating the check order in code review. Compare whether the deserialization-time behaviour occurred in both cases. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when no deserialization-time behaviour occurs for the malicious object in either configuration, so the check runs before any attacker code can execute The distinguishing check is the presence of deserialization-time behaviour for the malicious object with the check present versus with the check absent If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/deserialization)
+
 **A deserialization endpoint is confirmed only by a differential that shows an attacker-shaped object graph is deserialized and executed before authentication, which is why an unauthenticated remote attacker reaching arbitrary code execution on the vulnerable listener is the observation that closes the chain.**
 
 Previous primitive hands over: reachability of an endpoint that deserializes caller-supplied bytes. Tenable's analysis of the VMware Aria Operations for Logs flaw states that an unauthenticated, remote attacker capable of accessing the instance could exploit the vulnerability to gain arbitrary code execution with root privileges, and separately notes that an attacker already holding a foothold could use such a flaw as part of post-compromise activity, which is the chaining case. The precondition the next link needs is a gadget or side-effect primitive in the deserialized graph rather than data alone, and Microsoft's position is blunt: the BinaryFormatter type is dangerous and is not recommended for data processing, and BinaryFormatter is insecure and can't be made secure. Observation that proves the segment: an unauthenticated request carrying a serialized object graph produces a process-level side effect (file write, child process) that a control payload without the graph does not.
@@ -585,6 +641,13 @@ OWASP Deserialization Cheat Sheet prescribes: use a safe data interchange format
 ## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**A serialized blob whose integrity check you could not defeat is not an insecure-deserialization finding; the finding needs a modified blob accepted without a valid signature.**
+
+Discard the report when your tampered payload was rejected at the integrity or signature layer, since a deserializer never saw the attacker-controlled bytes and the gadget chain was never reached. The finding survives only when an edited blob with a changed type field, a changed field value, or an added object was accepted and produced an attacker-chosen effect, which means the check that should have bound the bytes to their origin is missing or bypassable.
+
+- *Disproof:* If the type field is resolved against a server-side allowlist so that your substituted class never instantiates, the report is a false positive about a class you cannot reach even though the blob parses, and the acceptance of the blob proves nothing.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html); [httpwg.org](https://httpwg.org/specs/rfc9530.html); [projectdiscovery.io](https://projectdiscovery.io/blog/ruby-saml-gitlab-auth-bypass)
 
 **An endpoint that accepts a serialised payload is not an insecure-deserialization RCE finding until a gadget chain reachable in the target's own classpath is proven: deserialization without an available gadget is a parse of attacker data, not code execution.**
 

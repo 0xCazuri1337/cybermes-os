@@ -1,0 +1,204 @@
+{
+ "items": [
+  {
+   "item_key": "ad_trust_abuse.technique.nr2_trust_settings_modification_escalates",
+   "kind": "technique",
+   "claim": "Modifying trust settings for domains escalates privilege across a trust boundary, because the trusting domain accepts security principals from the trusted domain.",
+   "body": "Mechanism: a domain trust makes the trusting domain accept authentication from the trusted domain, and altering that trust's settings or adding a federation trust changes which foreign principals are accepted. The hunter records the trust objects, then compares authentication accepted across the boundary before and after a settings change. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the trust under assessment is one-way in the opposite direction or no foreign principal is accepted by the trusting domain; then modifying it grants no cross-boundary acceptance.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "Modifications to domain or tenant settings may include altering domain Group Policy Objects (GPOs) in Microsoft Active Directory (AD) or changing trust settings for domains, including federation trusts relationships between domains or tenants.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "The Kerberos protocol is designed to operate across organizational boundaries.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.test.nr2_trust_object_baseline_compare",
+   "kind": "test",
+   "claim": "A trust abuse test compares the domain trust object and SID history against a baseline trust with no foreign security principal, because identical responses prove the trust itself is ordinary architecture.",
+   "body": "Mechanism: the trust object in the domain partition carries direction, type and SID filtering state, and SID history records foreign principals accepted through it. The test reads both for the suspect trust and for a baseline trust, then replays the same cross-boundary request against each and compares the responses. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response between suspect and baseline trust; then no exploitable abuse path distinguishes the suspect trust.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "Behavior includes creation/modification of GPOs, delegation permissions, trust objects, or rogue domain controller registration.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "Each organization wishing to run a Kerberos server establishes its own \"realm\".",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.variant.nr2_federation_trust_variant",
+   "kind": "variant",
+   "claim": "The federation trust variant of trust abuse replaces a domain trust with an identity-provider federation, because federated authentication accepts assertions the tenant never validated locally.",
+   "body": "Mechanism: instead of a Kerberos trust between domains, a federation trust delegates authentication to an external identity provider, so a modified federation setting lets that provider assert any identity. The hunter compares the tenant's federation configuration against a baseline tenant with no external provider. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the tenant has no federation trust configured and all authentication is validated locally; then there is no external assertion path to abuse.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "AN0756 Adversary modifies tenant policy through changes to federation configuration, trust settings, or identity provider additions in Microsoft 365/AzureAD via Portal, PowerShell, or Graph API.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "Kerberos performs authentication under these conditions as a trusted third- party authentication service by using conventional (shared secret key) cryptography.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.signal.nr2_trust_enumeration_traffic_pattern",
+   "kind": "signal",
+   "claim": "Trust reconnaissance shows up as LDAP queries against trust and configuration objects plus Kerberos enumeration from hosts that are not domain controllers.",
+   "body": "Mechanism: enumerating trusts requires reading trust objects and foreign principal attributes, which produces LDAP volume against those objects and Kerberos requests for accounts in other domains. The signal is the combination, not any single query, because ordinary authentication also touches LDAP. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every cross-boundary enumeration originates from a domain controller or documented management host; then the traffic is routine inventory rather than trust reconnaissance.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "Home Techniques Enterprise Domain or Tenant Policy Modification Domain or Tenant Policy Modification Sub-techniques (2) ID Name T1484.001 Group Policy Modification T1484.002 Trust Modification Adversaries may modify the configuration settings of a domain or identity tenant to evade defenses and/or escalate privileges in centrally managed environments.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "The name of the realm in which a client is registered is part of the client's name and can be used by the end-service to decide whether to honor a request.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.prerequisite.nr2_trust_direction_before_cross_domain_claim",
+   "kind": "prerequisite",
+   "claim": "No cross-domain privilege claim is valid until trust direction and trust type are read from the trust object, because one-way and two-way trusts produce identical traffic shapes with opposite reachability.",
+   "body": "Mechanism: direction decides which domain's principals the other accepts, and type decides whether the trust is transitive. The prerequisite step reads both attributes from the trust object before any cross-domain request is replayed, and records them with the probe baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the path under assessment stays inside a single domain and never crosses a trust boundary; then trust direction cannot be the enabling condition and a different mechanism must be named.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "With sufficient permissions, adversaries can modify domain or tenant policy settings.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "Cross-Realm Operation The Kerberos protocol is designed to operate across organizational boundaries.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.fp_rule.nr2_dormant_trust_is_architecture",
+   "kind": "fp_rule",
+   "claim": "A trust object with no authentication traffic crossing it is legacy architecture rather than trust abuse, because abuse requires a principal actually accepted across the boundary.",
+   "body": "Mechanism: the rejection rule checks the authentication log for crossings in the retention window and compares the suspect trust's crossings against a baseline trust known to be in active use. A trust with zero crossings and no accepted foreign principal is dormant configuration. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if authentication traffic does cross the trust in the retention window or a trusted-domain principal is accepted by the trusting domain; then the trust is a live path and must be assessed as abuse.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "Adversaries may modify the configuration settings of a domain or identity tenant to evade defenses and/or escalate privileges in centrally managed environments.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "This is accomplished without relying on assertions by the host operating system, without basing trust on host addresses, without requiring physical security of all the hosts on the network, and under the assumption that packets traveling along the network can be read, modified, and inserted at will.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.validation.nr2_sid_history_foreign_principal_check",
+   "kind": "validation",
+   "claim": "A trust abuse validation checks SID history for foreign security principals, because a foreign SID in history proves the trusting domain accepted a trusted-domain identity.",
+   "body": "Mechanism: SID history carries the SIDs of principals from the trusted domain into the trusting domain's tokens. The validator lists SID history entries, compares them against a baseline token with no foreign SID, and verifies the foreign principal's presence before claiming abuse. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if SID history contains no foreign SID and tokens carry only local principals; then no cross-boundary identity was accepted and the validation fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "The Kerberos model is based in part on Needham and Schroeder's trusted third-party authentication protocol [ NS78 ] and on modifications suggested by Denning and Sacco [ DS81 ].",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/002/",
+     "quote": "Manipulating these trusts may allow an adversary to escalate privileges and/or evade defenses by modifying settings to add objects which they control.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.technique.nr2_rogue_domain_controller_registration",
+   "kind": "technique",
+   "claim": "Registering a rogue domain controller abuses a trust because the trusting domain accepts authentication from any controller it believes is legitimate.",
+   "body": "Mechanism: trust establishment authenticates the peer domain through its controllers, so a rogue controller that registers successfully inherits the trust's acceptance. The hunter compares the controller list against a baseline of known controllers before and after registration. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the rogue controller is rejected during registration or never appears in the trusting domain's controller list; then the trust never accepted it and no abuse occurred.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "ID: T1484 Sub-techniques: T1484.001 , T1484.002 ⓘ Tactics: Defense Impairment , Privilege Escalation ⓘ Platforms: Identity Provider, Windows Contributors: Obsidian Security Version: 4.0 Created: 07 March 2019 Last Modified: 12 May 2026 Version Permalink Live Version Mitigations ID Mitigation Description M1047 Audit Identify and correct GPO permissions abuse opportunities (ex: GPO modification privileges) using auditing tools such as BloodHound (version 1.5.1 and later) [6] .",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "Kerberos performs authentication under these conditions as a trusted third- party authentication service by using conventional (shared secret key) cryptography.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.test.nr2_cross_boundary_auth_replay_compare",
+   "kind": "test",
+   "claim": "A cross-boundary authentication replay test proves trust abuse when a foreign principal authenticates to a trusting-domain resource while the same request from a non-trusted domain fails.",
+   "body": "Mechanism: the test replays an identical authentication request from a trusted-domain principal and from a control principal in an unrelated domain, comparing the response status and the accepted identity. A differential proves the trust, not general authentication weakness, enabled the crossing. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both principals are accepted or both are rejected with identical responses; then the differential does not isolate the trust as the enabling condition.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "M1026 Privileged Account Management Use least privilege and protect administrative access to the Domain Controller and Active Directory Federation Services (AD FS) server.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "The Kerberos protocol is designed to operate across organizational boundaries.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_trust_abuse.variant.nr2_transitive_trust_chain_variant",
+   "kind": "variant",
+   "claim": "A transitive trust chain variant reaches a third domain through an intermediate trust, because transitivity forwards acceptance beyond the directly trusted pair.",
+   "body": "Mechanism: with transitive trusts, a principal from domain A is accepted in domain C through domain B's trust, so the abuse path spans two trust objects. The hunter maps the trust chain and replays authentication at each hop, comparing acceptance at the final domain against a direct baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the intermediate trust is non-transitive or the final domain rejects the chained principal; then the chain terminates at the intermediate domain and no third-domain access exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/",
+     "quote": "M1018 User Account Management Consider implementing WMI and security filtering to further tailor which users and computers a GPO will apply to.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc4120.html",
+     "quote": "The name of the realm in which a client is registered is part of the client's name and can be used by the end-service to decide whether to honor a request.",
+     "source_type": "standard"
+    }
+   ]
+  }
+ ]
+}

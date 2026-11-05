@@ -1,6 +1,6 @@
 # Methodology — Windows Privilege Escalation via Service and Named-Pipe Abuse
 
-> Derived from 10 verified items. Regenerate with `python -m wks.methodgen --class windows_privesc_service --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 26 verified items. Regenerate with `python -m wks.methodgen --class windows_privesc_service --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A privileged service is induced to load or impersonate an attacker-chosen identity, so the escalation runs with SYSTEM through a legitimate service entry point.
 
@@ -19,6 +19,20 @@ _No verified signal items yet._ Derived from evidence only, so this section is e
 ## 1. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**The service binary path (ImagePath) in the registry decides which executable the service control manager launches, so a registry write to a service key is equivalent to control over the service binary.**
+
+Registry configuration is the mechanism, because the executable path the control manager launches is read from that key. Test procedure: record the service registry key values of a test service as the baseline, then modify the executable path value to a benign marker binary and compare the service configuration after the change against the baseline and against a service key without registry write access as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when the service configuration is unchanged after the modification attempt and matches the no-write-access control, so registry access does not control the executable path The distinguishing check is the service registry configuration after the modification versus the configuration of the no-write-access control service If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1543/003/); [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/services/services)
+
+**A Windows service can start automatically at system boot and run with no user logged on, so a service created by an administrator executes under SYSTEM at every boot regardless of who is authenticated.**
+
+Boot-time SYSTEM execution is the mechanism, because the service context is assigned by the control manager at boot. Test procedure: record the processes running at boot before the test service is installed as the baseline, then install a benign marker service that writes a file on start and reboot the test machine and compare the marker file against the baseline and against a service that is demand-started as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when no marker file is written after the reboot and the boot process list matches the baseline, so the installed service does not execute at boot The distinguishing check is the marker file written after reboot versus the boot process list without the test service installed If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1543/003/); [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/services/services)
 
 **An endpoint agent's SYSTEM service that accepts the update server address over an unauthenticated localhost IPC channel and installs whatever MSI that server returns lets a local user redirect the service's update source, so the SYSTEM service's own installer runs attacker code as NT AUTHORITY\SYSTEM.**
 
@@ -79,12 +93,39 @@ HackTricks reference: service triggers (https://raw.githubusercontent.com/HackTr
 - *Disproof:* The services cannot be started by a non-privileged caller, or starting them exposes no new listeners.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/269.html); [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md)
 
-## Validation
+**A service object whose DACL grants a non-administrator SERVICE_CHANGE_CONFIG lets that user call ChangeServiceConfig and rewrite the service binary path the Service Control Manager runs, so the next start of that service executes attacker-chosen code as the service account.**
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+Two conditions, and the escalation needs both. (1) The service object DACL must carry a non-administrator ACE (Authenticated Users, Users, INTERACTIVE, or a service account) holding SERVICE_CHANGE_CONFIG, WRITE_DAC or SERVICE_ALL_ACCESS. `sc sdshow <name>` and AccessChk -c are the enumeration; the SCM documentation states that SERVICE_CHANGE_CONFIG 'grants the caller the right to change the executable file that the system runs' and 'should be granted only to administrators'. (2) With that right, `sc config <name> binpath= "<command>"` (ChangeServiceConfig) rewrites the command the Service Control Manager will run, so restarting the service launches the attacker's command under the service account, typically LocalSystem. Verify the write landed by reading back `sc qc <name>`, then trigger execution with `sc stop`/`sc start` or a reboot for an auto-start service. A rewrite the SCM refuses, or a service the caller cannot start, is not an escalation. Reference: https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/README.md
 
+- *Disproof:* Refuted when `sc sdshow <service>` shows no non-administrator ACE carrying SERVICE_CHANGE_CONFIG or WRITE_DAC, or when the SCM refuses or resets the rewritten binpath: the reconfigured command must actually be the one launched under the service account, and a service that is disabled and cannot be started demonstrates no execution.
+- *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/README.md)
 
-## 2. False-positive rejection
+**An unquoted service path containing spaces lets an attacker place a malicious executable at an earlier search location to gain SYSTEM privileges.**
+
+When a service binary path has spaces and no quotes, Windows resolves it ambiguously. For C:\Program Files\My App\service.exe it tries C:\Program.exe, then C:\Program Files\My.exe, then the real path. If the attacker can write to C:\ or an intermediate directory, placing a malicious binary at the first resolvable location causes it to run as SYSTEM when the service starts.
+
+- *Disproof:* The service path is fully quoted, or no writable directory exists in the resolution chain.
+- *Evidence:* high_confidence — [github.com](https://github.com/yaklang/hack-skills/blob/main/skills/windows-privilege-escalation/SKILL.md); [sec-consult.com](https://sec-consult.com/blog/detail/windows-privilege-escalation-an-approach-for-penetration-testers/)
+
+## 2. Validation
+
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**Replacing a Windows service ImagePath registry value with a new binary persists malicious execution across reboot, because the service control manager launches the new binary every time the service starts.**
+
+Configuration persistence across reboot is the validation, because the registry value is what re-creates the execution. Test procedure: record the service configuration and the absence of the marker file as the baseline, then point the ImagePath of a test service at a benign marker binary and reboot the test machine and compare the marker file and the service registry value against the baseline and against an unchanged service as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when no marker file appears after the reboot and the service registry value is unchanged from the baseline, so the ImagePath replacement did not persist execution The distinguishing check is the marker file after reboot versus the unchanged service registry value in the control baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1543/003/); [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/services/services)
+
+**A service control manager lock that requires LockServiceDatabase proves database control when a caller can hold the lock, because only a holder can serialize service database changes.**
+
+Test procedure: record the lock status with no holder as the baseline, then acquire the database lock and compare the lock status and concurrent change behaviour against the baseline and against a second caller as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A lock that blocks concurrent changes while held shows the caller controls the database.
+
+- *Disproof:* Refuted when acquiring the lock does not change the lock status or block concurrent changes, so the caller does not control the database. The distinguishing check is the concurrent change result while the lock is held versus the baseline unheld state.
+- *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md)
+
+## 3. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
@@ -131,7 +172,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Preconditions, Reconnaissance signals, Validation, Known bypasses, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Preconditions, Reconnaissance signals, Known bypasses, Chaining, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

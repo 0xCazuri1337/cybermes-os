@@ -1,0 +1,64 @@
+{
+ "items": [
+  {
+   "item_key": "authn.bypass.device_code_grant_accepted_by_a_non_intended_endpoint",
+   "kind": "bypass",
+   "claim": "An OAuth device authorization grant completed by a user is a legitimate authorization flow unless the resulting token is accepted by an endpoint that was never meant to honour that provisioner, which is the actual bypass condition.",
+   "body": "The bypass is an endpoint-scope mismatch, not the social engineering. In the device authorization grant flow, an attacker socially engineers someone into logging into an application with legitimate credentials; the service generates a token that is then obtained by the threat actor, giving the attacker control of the account, and the lures typically claim that the device code is a one-time password. Everything up to token issuance is the flow working as designed, and the same flow is available to sanctioned red teams. The failure that constitutes a bypass is downstream, where the authorization is honoured somewhere it does not belong. A documented certificate-authority case is exactly that shape: tokens that specify an ACME provisioner are accepted by non-ACME endpoints, because the ACME-specific endpoints throw an error indicating that token auth is not supported while other endpoints in the service perform token authorization depending on the provisioner used, and it does not seem that those endpoints were intended to work with ACME. The /sign endpoint there uses the provisioners AuthorizeSign method to validate the provided token. So the detection rule is: a device code flow is a phishing signal, an account-takeover signal, or a sanctioned test; it becomes a bypass finding only when a token minted under one authorization context is accepted by an endpoint that declares a different one. Name both the issuing provisioner and the accepting endpoint.",
+   "disproof": "Every token issued by the device authorization flow is rejected by endpoints configured for a different provisioner, and acceptance is limited to the endpoints that declare that provisioner, showing no endpoint-scope mismatch exists.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/287.html",
+     "quote": "2 Related Attack Patterns CAPEC-ID Attack Pattern Name CAPEC-114 Authentication Abuse CAPEC-115 Authentication Bypass CAPEC-151 Identity Spoofing CAPEC-194 Fake the Source of Data CAPEC-22 Exploiting Trust in Client CAPEC-57 Utilizing REST's Trust in the System Resource to Obtain Sensitive Data CAPEC-593 Session Hijacking CAPEC-633 Token Impersonation CAPEC-650 Upload a Web Shell to a Web Server CAPEC-94 Adversary in the Middle (AiTM) References [REF-236] Kim Zetter.",
+     "source_type": "writeup",
+     "host": "cwe.mitre.org"
+    }
+   ]
+  },
+  {
+   "item_key": "authn.test.an_oauth_device_authorization_grant_completed_by",
+   "kind": "test",
+   "claim": "To decide this case, observe: So the detection rule is: a device code flow is a phishing signal, an account-takeover signal, or a sanctioned test; it becomes a bypass finding only when a token minted under one authorization context is accepted by an endpoint that declares a different one.",
+   "body": "Derived from authn.bypass.device_code_grant_accepted_by_a_non_intended_endpoint, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.",
+   "disproof": "This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (authn.bypass.device_code_grant_accepted_by_a_non_intended_endpoint) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://cwe.mitre.org/data/definitions/287.html",
+     "quote": "290 Authentication Bypass by Spoofing ParentOf Base - a weakness that is still mostly independent of a resource or technology, but with sufficient details to provide specific methods for detection and prevention.",
+     "source_type": "writeup",
+     "host": "cwe.mitre.org"
+    }
+   ]
+  },
+  {
+   "item_key": "authn.validation.prove_broken_authn_with_a_second_session_not_with_a_redirect_status",
+   "kind": "validation",
+   "claim": "An authentication bypass is proven by the credential-free second session carrying the victim's privileges, not by a 200 status, a redirect to a dashboard, or the absence of a login prompt on a single request.",
+   "body": "CWE-287 defines the weakness as the product not proving or insufficiently proving that an identity claim is correct, which makes the proof obligation about the identity assertion itself. A 302 to the post-login page proves only that the server chose to send a Location header; plenty of applications redirect before completing the session, and plenty of protected pages render a shell that fetches data client-side and fails to fetch. The field evidence that closes the finding is a fresh cookie jar with no credentials submitted that still reaches an authenticated-only resource and returns data scoped to the victim - a distinct session identifier that was never obtained through login, plus the victim-scoped payload. That pair is what a triager needs and what a status code cannot supply.",
+   "disproof": "It is not a bypass if the second session carries a different identity, or if the data returned is identical for every anonymous caller (a public or cached shell), or if the privileged resource re-checks the session server-side and returns 401 or 403 on the fresh jar. Also watch for a pre-seeded anonymous session cookie that the server treats as a guest with no privileges - that is a normal unauthenticated path, not an identity claim the product failed to check.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/authentication",
+     "quote": "For this reason, it's important to learn how to identify and exploit authentication vulnerabilities, and how to bypass common protection measures.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  },
+  {
+   "item_key": "authn.validation.session_puzzling_requires_authority_to_survive_login",
+   "kind": "validation",
+   "claim": "A session-puzzling candidate is confirmed only when a pre-authentication session variable, set before credentials are supplied, still determines the authenticated identity or an authorization decision after login.",
+   "body": "Run the discriminating test in three steps against a session you control end to end. Step 1, baseline: request an authenticated-adjacent page with no cookie at all and record the response, then log in normally and record the post-login identity, so you hold the reference answer for what your own session legitimately resolves to. Step 2, pre-login poisoning: as an anonymous visitor, take the session cookie the server issues, mutate exactly one session variable on the server side (a role, an owner id, a tenant, a user reference) using your own test values, and carry that same cookie into the login POST - do not create a second session at the login step. Step 3, authority read: after the login response, request the same authenticated-adjacent resource and compare the resolved identity and the authorization outcome against the baseline from step 1. The observation that proves the finding is a differential in authority, not in bytes: the post-login session resolves to a principal you did not authenticate as, or an action gated on role or ownership succeeds for your account where the baseline denied it. A cosmetic variable, a locale, a theme, or a cart id that is re-keyed to your authenticated user produces no differential and must be discarded.",
+   "disproof": "Refuted when the post-login session resolves to the principal whose credentials were just presented, the mutated variable is overwritten rather than merged at the authentication transition, and the authorization-gated action denied in the baseline remains denied; a session value that cannot survive authentication cannot produce an authority differential.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/authentication",
+     "quote": "For example, authentication determines whether someone attempting to access a website with the username Carlos123 really is the same person who created the account.",
+     "source_type": "writeup",
+     "host": "portswigger.net"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "authz.w283.test.authz_admin_url_direct_request_low_privilege",
+   "kind": "test",
+   "claim": "A vertical authorization failure is proven when a low-privilege authenticated user receives a successful response for an administrative function URL that is only linked from the administrator interface.",
+   "body": "Unprotected functionality is the most basic vertical privilege escalation, because the URL is reachable by anyone who can guess or discover it. Test procedure: record the administrative URL from the administrator interface, authenticate as a low-privilege test user, and request that URL directly with the low-privilege session. Compare the response status and body with the same request made as an administrator and with a non-existent URL as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the low-privilege request is denied with 401 or 403 while the administrator request succeeds, so the function is protected server-side The distinguishing check is the response status for the identical administrative URL under the low-privilege session versus the administrator session If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/access-control",
+     "quote": "Imagine an application that hosts administrative functions at the following URL: https://insecure-website.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/862.html",
+     "quote": "Description The product does not perform an authorization check when an actor attempts to access a resource or perform an action.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "authz.w283.validation.authz_parameter_based_role_tampering",
+   "kind": "validation",
+   "claim": "An authorization check that trusts a user-controllable parameter such as a role flag in the request is bypassable by changing that parameter value to an administrative one.",
+   "body": "Parameter-based access control stores the decision in a location the user controls, so the probe is a straight value substitution. Test procedure: authenticate as a low-privilege test user and record the baseline response for a protected function, then resend the identical request with the role parameter changed to the administrative value. Compare the response status and the resulting privileges against the baseline and against a request with a random parameter value. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the tampered parameter value is ignored or rejected and the response matches the low-privilege baseline, so the decision is made server-side from the session The distinguishing check is the response for the tampered role parameter versus the response for the original role parameter under the same session If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/access-control",
+     "quote": "role=1 This approach is insecure because a user can modify the value and access functionality they're not authorized to, such as administrative functions.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/862.html",
+     "quote": "Description The product does not perform an authorization check when an actor attempts to access a resource or perform an action.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "authz.w283.variant.authz_url_override_header_bypass",
+   "kind": "variant",
+   "claim": "An authorization variant overrides the requested URL through a non-standard header such as X-Original-URL, bypassing front-end controls that restrict access by URL.",
+   "body": "Header override is a distinct sub-form because the front-end and the back-end disagree about which URL the request targeted. Test procedure: send a baseline request to a permitted URL and record the response, then resend the same request with an X-Original-URL header naming a restricted administrative path. Compare the response body and status with a direct request to the restricted path and with a request carrying an unrelated override header. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the override header is ignored and the response matches the permitted-URL baseline, so the back-end routes on the actual request URL The distinguishing check is the response to the header-override request versus the response to a direct request for the restricted path If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/access-control",
+     "quote": "If a website uses rigorous front-end controls to restrict access based on the URL, but the application allows the URL to be overridden via a request header, then it might be possible to bypass the access controls using a request like the following: POST / HTTP/1.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/862.html",
+     "quote": "Gain Privileges or Assume Identity; Bypass Protection Mechanism Scope: Access Control An attacker could gain privileges by modifying or reading critical data directly, or by accessing privileged functionality.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "authz.w283.variant.authz_http_method_substitution",
+   "kind": "variant",
+   "claim": "An authorization variant substitutes a different HTTP method on a restricted URL, bypassing platform-layer controls that only restrict the method they were configured for.",
+   "body": "Method substitution exploits the gap between the method the control was written for and the methods the application tolerates. Test procedure: record the response of the restricted action using the method the platform rule blocks, then resend the identical request using a different HTTP method that the application also accepts for the same action. Compare the responses and confirm whether the action performed despite the platform restriction. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the substituted method is rejected or performs no action and the response matches the blocked-method baseline, so the control covers every accepted method The distinguishing check is the response and the resulting state change for the substituted-method request versus the configured-method request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/access-control",
+     "quote": "If an attacker can use the GET (or another) method to perform actions on a restricted URL, they can bypass the access control that is implemented at the platform layer.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/862.html",
+     "quote": "Description The product does not perform an authorization check when an actor attempts to access a resource or perform an action.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "authz.w283.variant.authz_url_matching_discrepancy_case_and_slash",
+   "kind": "variant",
+   "claim": "An authorization variant exploits URL-matching discrepancies such as case differences or a trailing slash, where the access control treats two spellings as different endpoints but the application maps them to the same one.",
+   "body": "Normalization discrepancies are a distinct sub-form because the control and the router normalize the path differently. Test procedure: record the response for the canonical spelling of a restricted endpoint under a low-privilege session, then request the same endpoint with changed capitalization and again with a trailing slash appended. Compare each response with the canonical response and with a genuinely different endpoint as a control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the case-changed and trailing-slash spellings are denied exactly like the canonical spelling, so the control and the router normalize identically The distinguishing check is the response status for the altered-spelling requests under the low-privilege session versus the canonical-spelling request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/access-control",
+     "quote": "For example, they may tolerate inconsistent capitalization, so a request to /ADMIN/DELETEUSER may still be mapped to the /admin/deleteUser endpoint.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/862.html",
+     "quote": "Description The product does not perform an authorization check when an actor attempts to access a resource or perform an action.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

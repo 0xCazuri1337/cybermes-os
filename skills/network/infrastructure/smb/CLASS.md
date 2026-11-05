@@ -253,7 +253,35 @@ Reproduce the collision the way it was found: put two files of clearly different
 
 ## Variations
 
-Not yet researched.
+**An SMB variant executes a service through psexec over an admin share and returns a process on the target host.**
+
+Variant behavior: An SMB variant executes a service through psexec over an admin share and returns a process on the target host. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An SMB variant relays an NTLM authentication to a share and obtains share access as the relayed account.**
+
+Variant behavior: An SMB variant relays an NTLM authentication to a share and obtains share access as the relayed account. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An SMB variant uses valid accounts and admin shares to move laterally to a host and execute a process as the account.**
+
+Variant behavior: An SMB variant uses valid accounts and admin shares to move laterally to a host and execute a process as the account. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**An SMB variant uses administrator-level Valid Accounts over SMB and admin shares, so an authenticated SMB session can interact with systems, transfer files and run transferred binaries remotely.**
+
+The sub-form is admin-share access: adversaries may use SMB with administrator-level Valid Accounts to remotely access a networked system, interact with systems using RPCs, transfer files and run transferred binaries through remote execution. The probe authenticates to an admin share with a low-privilege account and compares the access with an administrator baseline, verifying the variant when the low-privilege session can read, write or execute through the share. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the low-privilege SMB session is denied share access and matches the denial baseline, showing admin shares enforce privilege.
+
+**An SMB variant moves laterally through file shares, so access to one SMB share on a host becomes a path to interact with file shares on other hosts in the network.**
+
+The sub-form is share-based lateral movement: adversaries may use SMB to interact with file shares, allowing them to move laterally throughout a network. The probe lists shares reachable from a compromised host and compares access to a share on a second host with a baseline host that has no share, verifying the variant when the second host's share is reachable and usable from the first. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so shares on the second host are unreachable from the first and match the no-share baseline, showing SMB access does not cross hosts.
 
 ## Technology / Framework Considerations
 
@@ -296,9 +324,25 @@ Discard when a scan reported Message signing enabled but not required and nothin
 Discard when the tester reported that authentication succeeded but no session could be used: without the shared session key the attacker cannot generate valid SMB signatures, and modern Windows hosts require signing by default. It survives only when the attacker recovered the session key or the target did not require signing.
 
 *Disproof:* Would be wrong where CVE-2019-1019 style session-key retrieval was possible, since then signing provides no protection against relay.
+**Hypothesis:** SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.
+- Invalidated by: If the portproxy entry is present in the system's own configuration with a documented change owner and a legitimate reason (application load balancer, legacy app redirect), and the SMB peer matches that application's backend, then the traffic is administrative redirection and not attacker pivoting.
+- **Rejection rule:** SMB traffic originating from a built-in Windows redirection feature or a living-off-the-land tooling pattern is a lookalike and is legitimately not attacker-driven pivoting.
+
+**Hypothesis:** SMB signing not required is only exploitable when a victim that can be coerced also has admin reach to an unsigned target.
+- Invalidated by: Would be wrong where the environment has no reachable unsigned target but does expose an unsigned web service such as AD CS enrolment, which gives an equivalent path.
+- **Rejection rule:** SMB signing not required is only exploitable when a victim that can be coerced also has admin reach to an unsigned target.
+
 **Hypothesis:** SMB-based lateral movement: unexpected SMB sessions from a host that was not an admin workstation
 - Invalidated by: the portproxy entry was a sanctioned administrative redirect with a documented owner, and the SMB peer was that application's backend; the toolkit was also living off the land by design, using built-in SMB/WMI/WinRM
 - **Rejection rule:** an SMB session from a management or tooling host is not lateral movement until the redirection and the protocol abuse are shown to lack a sanctioned administrative owner
+
+**Hypothesis:** SMB signing disabled proves SMB relay will succeed
+- Invalidated by: the relayed authentication was rejected and signing was required on the target, so relay would not succeed
+- **Rejection rule:** disabled signing on one host is not relayability; require a relayed authentication to the actual target to succeed
+
+**Hypothesis:** A public SMB share proves data exposure
+- Invalidated by: the anonymous session saw only an empty public folder and no data files, so the share exposed nothing sensitive
+- **Rejection rule:** a public share is not exposure until it actually contains readable data; list the anonymous view, not just the share name
 
 ## Validation
 
@@ -307,6 +351,36 @@ Discard when the tester reported that authentication succeeded but no session co
 What the primitive gives you: a candidate relay path. Microsoft's signing documentation states that Windows and Windows Server can require outbound signing only, inbound signing only, both, or neither, and that signature mismatches alert users to possible foul play, helping protect deployments against relay and spoofing attacks. Tenable's force-authentication writeup supplies the other half: the credential the first service leaked is only exploitable where it can be replayed, which is precisely what signing state determines. The precondition the next link needs is therefore a specific, measured combination of outbound and inbound policy on the two hosts in the path. Observation that proves the segment: a session with a correct signature succeeds and the same session with an invalid or absent signature is rejected, confirming signing is enforced; the inverse result confirms the path is live.
 
 *Disproof:* If the server accepts unsigned or wrongly-signed SMB sessions on the relevant share, the differential shows no rejection and the relay ceiling is not established by configuration alone; conversely if the server enforces signing on both ends, the relay link is closed and the finding does not hold regardless of listener exposure.
+
+**An SMB test verifies admin share access by comparing an anonymous share request against a baseline authenticated share request.**
+
+Probe procedure: compare SMB admin share access and authentication by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same anonymous admin share access to share content and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An SMB test verifies dialect negotiation by comparing a legacy dialect offer against a baseline offer of a modern dialect only.**
+
+Probe procedure: compare SMB dialect negotiation and configuration by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same acceptance of a legacy SMB dialect and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An SMB test verifies named pipe access by comparing an authenticated pipe request against a baseline request without authentication.**
+
+Probe procedure: compare SMB named pipe access and authentication by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same named pipe access without authentication and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An SMB test verifies null session share enumeration by comparing a null session share listing against a baseline listing with authentication required.**
+
+Probe procedure: compare SMB null session and share enumeration by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same share content returned through a null session and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An SMB test verifies the signing state that bounds relay by comparing authenticated behavior on a signing-required target against a baseline signing-disabled target.**
+
+Probe procedure: compare SMB signing state and relay acceptance by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same SMB relay acceptance on the target and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
 
 **To decide this case, observe: Discard when the tester reported that authentication succeeded but no session could be used: without the shared session key the attacker cannot generate valid SMB signatures, and modern Windows hosts require signing by default.**
 
@@ -332,16 +406,17 @@ Not yet researched.
   - <https://bugzilla.samba.org/show_bug.cgi?id=14928>
 - **datatracker.ietf.org** (standard)
   - <https://datatracker.ietf.org/doc/html/draft-leach-cifs-v1-spec-01>
-- **ired.team** (writeup)
+- **ired.team** (cheatsheet)
   - <https://www.ired.team/offensive-security/lateral-movement/lateral-movement-with-psexec.md>
-- **learn.microsoft.com** (advisory)
+- **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-smb2/>
   - <https://learn.microsoft.com/en-us/security-updates/securitybulletins/2017/ms17-010>
   - <https://learn.microsoft.com/en-us/windows-server/networking/technologies/netsh/netsh-interface-portproxy>
   - <https://learn.microsoft.com/en-us/windows-server/storage/file-server/manage-smb-dialects>
   - <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-security-hardening>
   - <https://learn.microsoft.com/en-us/windows-server/storage/file-server/smb-signing>
   - <https://learn.microsoft.com/en-us/windows/win32/fileio/opportunistic-locks>
-- **mollysec.com** (writeup)
+- **mollysec.com** (docs)
   - <https://mollysec.com/posts/smb-signing-and-ntlm-relay-explained/>
 - **rapid7.com** (writeup)
   - <https://www.rapid7.com/blog/post/2023/07/13/pentales-old-vulns-new-tricks/>

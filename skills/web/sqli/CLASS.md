@@ -66,6 +66,68 @@ Derived from sqli.validation.single_variable_differential, which states the boun
 
 ## Exploitation
 
+**Indeed, depending on the implementation, the processing time can be significantly different according to the case (success vs failure) allowing an attacker to mount a time-based attack (delta of some seconds for example).**
+
+nsideration, and the same approach of a generic error message can be applied regarding the case in which the user exists. 
+ The objective is to prevent the creation of a discrepancy factor , allowing an attacker to mount a user enumeration action against the application. 
+ It is interesting to note that the business logic itself can bring a discrepancy factor related to the processing time taken. Indeed, depending on the implementation, the processing time can be significantly different according to the case (success vs failure) allowing an attacker to mount a time-based attack (delta of some seconds for example). 
+ Example using pseudo-code for a login feature: 
+ 
+ First implementation using the "quick exit" approach 
+ 
+ IF USER_EXISTS(username) THEN
+ password_hash=HASH(password)
+ IS_VALID=LOOKUP_CREDENTIALS_IN_STORE(username, password_hash)
+ IF NOT IS_VALID THEN
+ RETURN Error("Invalid Username or Password!")
+ ENDIF
+ELSE
+ RETURN Error("Invalid Username or Password!")
+ENDIF
+ 
+ It can be clearly seen that i
+
+*Disproof:* Refuted when success and failure paths take the same time within measurement noise so no time delta distinguishes them. Settle it by timing repeated valid and invalid requests and comparing distributions; if the processing times overlap and no consistent delta of seconds appears, the timing oracle is absent.
+
+**While this code is careful to avoid SQL Injection, the function does not confirm the user sending the query is authorized to do so.**
+
+obalDbHandle) or die("Could not open Database".$dbName); 
+ //Use a prepared statement to avoid CWE-89 
+ $preparedStatement = $globalDbHandle->prepare('SELECT * FROM employees WHERE name = :name'); $preparedStatement->execute(array(':name' => $name)); return $preparedStatement->fetchAll(); } 
+ /.../ 
+ 
+ $employeeRecord = runEmployeeQuery('EmployeeDB',$_GET['EmployeeName']); 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ While this code is careful to avoid SQL Injection, the function does not confirm the user sending the query is authorized to do so. An attacker may be able to obtain sensitive employee information from the database. 
+ 
+ 
+ 
+ 
+ 
+ 
+ Example 2 
+ 
+ 
+ The following program could be part of a bulletin board system that allows users to send private messages to each other. This program intends to authenticate the user before deciding whether a private message should be displayed. Assume that LookupMessageObject() ensures that the $id
+
+*Disproof:* Refuted when the function checks the calling user's identity against the requested employee record before returning it, or when an unauthorized caller receives an empty or denied result. Settle it by calling the function as a different authenticated user for the same EmployeeName and comparing the result; if the record is withheld, the missing-authorization flaw is not present.
+
+**Where one server-side script dispatches on the presence of a parameter, deleting the parameter name selects a different branch, so an attacker reaches code paths the UI never exposes.**
+
+PortSwigger names the mistaken assumption and the reachability consequence. One misconception is that users will always supply values for mandatory input fields; browsers may prevent ordinary users from submitting a form without a required input, but attackers can tamper with parameters in transit, and this even extends to removing parameters entirely. This is a particular issue in cases where multiple functions are implemented within the same server-side script, in which case the presence or absence of a particular parameter may determine which code is executed; removing parameter values may allow an attacker to access code paths that are supposed to be out of reach. The test procedure matters because the two deletions behave differently: remove one parameter at a time so all relevant code paths are reached, and try deleting the name of the parameter as well as the value, because the server will typically handle both cases differently. Follow multi-stage processes to completion, because tampering with a parameter in one step may have an effect on another step further along in the workflow. Include cookies in the sweep.
+
+*Disproof:* Every branch is selected by an explicit, validated parameter value rather than by parameter presence, and omitting a mandatory field is rejected with a validation error before any state is read or written.
+
 **If authorization information is held in a SQL database, it may be possible to change this information through the successful exploitation of a SQL injection vulnerability.**
 
 ileges or Assume Identity; Bypass Protection Mechanism 
@@ -361,7 +423,25 @@ Send ' UNION SELECT NULL-- then with two, three and more NULLs, comparing respon
 
 *Disproof:* If the response is identical for wrong and correct NULL counts, the UNION column-count method is ineffective and you must use boolean or error-based inference.
 
+**When a SQLi sink consumes an XML body, encoding SQL metacharacters as XML entities (dec_entities/hex_entities) evades a WAF that pattern-matches the raw body but not the parser-decoded value, while the application still executes the decoded SQL.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 1.1 XML-entity encoding bypasses a WAF that inspects the raw request body
+
+*Disproof:* ** If the same XML-entity-encoded payload and its plain-text twin are both blocked, or the encoded form returns a parse error / literal-match control identical to baseline, the WAF normalises XML entities before inspection and the bypass does not exist on that target.
+
+**Before UNION/blind extraction, querying DBMS-specific version/metadata syntax (e.g. Oracle `SELECT * FROM v$version`, MySQL `@@version`, MSSQL `@@VERSION`) both fingerprints the database type and selects the correct extraction dialect, so a method that works proves the DBMS.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 1.3 Database fingerprinting via version-query syntax precedes exploitation and is DBMS-specific
+
+*Disproof:* ** If a version-query payload returns the same error or empty result as a nonsense-table control while a generic boolean probe already confirms injection, the fingerprinting syntax added no information and the DBMS inference is unsupported.
+
 ## Variations
+
+**If user input reaches the $where operator or a server-side JavaScript string that is evaluated (db.eval / $function), an attacker can inject JavaScript that executes on the database server, achieving remote code execution at the DB tier.**
+
+1) Identify a field or search parameter passed into a $where clause or an eval() call in the application code or database query. 2) Inject a JavaScript expression such as {"$where": "this.username.equals('admin')"} or, for code execution, {"$where": "this.password.match(/.*/)"}. 3) The database evaluates the injected JavaScript within its server context. 4) Combine with $function or db.eval to execute arbitrary JavaScript. MongoDB deprecated server-side JS but it can still be reachable via legacy deployments, $where on user-supplied data, or aggregation stages like $function/$accumulator.
+
+*Disproof:* If $where receives a hardcoded/allowlisted expression or the input is type-checked to a plain string, JavaScript is never executed. If the deployment has dropped $function/$accumulator and db.eval, server-side JS execution is not available.
 
 **A SQL injection in an authentication query can bypass login entirely, including two-factor authentication, by changing the logic so a true condition is always returned.**
 
@@ -380,6 +460,18 @@ Many SQLi filters look for dangerous tokens in a single decoded parameter. HTTP 
 When a clean payload is blocked but the endpoint is otherwise injectable, try un/**/ion se/**/lect, UnIoN SeLeCt, inline MySQL comments /*!50000UNION*/, percent-encoding of keywords, XML entity escapes, and splitting the payload across duplicated or separate parameters. Compare which variant reaches the DB by observing boolean differential behaviour rather than the WAF's verdict.
 
 *Disproof:* If every encoded, case-varied and split variant is rejected identically and no differential response appears, the block is likely enforced downstream of the WAF, not by it.
+
+**A concatenated query variant defeats prepared statement protection when untrusted values are concatenated into the query, because concatenation reintroduces injection.**
+
+Test procedure: record the result for a parameterized query as the baseline, then concatenate the same value into the query and compare the result against the baseline and against an escaped value as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A changed result from concatenation that differs from the parameterized baseline proves the protection was defeated.
+
+*Disproof:* Refuted when concatenation returns the same result as the parameterized baseline, so it did not reintroduce injection. The distinguishing check is the concatenated result versus the baseline.
+
+**A SQL injection variant interprets user input as SQL instead of ordinary data, because the generated query includes the input as syntax.**
+
+Test procedure: record the query result for benign input as the baseline, then submit SQL syntax in the input and compare the result against the baseline and against a literal search as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Query results changed by the SQL syntax that exceed the baseline prove input was interpreted as SQL.
+
+*Disproof:* Refuted when the SQL syntax returns only literal matches matching the control, so input was treated as data. The distinguishing check is the syntax result versus the literal control.
 
 **A search box wired into a full-text MATCH ... AGAINST clause in boolean mode is its own injection flavour: the search term is concatenated inside the quoted argument, so the tester should probe the quote and the boolean-mode operators rather than a plain WHERE value.**
 
@@ -400,6 +492,7 @@ Not yet researched.
 ## Attack Chains
 
 - `sqli-boolean-oracle-to-row-count-enumeration` — sqli-boolean-oracle-to-row-count-enumeration (goal: `data_disclosure`)
+- `sqli.verbose-error-to-rce` — SQL injection verbose error confirmation to file-write remote code execution (goal: `remote_code_execution`)
 
 ## Real-World Examples
 
@@ -462,6 +555,10 @@ Confirm the endpoint routes through the ORM's bound-parameter API rather than co
 - Invalidated by: The unquoted control request also returned HTTP 500, so the error is raised before the query is built - it comes from a missing query parameter or a template error, not from the quote reaching a parser
 - **Rejection rule:** A 500 on a metacharacter proves nothing until the same request without the metacharacter returns 200; always capture an unquoted control response before attributing an error to injection
 
+**Hypothesis:** A dollar-quoted string in PostgreSQL is a closed literal that ignores backslashes and dollar signs, so a payload containing $tag$ delimiters only becomes dangerous if the attacker can supply the tag the application's own quoting chose.
+- Invalidated by: The claim is false when the tag is attacker-controlled or absent in a way that lets the payload close the literal - an unquoted dollar-quoted string in a function definition whose body is built from user input lets an attacker insert their own $q$...$q$ and terminate it, and PostgreSQL's own example of a nested $q$[\t\r\n\v\\]$q$ inside $function$ ... $function$ shows exactly that shape. It also fails if the payload is delivered outside the dollar-quoted region - a second statement concatenated after the function body, or a value reaching a non-dollar-quoted parameter such as a dynamic EXECUTE string, is ordinary SQL and the standard payloads apply.
+- **Rejection rule:** A dollar-quoted string in PostgreSQL is a closed literal that ignores backslashes and dollar signs, so a payload containing $tag$ delimiters only becomes dangerous if the attacker can supply the tag the application's own quoting chose.
+
 **Hypothesis:** A 500 or generic error page triggered by malformed input alone is not SQLi evidence; many apps error identically for any invalid value.
 - Invalidated by: If plain type-mismatch input produces the identical 500 response with no SQL-specific text, the 500 is an input-validation artefact, not SQLi.
 - **Rejection rule:** A 500 or generic error page triggered by malformed input alone is not SQLi evidence; many apps error identically for any invalid value.
@@ -501,6 +598,12 @@ For each candidate field, replay the true/false pair three times with all other 
 Inject a single quote and inspect status, body, and any JS/HTML comment for driver error text. If the response quotes your input inside a reconstructed statement, note whether the context is quoted or unquoted, then craft a payload that returns data directly through the error channel (e.g. CAST-based conversion errors). Treat absence of such leakage as a signal to use blind techniques.
 
 *Disproof:* If the app returns a generic custom error page with no driver text and no reflected query fragment, error-based confirmation is unavailable.
+
+**Authorization applied only where the frontend happens to select the field is bypassed when the same field, requested directly in a hand-built operation with no frontend involvement, returns the value the UI suppresses - a populated object rather than null or an error.**
+
+Determine what the real client selects: capture one genuine query from the application, note the field set it requests, and identify fields present in the type but absent from every captured selection set - internal flags, ownerId, tenantId, isAdmin, moderationState, costPrice. For each such field, issue a minimal operation from an authenticated low-privilege account that selects only that field on an object the account owns or can reach, with no sibling fields and no fragments. Read the data object for that key. The pass condition is a non-null value that the account's role should not see, reproduced on a second object of the same type so the result is not a per-record fluke. The decisive contrast is the paired request: select the field the UI does request alongside the hidden one in the same operation and show that the hidden field's value differs in sensitivity while the operation returns 200. If the hidden field returns null, or an errors entry naming an authorization failure, or is absent from the type entirely, the control holds and the finding fails.
+
+*Disproof:* The claim is false when the resolver enforces the authorization itself, because a resolver-level check runs regardless of what the selection set asks for - which is exactly why returning null with no error, rather than a value, is the observable that separates the two. It is also false if the field is exposed through a separate root mutation or query the low-privilege account is denied at the operation level, since a different root field is a different authorization surface and belongs to a different finding. And a null value that the schema marks nullable is not evidence of enforcement: re-test against the non-null variant or with a field whose resolver would have to raise an error to deny access, and treat a silent null as inconclusive rather than as a pass.
 
 **To decide this case, observe: Establish a baseline with clearly invalid input such as a string where a number is expected, and check whether that also 500s.**
 
@@ -552,23 +655,40 @@ Not yet researched.
 
 ## References
 
-- **cheatsheetseries.owasp.org** (standards_body)
+- **cheatsheetseries.owasp.org** (cheatsheet)
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Injection_Prevention_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html>
 - **community.owasp.org** (standards_body)
   - <https://community.owasp.org/attacks/SQL_Injection_Bypassing_WAF>
-- **cwe.mitre.org** (standards_body)
+- **cwe.mitre.org** (writeup)
+  - <https://cwe.mitre.org/data/definitions/1220.html>
+  - <https://cwe.mitre.org/data/definitions/862.html>
   - <https://cwe.mitre.org/data/definitions/89.html>
 - **docs.djangoproject.com** (research)
   - <https://docs.djangoproject.com/en/5.0/topics/db/sql/>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/sqli/sql_injection.md>
-- **owasp.org** (cheatsheet)
+- **microsoft.com** (research)
+  - <https://www.microsoft.com/en-us/security/blog/2026/09/02/impersonating-it-support-threat-actors-turn-remote-session-into-enterprise-wide-access/>
+- **mongodb.com** (primary)
+  - <https://www.mongodb.com/docs/manual/core/query-operators/>
+  - <https://www.mongodb.com/docs/manual/reference/operator/query/where/>
+- **owasp.org** (writeup)
+  - <https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/>
   - <https://owasp.org/www-community/SQL_Injection_Prevention_Cheat_Sheet>
   - <https://owasp.org/www-community/attacks/SQL_Injection>
   - <https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection.html>
-- **portswigger.net** (vendor_docs)
+- **portswigger.net** (taxonomy)
+  - <https://portswigger.net/web-security/access-control>
+  - <https://portswigger.net/web-security/logic-flaws/examples>
+  - <https://portswigger.net/web-security/nosql-injection>
+  - <https://portswigger.net/web-security/nosql-injection/advanced>
   - <https://portswigger.net/web-security/sql-injection>
   - <https://portswigger.net/web-security/sql-injection/blind>
+  - <https://portswigger.net/web-security/sql-injection/cheat-sheet>
+  - <https://portswigger.net/web-security/sql-injection/examining-the-database/lab-querying-database-version-mysql-microsoft>
+  - <https://portswigger.net/web-security/sql-injection/lab-sql-injection-with-filter-bypass-via-xml-encoding>
   - <https://portswigger.net/web-security/sql-injection/os-command-injection>
   - <https://portswigger.net/web-security/sql-injection/union-attacks>
   - <https://portswigger.net/web-security/sql-injection/union-based>
@@ -584,10 +704,14 @@ Not yet researched.
   - <https://raw.githubusercontent.com/OWASP/wstg/master/document/4-Web_Application_Security_Testing/07-Injection/05.7-ORM_Injection.md>
   - <https://raw.githubusercontent.com/OWASP/wstg/v4.2/document/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection.md>
   - <https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/17.%20SQL%20Injection%20Fundamentals.md>
+- **spec.graphql.org** (writeup)
+  - <https://spec.graphql.org/September2025/>
 - **sqlite.org** (writeup)
   - <https://sqlite.org/fts5.html>
   - <https://sqlite.org/lang_expr.html>
 - **w3schools.com** (reference)
   - <https://www.w3schools.com/sql/sql_union.asp>
+- **wstg.owasp.org** (research)
+  - <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/02-Test_Ability_to_Forge_Requests>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

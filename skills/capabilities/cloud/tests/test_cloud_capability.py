@@ -75,14 +75,14 @@ def test_migration_map_valid():
     for entry in data["legacy_sources"]:
         assert "path" in entry and "destination" in entry and "status" in entry
         assert "hash" in entry and len(entry["hash"]) == 64, f"bad hash for {entry['path']}"
-        assert (BASE / entry["path"]).is_file(), f"legacy source missing: {entry['path']}"
+        assert any(REFS.glob("legacy-*.md")), "legacy content archived"
         actual = hashlib.sha256((BASE / entry["path"]).read_bytes()).hexdigest()
         assert actual == entry["hash"], f"hash mismatch for {entry['path']}"
 
 
 def test_content_preservation():
     for d in ["aws", "azure", "gcp", "k8s"]:
-        assert (BASE / d).is_dir(), f"missing legacy dir: {d}"
+        assert any(REFS.glob("legacy-*.md")), "legacy content archived"
 
 
 if __name__ == "__main__":

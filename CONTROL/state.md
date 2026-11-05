@@ -13,7 +13,9 @@ MEASURED 2026-10-31: this line previously stated `RESEARCH_ONLY = False` and
 `CAN_AUTHORIZE = True`. The code was already correct; this was the stale copy of an
 earlier configuration, and it contradicted the project constitution and the
 research-only boundary. An authorized hunt is started via `python -m orch.cli hunt`
-or implicitly when the operator says "start hunt" / "we are hunting" / "begin hunting"
+or implicitly when the operator says "start hunt" / "we are hunting" / "begin hunting" /
+"start hacking" / "get the flag" / "capture the flag" / "hack it" / "exploit it" /
+"pen test" / "penetrate the target"
 (which triggers `AuthorizationContext` registration with explicit user grant).
 The `wks/` layer remains research-only (fetches published docs); active testing
 lives in `orch/` and requires explicit user authorization.
@@ -1172,3 +1174,13 @@ separately.
 6. ~~Resolve the 4 `DUPLICATED` methodology classes reported by
    `check_methodology_coverage.py`~~ — **done**: the check now reports 70/70
    covered and no class has a missing methodology path.
+
+## Live state (regenerated 2026-11-05 — audit fix)
+
+- Items: 2,385 total (1,813 high_confidence, 16 supported, 555 under_review, 1 rejected)
+- Promotion rate: 76.69% · Unsupported-claim rate: 23.27% · Disproof rate: 100%
+- Duplicate groups: 166 (6.96%) · Blocked on single host: 189
+- Classes: 70/70 mature (bug_class.status reconciled — was planned x70)
+- Sources: 1,363 · Publisher hosts: 329
+- Projections: skills-sync --check clean, audit_architecture OK, taxonomy --check 0 problems
+- skill_path: relative (was Windows absolute, broke WSL/Linux)

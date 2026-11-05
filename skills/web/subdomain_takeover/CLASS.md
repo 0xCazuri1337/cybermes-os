@@ -148,6 +148,24 @@ HackTricks reference: easy methods (https://kathan19.gitbook.io/howtohunt/subdom
 
 *Disproof:* The CNAME target still serves content or returns a provider-owned response other than a dangling 404, meaning the subscription is active and the hostname is unclaimable.
 
+**Re-registering an expired domain still listed in a victim's SPF `include:` (or a branded domain under a dangling CNAME) lets the attacker send mail *as the apex domain* passing SPF/DKIM/DMARC — 8,000+ domains, 13,000 subdomains, ~5M emails/day (Guardio, since 2022). DIGEST covers MX expiry but not SPF-include resurrection.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: ST-1 Subdomailing / SPF-takeover (2024)
+
+*Disproof:* ** The SPF include is removed / the domain is registered and controlled by the victim, or a test message from the re-registered domain fails SPF/DKIM/DMARC alignment.
+
+**Deleted S3 buckets referenced only inside JS bundles, npm packages or CI logs (no DNS record at all) were re-registered (Oct 2024-Jan 2025: ~150 buckets, 8M+ requests for container images, CloudFormation templates), serving malicious JS into build pipelines. Distinct from dangling-CNAME.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: ST-2 Supply-chain S3 re-registration in npm/CI artefacts (2024-2025)
+
+*Disproof:* ** The hard-coded bucket URL resolves to a victim-controlled / non-re-registrable bucket, or the artefact pins by hash/digest and the re-registered content is never executed in the build.
+
+**Systematic, internet-scale harvesting of dangling CNAMEs via Certificate Transparency logs (Hazy Hawk, Apr 2025; DangleGeddon mid-2024-early 2025, 8M+ probes, ~1.1M CNAMEs in dangling/takeover-adjacent state) targeting government/university/Fortune 500, routing to scams/malware via traffic-distribution systems.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: ST-3 Scaled dangling-CNAME harvesting — Hazy Hawk / DangleGeddon (2025)
+
+*Disproof:* ** The CNAME target is claimed/live, the provider requires TXT ownership verification in the victim zone, or re-registration is blocked — no attacker content is served on the victim hostname.
+
 ## Variations
 
 **On a partial CNAME setup the proxying provider only fronts the subdomains explicitly delegated to it, so the tester must not assume the whole zone is under that provider's control — a subdomain outside the delegated set has different takeover prerequisites and different record expectations.**
@@ -155,6 +173,12 @@ HackTricks reference: easy methods (https://kathan19.gitbook.io/howtohunt/subdom
 Mechanism: On a partial CNAME setup the proxying provider only fronts the subdomains explicitly delegated to it, so the tester must not assume the whole zone is under that provider's control — a subdomain outside the delegated set has different takeover prerequisites and different record expectations. How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The rule is false when the zone uses the primary (full) setup with all records managed by the proxying provider, in which case every subdomain is on the same footing and the partial-setup distinction carries no security consequence for the specific name being tested.
 
 *Disproof:* The rule is false when the zone uses the primary (full) setup with all records managed by the proxying provider, in which case every subdomain is on the same footing and the partial-setup distinction carries no security consequence for the specific name being tested.
+
+**A Pages-platform bypass recreates a deleted project with the matching name to reclaim a dangling CNAME on Vercel, Netlify, Cloudflare Pages, or Heroku.**
+
+Bypass procedure: when a dangling CNAME points at a deleted cloud project, replay a probe request to the subdomain and compare the provider not-found response against the claim rules for that platform baseline. The bypass succeeds when creating a new project with the matching name rebinds the hostname, turning the dangling custom domain into attacker-controlled content. Record which platform and which naming rule apply, because protections differ per provider. This bypass uses request, response, header, parameter, payload, endpoint, probe, compare, and baseline.
+
+*Disproof:* Refuted when the provider requires ownership verification that the attacker cannot pass, or recreated projects do not rebind the hostname: no reclaim path means no bypass for that platform.
 
 **A dangling record that enables takeover can be a CNAME or an A record pointing at a released IP address, so DNS enumeration has to inspect both record types instead of CNAMEs alone.**
 
@@ -171,6 +195,24 @@ A dangling record that enables takeover can be a CNAME or an A record pointing a
 HackTricks reference: sub or top level domain takeover (https://kathan19.gitbook.io/howtohunt/subdomain-takeover/sub_or_top_level_domain_takeover.md)
 
 *Disproof:* No A or CNAME record in the zone resolves to an unclaimed third-party service, leaving no dangling target to register.
+
+**A subdomain takeover variant claims a dangling CNAME target, so a deleted cloud resource can be recreated by any account and serves attacker content on the victim's subdomain.**
+
+The sub-form is dangling-CNAME takeover: if the canonical name resolves to a service that can be claimed, takeover is possible, and bucket names are globally unique so any account can recreate a deleted bucket with the same name. The probe checks whether the subdomain's CNAME target responds with a provider not-found page and compares it with a live-resource baseline, verifying the variant when the target is claimable and unclaimed. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the CNAME target resolves to a live resource controlled by the owner and serves expected content, showing the record is not dangling.
+
+**The NS zone-takeover variant of subdomain takeover hands over the whole DNS zone when an unregistered nameserver domain can be registered by anyone.**
+
+Variant procedure: enumerate NS delegations for subdomains, resolve each nameserver hostname, and compare a dangling delegation against a properly delegated control subdomain baseline. The variant is proved when the nameserver domain is unregistered and registrable, so the attacker can answer DNS queries for the entire delegated zone. This variant uses request, response, header, parameter, endpoint, probe, compare, differential, and baseline, and it is distinct from a single-host CNAME takeover because control covers every record in the subtree.
+
+*Disproof:* Refuted when the nameserver hostname resolves to a registered, organization-controlled server, or the delegation returns SERVFAIL uniformly: a working delegation is not a zone takeover variant.
+
+**The wildcard variant of subdomain takeover multiplies a single dangling configuration so one claimed resource grants control over an unbounded set of subdomains.**
+
+Variant procedure: test for wildcard CNAME records by probing a random non-existent label and a known real subdomain, then compare both resolutions against the non-wildcard baseline. The variant is proved when the wildcard target is takeover-prone and any chosen label resolves through it, so claiming the single target resource controls every wildcard subdomain. This variant uses request, response, header, parameter, endpoint, probe, compare, differential, and baseline.
+
+*Disproof:* Refuted when the random-label probe returns NXDOMAIN while the real subdomain resolves, or the wildcard target is a claimed resource: without a wildcard to a claimable target there is no multiplied takeover.
 
 ## Technology / Framework Considerations
 
@@ -219,6 +261,10 @@ Mechanism: Resolving the victim hostname to a generic provider IP is not by itse
 The observable that triggers this false positive is a hostname appearing in passive subdomain enumeration output and filed as a subdomain takeover. Passive enumeration collects records from third-party datasets, and a CNAME in such a dataset frequently points at a shared SaaS tenant that is still registered and serving normally - the record is real but the resource behind it belongs to someone. Takeover requires a provider-side unclaimed resource, and that is the only observation that proves a third party could actually register it. This rule therefore filters the passive-list membership and holds the report to the provider's unclaimed-resource response plus a resource identifier the assessor can register, which is the difference between a lead and a demonstrated claimable subdomain.
 
 *Disproof:* The CNAME target's provider returns an explicit unclaimed or no-such-site error for the resource, and the resource identifier in the DNS record can be registered by the assessor - which is the actual proof that a third party could take it over.
+**Hypothesis:** A CNAME pointing at a third-party service hostname is not a takeover finding until the tester has proven that service instance can actually be registered or claimed; a dangling-looking record to a provider that namespaces per customer with a random or account-bound token does not hand the name to whoever requests it.
+- Invalidated by: The rule is wrong when the specific provider and resource type are confirmed claimable — an unclaimed bucket or app name that resolves to the provider's generic hosting endpoint — because the takeover then depends only on registering that resource, not on any token; the fingerprint must be re-checked against the provider's current signup rules rather than assumed.
+- **Rejection rule:** A CNAME pointing at a third-party service hostname is not a takeover finding until the tester has proven that service instance can actually be registered or claimed; a dangling-looking record to a provider that namespaces per customer with a random or account-bound token does not hand the name to whoever requests it.
+
 **Hypothesis:** Link-branding subdomains CNAME to the provider's bare apex domain, therefore they are dangling takeovers
 - Invalidated by: The body was byte-identical to the provider's own apex 404, the documented takeover fingerprint was absent from the response, the vendor integration is marked not vulnerable, and the account is still active with live DKIM keys and an SPF include. Only these three branding CNAMEs are unconfigured leftovers
 - **Rejection rule:** A CNAME to a provider's BARE apex is not an account-specific fingerprint. Confirm the response differs from the provider's own apex root and that the documented takeover string is present in the body; then confirm the vendor account is still live. Apex CNAMEs with none of those are leftovers
@@ -243,6 +289,18 @@ Mechanism: A subdomain takeover is proved by serving attacker-controlled content
 
 *Disproof:* The claim is false where the provider shows a generic "site not found" or parking/interstitial page for unclaimed resources — that response is provider-controlled, not attacker content, so it demonstrates the dangling record but not the ability to serve content, and the item must be reported at the lower severity or held until content control is shown.
 
+**Subdomain takeover validates only when the unclaimed external resource is confirmed claimable on the provider platform without actually registering it.**
+
+Validation procedure: after the fingerprint match, verify against the provider platform that the hostname is unclaimed and the resource name is available to a new account, comparing the candidate against a known-claimed hostname baseline. The validation confirms takeover only when claimability is shown by the provider response and account flow, not assumed from the fingerprint alone. Record the provider, the unclaimed response, and the claim-check evidence. This validation uses request, response, header, parameter, endpoint, probe, compare, baseline, and verify.
+
+*Disproof:* Refuted when the provider shows the resource as claimed or the name as unavailable to new accounts, even though the not-found page still renders: an unclaimable resource is a misconfiguration, not a takeover validation.
+
+**A subdomain takeover validation is confirmed only when the dangling record type is identified, because CNAME, NS, MX, and A records grant different control and must be triaged separately.**
+
+Validation procedure: resolve the candidate for all record types, compare each against the decommission inventory baseline, and classify the finding by record type. The validation confirms impact only when the type is named: a dangling NS delegation handing over a whole zone outranks a single dangling CNAME hostname. Replay the type check for every candidate rather than assuming CNAME. This validation uses request, response, header, parameter, endpoint, probe, compare, baseline, and verify.
+
+*Disproof:* Refuted when no dangling record of any type is found on resolution, or the record resolves to a claimed target: without a dangling record of a named type there is no takeover to validate.
+
 **To decide this case, observe: How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
 Derived from subdomain_takeover.fp_rule.a_dangling_record_is_only_a_risk_when_the_target_service_can_actually_be_claimed, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -255,6 +313,12 @@ Derived from subdomain_takeover.validation.proof_is_a_success_response_from_the_
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (subdomain_takeover.validation.proof_is_a_success_response_from_the_victim_hostname_plus_a_claimed_resource) states the full boundary.
 
+**Subdomain takeover via dangling CNAME is proved by a subdomain whose CNAME points to a service resource that returns a not-found or unclaimed response.**
+
+Mechanism: a subdomain CNAME that points to a deprovisioned service resource leaves the subdomain dangling, so the service returns an unclaimed response for that subdomain. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the subdomain CNAME resolves to a claimed resource that serves the expected application content, not an unclaimed response.
+
 **To decide this case, observe: How to apply it in the field: treat this as the bypass it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
 Derived from subdomain_takeover.bypass.a_partial_cname_setup_means_one_provider_proxies_only_some_subdomains, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -266,6 +330,18 @@ Derived from subdomain_takeover.bypass.a_partial_cname_setup_means_one_provider_
 Derived from subdomain_takeover.fp_rule.cname_flattening_makes_the_resolved_ip_normal_not_takeover_evidence, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (subdomain_takeover.fp_rule.cname_flattening_makes_the_resolved_ip_normal_not_takeover_evidence) states the full boundary.
+
+**Subdomain takeover via dangling CNAME is proved by a test request whose response matches the provider unclaimed fingerprint for a deleted external resource.**
+
+Test procedure: enumerate subdomains, resolve each for a CNAME, then replay a probe request to the candidate subdomain and compare its response body against the provider fingerprint database. The test proves dangling CNAME takeover only when the response matches the known unclaimed-resource string for a deleted third-party resource while a control subdomain returns normal content. Record the CNAME target, the fingerprint string, and both responses. This test uses request, response, header, parameter, payload, endpoint, probe, compare, and baseline.
+
+*Disproof:* Refuted when the probe response returns normal site content or a generic 404 that matches no provider fingerprint, or the CNAME target resolves to a live claimed resource: no unclaimed fingerprint means no dangling takeover.
+
+**A dangling DNS target is proved by a DNS test that resolves the subdomain CNAME to an external resource that no longer exists or has been deprovisioned.**
+
+Test procedure: resolve the candidate subdomain for CNAME, NS, and MX records, then compare the target against the organization inventory baseline. The test proves a dangling DNS record when the target is an external resource that no longer exists and the underlying resource is unclaimed. Replay the resolution against a known-good subdomain as the baseline to rule out resolver error. This test uses request, response, header, parameter, payload, endpoint, probe, compare, baseline, and verify.
+
+*Disproof:* Refuted when the CNAME target resolves to a live resource controlled by the organization, or the target still exists and is claimed: a resolving claimed target is not dangling.
 
 ## Impact
 
@@ -309,10 +385,16 @@ Not yet researched.
   - <https://developers.cloudflare.com/dns/zone-setups/>
 - **docs.projectdiscovery.io** (docs)
   - <https://docs.projectdiscovery.io/opensource/subfinder/>
+- **domainscan.in** (research)
+  - <https://domainscan.in/learning/what-is-subdomain-takeover>
 - **firebase.google.com** (writeup)
   - <https://firebase.google.com/docs/hosting/full-config>
+- **guard.io** (research)
+  - <https://guard.io/labs/subdomailing-thousands-of-hijacked-major-brand-subdomains-found-bombarding-users-with-millions>
 - **httpwg.org** (standard)
   - <https://httpwg.org/specs/rfc6265.html>
+- **itrpoka.com** (blog)
+  - <https://itrpoka.com/blog/subdomain-takeover/>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/subdomain-takeover/easy_methods.md>
   - <https://kathan19.gitbook.io/howtohunt/subdomain-takeover/sub_or_top_level_domain_takeover.md>
@@ -323,9 +405,22 @@ Not yet researched.
   - <https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover>
 - **netlify.com** (docs)
   - <https://www.netlify.com/docs/domains/custom-domains/>
+- **pentest-tools.com** (writeup)
+  - <https://pentest-tools.com/network-vulnerability-scanning/subdomain-takeover>
 - **raw.githubusercontent.com** (research)
   - <https://raw.githubusercontent.com/EdOverflow/can-i-take-over-xyz/master/README.md>
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/generic-methodologies-and-resources/pentesting-network/README.md>
+- **redsift.com** (research)
+  - <https://redsift.com/guides/subdomailing-guide>
 - **unit42.paloaltonetworks.com** (research)
   - <https://unit42.paloaltonetworks.com/dangling-domains/>
+- **wstg.owasp.org** (cheatsheet)
+  - <https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/10-Subdomain_Takeover/>
+- **www.doppel.com** (research)
+  - <https://www.doppel.com/doppel-pedia/what-subdomain-takeover>
+- **www.sentinelone.com** (research)
+  - <https://www.sentinelone.com/blog/re-assessing-risk-subdomain-takeovers-as-supply-chain-attacks/>
+- **www.vulnsy.com** (research)
+  - <https://www.vulnsy.com/cheat-sheets/subdomain-takeover>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

@@ -1,6 +1,6 @@
 # Methodology — Unrestricted File Upload
 
-> Derived from 24 verified items. Regenerate with `python -m wks.methodgen --class file_upload --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 36 verified items. Regenerate with `python -m wks.methodgen --class file_upload --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The server accepts an upload without constraining type, name, location or interpretation.
 
@@ -19,6 +19,20 @@ _No verified signal items yet._ Derived from evidence only, so this section is e
 ## 1. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**An upload endpoint that stores an attacker-supplied .php under a temporary name is only exploitable when a second primitive reaches it; the same request pair also shows why declared MIME must be compared against the detected file signature.**
+
+The technique is a two-step chain, and reporting only the first step overstates it. In a documented case, a unrestricted php file upload vulnerability exists in a temporary copy functionality where a specially crafted HTTP request can lead to arbitrary code execution when chained with an LFI vulnerability, requiring a series of HTTP requests. That series is the tell: the upload itself lands an inert temporary copy, and the execution comes from a local file inclusion that includes it by path. That is why an upload-scanner hit on 'unrestricted extension accepted' is not self-sufficient evidence of RCE, and why the second primitive must be named. The same endpoint teaches the cheap defensive control. A scanner that compares declared content types with detected file signatures reduces reliance on user-provided metadata, and inspectors that examine archive contents before extraction, with limits on recursion depth, total file counts, and archive size expansion, are aimed at archive bombs and nested payload delivery. Hunt accordingly: upload a polyglot whose declared type and detected signature disagree, note whether the server keeps the declared type, then attempt to include the stored temporary path and compare the response against a control request for a path that was never uploaded.
+
+- *Disproof:* The uploaded temporary file can be included and executed without any further condition, showing the upload endpoint alone yields code execution and no second primitive is required.
+- *Evidence:* high_confidence — [helpnetsecurity.com](https://www.helpnetsecurity.com/2026/02/02/pompelmi-open-source-secure-file-upload-scanning-node-js/); [portswigger.net](https://portswigger.net/web-security/file-upload); [talosintelligence.com](https://www.talosintelligence.com/vulnerability_reports/TALOS-2023-1885)
+
+**Platform or gateway authorization keyed on method and content-type can be sidestepped with a verb change, X-HTTP-Method-Override, or a x-www-form-urlencoded replay.**
+
+A gateway rule like DENY: POST, /admin/deleteUser, managers is enforced at the platform layer; replay the identical body as GET, or as an unrecognised verb like POSTX that falls through to a generic handler. Test X-HTTP-Method-Override: DELETE and _method=DELETE on a POST. Re-POST a mutation as application/x-www-form-urlencoded instead of application/json - GraphQL endpoints accepting form-encoded POST route past checks that inspect JSON only.
+
+- *Disproof:* Unapproved verbs and overridden methods return 405 Method Not Allowed, and the form-encoded replay is rejected with 415 Unsupported Media Type.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/access-control)
 
 **A multipart filename field containing parent-directory segments escapes the upload directory when the server concatenates the client filename onto a base path.**
 
@@ -198,6 +212,13 @@ rest of the software or its environment. For example, database applications rare
 - *Disproof:* Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“This may effectively restrict which files can be accessed in a particular direct”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/434.html); [nccgroup.com](https://www.nccgroup.com/research/technical-advisory-sonicwall-sma-100-series-unauthenticated-file-upload-path-traversal-cve-2021-20040/)
 
+**** An endpoint that unpacks a zip/tar upload without validating entry names lets `../../x.php` or absolute-path entries write outside the intended extraction directory, planting an executable even though the outer file extension itself is validated.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: F1 — Zip / archive Slip (extraction-path traversal on unpack)
+
+- *Disproof:* ** If an archive containing `../../evil.php` is rejected or extracts to a canonical path strictly inside the temp directory (no file appears outside it) and only sanitised entry names land on disk, there is no Zip-Slip.
+- *Evidence:* high_confidence — [community.owasp.org](https://community.owasp.org/vulnerabilities/Unrestricted_File_Upload); [safeguard.sh](https://safeguard.sh/resources/blog/unrestricted-file-upload-vulnerabilities-risks-and-fixes); [secra.es](https://secra.es/en/blog/file-upload-vulnerability-webshell-rce)
+
 **The effectiveness of this mitigation depends on the prevention capabilities of the specific sandbox or jail being used and might only help to reduce the scope of an attack, such as restricting the attacker to certain system calls or limiting the portion of the file system that can be accessed.**
 
 r example, java.io.FilePermission in the Java SecurityManager allows the software to specify restrictions on file operations. 
@@ -303,6 +324,13 @@ r example, java.io.FilePermission in the Java SecurityManager allows the softwar
 - *Disproof:* Refuted when: the resolved path stays inside the permitted base directory after the platform canonicalises it. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The effectiveness of this mitigation depends on the prevention capabilities of t”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [helpnetsecurity.com](https://www.helpnetsecurity.com/2026/02/02/pompelmi-open-source-secure-file-upload-scanning-node-js/); [nccgroup.com](https://www.nccgroup.com/research/technical-advisory-sonicwall-sma-100-series-unauthenticated-file-upload-path-traversal-cve-2021-20040/)
 
+**** An uploader that validates/scan a temp file and then moves it to a web-servable directory in a second step can be raced: the attacker swaps or appends to the temp file between check and move, so the stored/served file differs from the scanned bytes.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: F2 — TOFU race between scan-validate and move-to-servable-store (antivirus scan window)
+
+- *Disproof:* ** If the move is atomic on the same inode (rename, not copy) and concurrent modification during the window never changes what is served (served bytes still match the scanned bytes, verified by content), there is no TOFU race.
+- *Evidence:* high_confidence — [aardwolfsecurity.com](https://aardwolfsecurity.com/understanding-file-upload-vulnerabilities/); [safeguard.sh](https://safeguard.sh/resources/blog/unrestricted-file-upload-vulnerabilities-risks-and-fixes); [zeriflow.com](https://zeriflow.com/blog/race-condition-web-security-guide)
+
 ## 2. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
@@ -314,9 +342,23 @@ The upload response proves nothing on its own - it confirms the endpoint accepte
 - *Disproof:* Refuted when a direct request to the stored path returns 404 or the uninterpreted bytes with a non-executable content type and no interpreter ever evaluates the object; a successful upload response without interpreter-confirmed retrieval is acceptance, not execution.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/434.html)
 
+**The convincing upload evidence is a request/response pair showing the uploaded content served back over HTTP from the stored location, which is what distinguishes a stored upload from a file that merely landed on disk.**
+
+Mechanism: The convincing upload evidence is a request/response pair showing the uploaded content served back over HTTP from the stored location, which is what distinguishes a stored upload from a file that merely landed on disk. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: If no HTTP GET returns the stored bytes, the upload may still be a real defect when the content is later parsed as an archive, deserialised, or served from a different application sharing the disk; but when the file is never served and never opened by a parser, the absence of retrieval evidence means the report must state an unproven execution path rather than claiming RCE.
+
+- *Disproof:* If no HTTP GET returns the stored bytes, the upload may still be a real defect when the content is later parsed as an archive, deserialised, or served from a different application sharing the disk; but when the file is never served and never opened by a parser, the absence of retrieval evidence means the report must state an unproven execution path rather than claiming RCE.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/434.html); [docs.python.org](https://docs.python.org/3/library/tempfile.html); [nginx.org](https://nginx.org/en/docs/http/ngx_http_core_module.html)
+
 ## 3. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**The mere presence of an upload endpoint that accepts and stores a file is not a finding; what makes it reportable is a missing control on one specific dimension, such as execution on retrieval, unlimited size, or attacker-chosen storage name.**
+
+Mechanism: The mere presence of an upload endpoint that accepts and stores a file is not a finding; what makes it reportable is a missing control on one specific dimension, such as execution on retrieval, unlimited size, or attacker-chosen storage name. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS reportable when any of those dimensions is missing and demonstrated; it is NOT a finding when the upload is size-limited, stored under a server-generated name outside the web root, and never passed to an interpreter, since a stored file with no reachable handler is expected application behaviour.
+
+- *Disproof:* It IS reportable when any of those dimensions is missing and demonstrated; it is NOT a finding when the upload is size-limited, stored under a server-generated name outside the web root, and never passed to an interpreter, since a stored file with no reachable handler is expected application behaviour.
+- *Evidence:* high_confidence — [docs.python.org](https://docs.python.org/3/library/tempfile.html); [nginx.org](https://nginx.org/en/docs/http/ngx_http_core_module.html); [portswigger.net](https://portswigger.net/web-security/file-upload)
 
 **An upload endpoint that accepts an arbitrary file but stores it outside the webroot behind a download handler is not an unrestricted file upload vulnerability, because the missing control is interpreter reachability rather than acceptance of the type.**
 
@@ -338,6 +380,13 @@ Mechanism: Uploading a file with an executable extension is only remote code exe
 
 - *Disproof:* It IS RCE when the stored file sits under a served path and a request to it returns the body with an execution-interpreted content type, or when an include or deserialisation step reaches it; it is NOT RCE when retrieval requires a filesystem path the web server does not expose, which is exactly the case a report must prove rather than assume.
 - *Evidence:* high_confidence — [docs.python.org](https://docs.python.org/3/library/tempfile.html); [php.net](https://www.php.net/manual/en/features.file-upload.php)
+
+**When the server appends its own timestamp or extension, the uploaded file cannot execute code; report arbitrary file write, not RCE.**
+
+Check whether the final on-disk name is attacker-controlled in its extension before claiming execution. If the server appends a timestamp or normalises the extension, a dropped web-shell name never gets that name, so the finding caps at arbitrary file write with the server account's privileges. Escalate to code execution only when the writable set demonstrably includes a file the server itself parses or executes, such as init scripts or the server executable itself. State the privilege bound in the write-up, since a write as an unprivileged service account is a materially different severity than a write into the web root.
+
+- *Disproof:* If a probe file with a server-appended name and extension lands in a web-served directory and is rendered or executed, the extension IS controllable and the RCE claim holds.
+- *Evidence:* high_confidence — [nccgroup.com](https://www.nccgroup.com/research/technical-advisory-sonicwall-sma-100-series-unauthenticated-file-upload-path-traversal-cve-2021-20040/); [portswigger.net](https://portswigger.net/web-security/file-upload); [snyk.io](https://snyk.io/blog/exploring-3-types-of-directory-traversal-vulnerabilities-in-c-c/)
 
 ## 4. Known bypasses
 

@@ -1,0 +1,164 @@
+{
+ "items": [
+  {
+   "item_key": "ad_group_policy.technique.nr2_gpo_sysvol_predictable_path",
+   "kind": "technique",
+   "claim": "GPOs live as files in a predictable SYSVOL Policies path, so write access to that path modifies the policy every linked computer applies.",
+   "body": "Mechanism: the Group Policy container in Active Directory points at template files under SYSVOL Policies, and domain controllers replicate them to every member. A writer who changes those files changes the policy applied at the next logon across the linked scope. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the SYSVOL Policies path is read-only for the test account or writes to the policy files are denied; then the predictable path is not a modification path.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "Home Techniques Enterprise Domain or Tenant Policy Modification Group Policy Modification Domain or Tenant Policy Modification: Group Policy Modification Other sub-techniques of Domain or Tenant Policy Modification (2) ID Name T1484.001 Group Policy Modification T1484.002 Trust Modification Adversaries may modify Group Policy Objects (GPOs) to subvert the intended discretionary access controls for a domain, usually with the intention of escalating privileges on the domain.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "The Group Policy container is stored in the domain partition of Active Directory, while the Group Policy template is located in the SYSVOL folder on each domain controller (DC).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.test.nr2_gpo_write_attempt_compare",
+   "kind": "test",
+   "claim": "A GPO hijack test attempts to write the policy files and compares the result against a read-only control, because only a successful write to the policy folder proves modification.",
+   "body": "Mechanism: the test lists the Policies folder, attempts a write to a policy file as the test account, records the response status, and compares it against the same attempt on a read-only control folder. Success on the policy folder is the falsifiable observable. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the write to the policy folder is denied with the same status as the control; then the test account cannot modify GPOs and no hijack is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "By default all user accounts in the domain have permission to read GPOs.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "When you use Group Policy with Active Directory (AD), you store Group Policy settings in a Group Policy Object (GPO).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.variant.nr2_delegated_gpo_write_variant",
+   "kind": "variant",
+   "claim": "The delegated write variant abuses GPOs through delegated access control, because write access to a GPO can be granted to a specific user or group without domain admin rights.",
+   "body": "Mechanism: GPO access controls are per-object, so a delegatee can edit the policy settings of that GPO while holding no broader rights. The hunter reads the GPO's access controls, identifies delegated writers, and replays a policy edit as that writer. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no user or group holds delegated write access to the GPO, or the edit attempt is denied; then delegation does not reach the policy and the variant fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "It is possible to delegate GPO access control permissions, e.g. write access, to specific users or groups in the domain.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "You can link GPOs to various levels within the AD hierarchy, such as sites, domains, and organizational units (OUs), which define their scope of application.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.signal.nr2_gpo_modification_traffic",
+   "kind": "signal",
+   "claim": "GPO modification traffic is the signal of group policy abuse, because policy edits replicate through SYSVOL to every domain controller.",
+   "body": "Mechanism: changing a GPO updates the container and the SYSVOL template, producing replication traffic and version increments visible on all controllers. A version change without a matching change ticket is the anomaly. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every version change corresponds to a documented change ticket and an authorized administrator; then the traffic is administration, not abuse.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "Like other objects in AD, GPOs have access controls associated with them.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "Group Policy is a feature of Windows that provides centralized management and configuration of operating systems, applications, and user settings.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.prerequisite.nr2_gpo_scope_before_abuse_claim",
+   "kind": "prerequisite",
+   "claim": "A GPO abuse claim requires the policy's scope of management first, because a GPO linked to a break-glass OU affects none of the ordinary accounts it is said to compromise.",
+   "body": "Mechanism: the scope of management is defined by the linked sites, domains and OUs plus security filtering. The prerequisite reads the links and filters before replaying any policy edit, and records which accounts the policy actually applies to. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the GPO applies only to a dedicated group the test accounts do not belong to; then the policy cannot affect the claimed accounts and the abuse claim fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "Group Policy overview for Windows Server Applies to: ✅ Windows Server 2025 , ✅ Windows Server 2022 , ✅ Windows Server 2019 , ✅ Windows Server 2016 Feedback Summarize this article for me In this article Group Policy enables configuration and settings management of user and computer settings on computers running Windows Server and Windows Client operating systems.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "Group policy allows for centralized management of user and computer settings in Active Directory (AD).",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.fp_rule.nr2_visible_sysvol_is_not_hijacking",
+   "kind": "fp_rule",
+   "claim": "A visible SYSVOL share is not GPO hijacking, because hijacking requires write access to the policy files themselves, not merely read access to the share.",
+   "body": "Mechanism: the rejection rule attempts a write to the policy folder and compares it against a read attempt. Only write success defeats the rule; read success confirms the share is visible but not hijackable. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the write attempt to the policy files succeeds for the test account; then the share is writable and the rule does not apply.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "By default all user accounts in the domain have permission to read GPOs.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "You can store Group Policy settings locally in the file system or in Active Directory Domain Services (AD DS).",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.validation.nr2_applied_policy_member_vs_nonmember",
+   "kind": "validation",
+   "claim": "A GPO validation compares a member login against a non-member login, because only a differential in applied policy proves the GPO reaches the claimed accounts.",
+   "body": "Mechanism: the validator logs on as a member and as a non-member of the GPO's scope, records the applied policy settings in each session, and compares them. A differential proves application; identical settings prove the GPO does not reach either account. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both logins show identical applied settings; then the GPO applies to neither and the validation fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "The Group Policy service determines applicable GPOs by querying the AD based on site, domain, and OU membership.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "GPOs are containers for group policy settings made up of files stored within a predictable network path \\ \\SYSVOL\\ \\Policies\\ .",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_group_policy.technique.nr2_centralized_settings_reach_every_computer",
+   "kind": "technique",
+   "claim": "Group Policy abuse reaches every computer in scope because the service determines applicable GPOs from site, domain and OU membership at each logon.",
+   "body": "Mechanism: membership decides application, so a modified GPO linked at the domain level is picked up by every member computer. The hunter maps the link level and membership, then verifies application on a member host against a non-member baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if no computer in the claimed scope is a member of the linked OU or site; then the modified policy applies to nothing and the abuse does not spread.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/group-policy/group-policy-overview",
+     "quote": "In addition to using Group Policy to define configurations for groups of users and client computers, you can also use Group Policy to help manage server computers, by configuring many server-specific operational and security settings.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1484/001/",
+     "quote": "Group policy allows for centralized management of user and computer settings in Active Directory (AD).",
+     "source_type": "taxonomy"
+    }
+   ]
+  }
+ ]
+}

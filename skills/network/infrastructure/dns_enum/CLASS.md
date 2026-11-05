@@ -645,7 +645,41 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 
 ## Variations
 
-Not yet researched.
+**The naive double-submit cookie pattern is bypassable by any actor able to write a cookie on the target domain, which a vulnerable sibling subdomain, a DNS takeover, or plaintext-HTTP injection onto a non-__Host- cookie all provide.**
+
+OWASP now marks the pattern with an explicit warning: the Naive Double-Submit Cookie pattern is bypassable by an attacker who can write cookies on the target domain, e.g. via a vulnerable sibling subdomain, DNS takeover, or plaintext-HTTP cookie injection on a non-__Host- cookie, and for new code the Signed Double-Submit pattern should be used instead. PortSwigger gives the mechanism from the attacker's side: the cookie-setting behaviour does not even need to exist within the same web application as the CSRF vulnerability, since any other application within the same DNS domain can potentially be leveraged to set cookies in the targeted application if the controlled cookie has suitable scope, with the example of a cookie-setting function on staging.demo.normal-website.com placing a cookie submitted to secure.normal-website.com. The naive pattern also validates the cookie value rather than an explicit client submission, which is exactly the property an attacker with cookie-write access can satisfy.
+
+*Disproof:* The double-submit cookie is signed with a server secret and bound to the session id, is prefixed __Host- so it cannot be overwritten from a sibling or over plaintext HTTP, and the server additionally requires the value in a custom header or form parameter rather than trusting the cookie.
+
+**A zone database variant of DNS enumeration treats each zone as the complete database for a pruned subtree, because enumerating the zone returns every name in that subtree.**
+
+Test procedure: record the zone contents for a known subdomain as the baseline, then enumerate the full zone and compare the returned names against the baseline and against a nonexistent zone as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Names returned for the full zone that include the baseline subdomain show zone enumeration returned the complete database.
+
+*Disproof:* Refuted when zone enumeration returns no names beyond the baseline single name and matches the nonexistent-zone control, so the zone database was not enumerated. The distinguishing check is the zone name list versus the baseline.
+
+**A DNS enumeration variant maps computer names to IP addresses through DNS, so querying the DNS server for zone records reveals the hosts and addresses in the domain.**
+
+The sub-form is DNS zone enumeration: DNS is an industry-standard protocol that maps computer names to IP addresses, and the DNS server stores and replicates the DNS zones containing the names and IP addresses of all computers in the domain. The probe queries the DNS server for zone records and compares the hosts returned with a baseline query for a nonexistent host, verifying the variant when the zone query returns the domain's hosts. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the zone query returns no hosts and matches the nonexistent baseline, showing DNS enumeration does not reveal the zone.
+
+**Reverse lookup and zone walking is a variant where DNS PTR and SOA serial observations enumerate hostnames and reveal zone update patterns.**
+
+Mechanism: reverse lookup PTR records map addresses to hostnames and the SOA serial increments on zone changes, so walking PTR ranges and watching SOA serials enumerates DNS hostnames and zone activity. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when reverse lookup returns no PTR records for the range and the SOA serial is unchanged across repeated queries, so no hostname enumeration is exposed.
+
+**SRV DNS record enumeration is a variant that discloses service hostnames, ports and priorities through SRV record answers for common services.**
+
+Mechanism: SRV records name the hostname, port and priority of servers for a given service, so enumerating SRV records for Active Directory, Kerberos, LDAP and SIP discloses DNS hostnames that internal naming would otherwise hide. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when SRV queries return no records for the enumerated services and a known A query still resolves, so no SRV record enumeration is exposed.
+
+**Wildcard DNS enumeration is a variant where a wildcard record answers for many non-existent subdomains, masking real hostnames behind a single wildcard answer.**
+
+Mechanism: a wildcard DNS record matches any subdomain that does not otherwise exist, so probing random subdomains all resolve to the same wildcard address and hide the real DNS records behind it. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when random non-existent subdomains return NXDOMAIN while a known real subdomain resolves, so no wildcard DNS record is answering for arbitrary names.
 
 ## Technology / Framework Considerations
 
@@ -682,8 +716,29 @@ Required before treating this as a finding: capture the response that demonstrat
 The transfer request is a transfer of an entire zone, and a properly configured primary answers it only for hosts it is configured to serve secondaries. A zone transfer is UDP-unacceptable by design, and the SOA reply that accompanies a refusal is the normal authoritative signal, not a partial leak. So the discriminator is not whether the probe returned records; it is whether any authoritative server served the zone to an address outside its declared secondary set. Reject when: every authoritative NS returns REFUSED, NOTAUTH, or an empty answer with SOA present; the refusal is consistent from two or more source addresses and over both TCP and the fallback path; and the SOA serial returned matches the serial obtainable by a plain SOA query, which proves the transfer revealed nothing the public surface did not already publish. Report as a validated negative, and do not carry it into the enumeration hit list.
 
 *Disproof:* The rule is wrong, and the zone is exposed, if any authoritative nameserver returns a full RRsets transfer to an address outside its declared secondary set; if the response is a truncated or partial transfer (SOA plus a subset of records) rather than a clean refusal; if the SOA serial in the refusal differs from the publicly queryable serial, indicating the authority is serving different data than the public view; or if a secondaries-permitted ACL is absent and any source address is served. A partial answer is a leak, not a closure.
+**Hypothesis:** An SOA record in the answer proves zone enumeration is possible
+- Invalidated by: the transfer returned REFUSED with the public SOA and no zone records, identical to the plain query, so no enumeration occurred
+- **Rejection rule:** an SOA in a refusal is the published zone metadata, not enumeration; require zone records beyond the public SOA before reporting DNS enumeration
+
+**Hypothesis:** An AXFR refused by every authoritative nameserver, returning REFUSED or NOTAUTH with an SOA in the authority section, is a closed zone and not a DNS disclosure, provided the same refusal is observed from an address outside the declared secondary set.
+- Invalidated by: The rule is wrong, and the zone is exposed, if any authoritative nameserver returns a full RRsets transfer to an address outside its declared secondary set; if the response is a truncated or partial transfer (SOA plus a subset of records) rather than a clean refusal; if the SOA serial in the refusal differs from the publicly queryable serial, indicating the authority is serving different data than the public view; or if a secondaries-permitted ACL is absent and any source address is served. A partial answer is a leak, not a closure.
+- **Rejection rule:** An AXFR refused by every authoritative nameserver, returning REFUSED or NOTAUTH with an SOA in the authority section, is a closed zone and not a DNS disclosure, provided the same refusal is observed from an address outside the declared secondary set.
+
+**Hypothesis:** A DNS server that answers queries proves zone enumeration is possible
+- Invalidated by: the zone transfer was refused and only ordinary lookups were answered, so the zone could not be enumerated
+- **Rejection rule:** a DNS server answering queries is not zone exposure; require a zone transfer or equivalent enumeration to actually succeed
+
+**Hypothesis:** Subdomain names in a certificate prove subdomain enumeration
+- Invalidated by: none of the certificate names resolved and the DNS server returned no records for them, so enumeration produced no live subdomains
+- **Rejection rule:** names in a certificate are not live enumeration; require the DNS server to actually resolve the claimed subdomains
 
 ## Validation
+
+**A recursive resolver that walks the hierarchy when further lookup is required proves DNS enumeration control when the resolver path differs from an authoritative query.**
+
+Test procedure: record the answer path for an authoritative query as the baseline, then query through the recursive resolver and compare the hierarchy and response against the baseline and against a cached answer as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A different hierarchy walk for the recursive path shows resolver control.
+
+*Disproof:* Refuted when the recursive resolver returns the same answer path as the authoritative query and the response matches the baseline, so the resolver did not change the walk. The distinguishing check is the resolver response versus the authoritative baseline.
 
 **A refused DNS zone transfer proves the zone is not AXFR-open, not that no records were retrieved; enumeration evidence requires a returned record set from the transfer, an NSEC walk, or a secondary resolver.**
 
@@ -696,6 +751,18 @@ Validation: enumeration tools list an attempt to transfer a DNS zone as a module
 Three checks separate a real disclosure from a noisy probe. First, serial: the returned SOA serial must equal or be newer than the serial a plain SOA query returns; if it is older, you are reading a stale replica and your record set is not authoritative. Second, completeness: a genuine transfer returns the SOA plus the full RRset for every zone owner, not a truncated subset; the transfer is of an entire zone by definition, so a partial answer is either a transfer in progress or a deliberately limited reply and neither is a clean copy. Third, delta: subtract every record derivable from NS, SOA, MX, TXT and service-record queries, then count the remainder. Only the remainder is new attack surface. Record the count of names recovered and the sources they came from, because a transfer that returns nothing beyond the public set is a closed zone, and one that returns a current serial plus internal names is a finding that justifies the follow-on takeover and virtual-host work.
 
 *Disproof:* The validation fails, and the transfer is not a disclosure, if the returned SOA serial is older than the publicly queryable serial (stale replica); the answer contains the SOA but no additional owner names; every returned record was already obtainable through normal public queries; or the transfer succeeded only from an address inside the declared secondary set, which is the designed replication path rather than an exposure. A current serial plus at least one name absent from the public set is what the finding requires.
+
+**Querying an authoritative nameserver directly and inspecting the authority section of a negative response proves DNS enumeration when the negative reply lists other records.**
+
+Test procedure: record the authority section for a known name as the baseline, then query an unlisted name and compare the authority section against the baseline and against a random name as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An authority section that lists hostnames for an unlisted name shows enumeration.
+
+*Disproof:* Refuted when a query for an unlisted name returns an authority section identical to the random-name control with no extra records, so enumeration did not occur. The distinguishing check is the authority section for the unlisted name versus the baseline.
+
+**DNS zone transfer (AXFR) is proved by requesting a zone transfer from the authoritative nameserver and receiving the full zone records in the response.**
+
+Mechanism: an AXFR query asks the authoritative nameserver to transfer the entire DNS zone, and a server that answers with the zone contents discloses every hostname and record in that zone. Record the request, the response status, the relevant headers, and the baseline response for a legitimate caller before and after the probe so the differential is visible in the evidence. Record the full request and response pair, including DNS query name, type, and answer, so the finding can be rechecked from the evidence alone. Boundary of the rule: if the probe response matches the baseline for a legitimate name, or the server refuses the query type in question, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the AXFR request is refused (REFUSED or connection closed) and a normal A query for a known name still resolves, so no zone transfer was served.
 
 **A wildcard DNS record synthesises an answer for every name under its owner, so a subdomain bruteforce returns a hit for every candidate and the wildcard payload must be probed and subtracted before any discovered hostname is believed.**
 
@@ -719,14 +786,19 @@ Not yet researched.
   - <https://attack.mitre.org/techniques/T1016/001/>
 - **blog.apnic.net** (research)
   - <https://blog.apnic.net/2023/01/17/subdomain-enumeration-with-dnssec/>
+- **cheatsheetseries.owasp.org** (cheatsheet)
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html>
 - **digi.ninja** (writeup)
   - <https://digi.ninja/blog/dns_wildcard_recon.php>
-- **helpnetsecurity.com** (writeup)
+- **helpnetsecurity.com** (docs)
   - <https://www.helpnetsecurity.com/2025/02/03/baddns-open-source-tool-check-domain-subdomain-takeover/>
 - **learn.microsoft.com** (docs)
   - <https://learn.microsoft.com/en-us/windows-server/networking/dns/dns-top>
-- **raw.githubusercontent.com** (writeup)
+- **portswigger.net** (cheatsheet)
+  - <https://portswigger.net/web-security/csrf/bypassing-token-validation>
+- **raw.githubusercontent.com** (docs)
   - <https://raw.githubusercontent.com/Esther7171/HackTheBox-Writeups-Walkthroughs/main/Write-ups/Academy/02.%20Information%20Gathering/10b.%20DNS%20Enumeration%20Python/DNS%20Enumeration%20Using%20Python.md>
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/network-services-pentesting/pentesting-dns.md>
 - **rfc-editor.org** (standard)
   - <https://www.rfc-editor.org/rfc/rfc1034.html>
   - <https://www.rfc-editor.org/rfc/rfc1035.html>

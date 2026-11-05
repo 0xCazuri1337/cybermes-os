@@ -1,6 +1,6 @@
 # Methodology — Mass Assignment / Excessive Data Exposure
 
-> Derived from 12 verified items. Regenerate with `python -m wks.methodgen --class mass_assign --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 25 verified items. Regenerate with `python -m wks.methodgen --class mass_assign --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The server binds client-supplied fields straight onto a model, so a client can set properties the UI never exposes — including privilege fields.
 
@@ -25,6 +25,13 @@ Look for endpoints where the entire request body is passed to the model construc
 ## 2. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**** A POST route with an allowlist added for mass assignment still binds a `PATCH` or `PATCH` with JSON Merge Patch semantics where `{"role": null}` or a sparse patch partially overwrites protected fields without ever appearing as an explicit flat `role` value in POST testing.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MA2 — `PATCH` / JSON-Merge-Patch (`null` delete + partial overwrite) not covered by POST-hardening
+
+- *Disproof:* ** If `PATCH` on the same resource returns 405 or applies the same allowlist as POST (protected field unchanged after patch + readback) and `null` patch values do not delete/clear protected fields, there is no PATCH-merge gap.
+- *Evidence:* high_confidence — [breachvex.com](https://breachvex.com/learn/mass-assignment); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html); [dl.acm.org](https://dl.acm.org/doi/fullHtml/10.1145/3661167.3661204)
 
 **"Mass assignment" is the name of a feature in Ruby on Rails that allows simultaneous modification of multiple object attributes.**
 
@@ -397,6 +404,20 @@ uteToSet] = value;
 
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Application for using LLMs allows modification of a sensitive variable using mas”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/915.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/)
+
+**** A route that forwards `req.body` (or a partially filtered body) to a Prisma `update`/`create` call lets `{"author": {"update": {"role": "ADMIN"}}}` or `{"comments": {"create": {...}}}` reach a nested write operator the API never documented, escalating roles or creating linked records even when top-level `role` is allowlisted.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MA1 — Prisma nested-write operator smuggling (`author: { update: { role: 'ADMIN' } }`)
+
+- *Disproof:* ** If bodies containing nested `update`/`create`/`connect` operators are rejected or ignored and the committed object does not change its nested `role` (verified via follow-up read), there is no Prisma nested-write mass assignment on that route.
+- *Evidence:* high_confidence — [breachvex.com](https://breachvex.com/learn/mass-assignment); [safeweave.dev](https://safeweave.dev/blog/why-cursor-lets-any-user-make-themselves-admin-cwe-915); [www.assumed-breach.com](https://www.assumed-breach.com/blog/mass-assignment)
+
+**** An API that exposes an OData-like update surface and forwards `$set` / `$merge` objects into the ORM lets an attacker assign protected fields via `{"$set": {"role": "admin"}}` even when the plain flat JSON allowlist looks correct to a reviewer.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MA3 — OData-style update operators (`$set`, `$merge`) reaching the ORM
+
+- *Disproof:* ** If `$set`/`$merge` keys are stripped or rejected before the ORM call and the protected field is unchanged on readback while `$set` on an innocuous field works, there is no OData-operator mass assignment.
+- *Evidence:* high_confidence — [breachvex.com](https://breachvex.com/learn/mass-assignment); [dl.acm.org](https://dl.acm.org/doi/fullHtml/10.1145/3661167.3661204); [www.assumed-breach.com](https://www.assumed-breach.com/blog/mass-assignment)
 
 ## 3. Validation
 

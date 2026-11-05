@@ -1,6 +1,6 @@
 # Methodology — LDAP as an Attack Surface
 
-> Derived from 5 verified items. Regenerate with `python -m wks.methodgen --class ad_ldap --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 26 verified items. Regenerate with `python -m wks.methodgen --class ad_ldap --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Directory queries are attacker-reachable structure: an unescaped filter changes the query, and an unsigned bind lets the response be forged.
 
@@ -33,12 +33,40 @@ _No verified signal items yet._ Derived from evidence only, so this section is e
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
 
+**An LDAP enumeration technique compares rootDSE bind responses against a baseline directory to verify Active Directory object disclosure.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the LDAP rootDSE and compare the bind response against a baseline directory with no Active Directory objects; verify enumeration only when the response discloses the domain controller naming context. Replay the probe to confirm.
+
+- *Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates LDAP protocol support from actual Active Directory enumeration disclosure.
+- *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/windows-server/security/kerberos/kerberos-authentication-overview); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
+**The LDAPMessage envelope carries the common fields required in every protocol exchange, so the message layer identifies which operation the directory will perform before any entry data is returned.**
+
+The envelope is the mechanism, because the operation tag decides the directory action before entries are evaluated. Test procedure: record the reference responses for a benign search as the baseline, then send a malformed message with an unrecognizable protocol operation tag and compare the session result against the baseline and against a well-formed request as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when the malformed message is processed like the well-formed baseline and returns entries, so the protocol operation tag did not decide the action The distinguishing check is the session result for the malformed protocol operation versus the session result for the well-formed baseline request If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
+**An LDAP query constructed from externally influenced input without neutralizing special elements lets an attacker change the query the directory executes, which is the LDAP injection primitive.**
+
+Unneutralized input reaching the filter is the mechanism, because the client-supplied string becomes directory query syntax. Test procedure: record the directory entries returned for a benign search attribute as the baseline, then submit the same search with special filter characters included in the attribute and compare the returned entries against the baseline and against a search with a never-matching attribute as the control. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when the special-character search returns the same entries as the benign baseline and the entries match the never-matching control shape, so the input was treated as data and did not alter the query The distinguishing check is the entries returned for the special-character search versus the entries returned for the benign baseline search If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
 **An LDAP search filter is a structured query supplied by the client, so any code path that concatenates unescaped user input into a filter lets the input redefine the query rather than narrow it.**
 
 The LDAP filter is not a value the server looks up — it is the predicate that decides which entries match, and RFC 4511 defines it as a full expression language with and/or/not and comparison matchers. That means the escaping requirements are structural, not cosmetic: an unescaped ')' closes the component the application intended to be a literal, and everything after it is parsed as further filter structure. The test is a differential one — submit a value containing ')' and '*' and compare the entry set returned against the set returned by the same query with those characters escaped. If the response changes shape rather than failing, the filter is being built by concatenation. Related but distinct: unsigned LDAP binds let a response be forged rather than a query be widened, and the two remediations (escaping, and authenticated+integrity-protected binds) do not substitute for each other.
 
 - *Disproof:* If a filter containing ')' and '*' returns the identical entry set as the escaped form, or the server rejects unbalanced filter syntax outright, then filter injection is not reachable on this path.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
+**Nmap LDAP scripts enumerate naming contexts, users, and groups from a domain controller on ports 389 and 636.**
+
+Run nmap -n -sV --script 'ldap* and not brute' -p 389 DC_IP to extract LDAP root DSE and naming contexts. Follow up with ldapsearch -x -H ldap://DC -b 'DC=domain,DC=local' '(objectclass=*)' to dump the directory. Authenticated binds provide full user and group enumeration.
+
+- *Disproof:* LDAP ports are filtered or the server requires signing and rejects the query.
+- *Evidence:* high_confidence — [h3ll-ka1ser.gitbook.io](https://h3ll-ka1ser.gitbook.io/boot2root/active-directory-penetration-testing/enumeration/no-credentials/ldap-enumeration); [hoop.dev](https://hoop.dev/blog/ldap-with-nmap-finding-and-enumerating-directory-services); [tryhackme.com](https://tryhackme.com/room/adbasicenumeration)
 
 **Anonymous LDAP bind on a domain controller can expose user accounts, groups, and directory structure without credentials.**
 
@@ -54,15 +82,41 @@ Applications building LDAP filters from user input (e.g., (&(uid=INPUT)(password
 - *Disproof:* Input is escaped per RFC 4515 or parameterized queries are used.
 - *Evidence:* high_confidence — [github.com](https://github.com/sachinn403/HTB-CPTS-Notes/blob/main/2-initial-access-and-exploitation/attacking-common-applications/7.-miscellaneous-applications/24.attacking-ldap.md); [kayssel.com](https://www.kayssel.com/newsletter/issue-30/)
 
-## Validation
+## 3. Validation
 
-_No verified validation items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
+**An LDAP bind that supports anonymous authentication lets a caller authenticate without credentials, proven when an anonymous bind succeeds and directory operations proceed, because the server accepts the anonymous mechanism.**
 
-## False-positive rejection
+Test procedure: record the bind result for a named bind with credentials as the baseline, then attempt an anonymous bind and compare the bind result and subsequent search results against the baseline and against a bind with wrong credentials as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A successful anonymous bind that then permits directory searches shows anonymous authentication was accepted.
 
-_No verified fp_rule items yet._ Derived from evidence only, so this section is empty rather than plausible.
+- *Disproof:* Refuted when an anonymous bind is rejected or returns an unauthenticated state with no directory access while the named baseline succeeds, so anonymous authentication did not grant access. The distinguishing check is the search result after anonymous bind versus the named baseline.
+- *Evidence:* high_confidence — [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4513.html); [trustedsec.com](https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing)
 
+**Each LDAP operation is processed as an atomic action by the server, so a directory modification either completes fully or leaves the directory unchanged and cannot be observed half-applied.**
+
+Atomic operation semantics are the validation point, because a partially applied state would contradict the protocol contract. Test procedure: record the directory state of a test entry as the baseline, then perform a benign modification through the LDAP modify operation and compare the resulting entry state against the baseline and against an unmodified entry as the control, checking that both the attribute and its metadata move together. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+- *Disproof:* Refuted when the entry attribute changes while its metadata stays at the baseline value, so the operation was observably half-applied and not atomic The distinguishing check is the attribute state of the modified entry versus the metadata state of the same entry after the identical operation If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
+## 4. False-positive rejection
+
+_The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**An LDAP bind that succeeds without credentials and returns directory objects is the DEFAULT Active Directory configuration for every domain, not an authentication bypass; do not file anonymous LDAP read as a vulnerability unless a WRITE, a credentialed, or a control-plane attribute is reachable on the same connection.**
+
+The observable that triggers this false positive is an LDAP bind that succeeds without credentials and returns directory objects, filed as an authentication bypass. Anonymous read is how every Active Directory domain is configured out of the box - the directory is built to answer authenticated and unauthenticated readers differently depending on ACL, and default ACLs permit broad read - so the observation reproduces the shipped configuration rather than deviating from it. What turns default-configuration read into an actual finding is the same connection reaching something stronger: write access to an object, a credentialed attribute such as unicodePwd or a replication attribute, or the configuration container. This rule rejects the anonymous bind as a bypass claim and redirects the check to those attributes, which is where the finding actually lives.
+
+- *Disproof:* The same anonymous connection can write to, or reset a credential on, an AD object, can read a credentialed attribute such as unicodePwd or a replication attribute, or can reach the configuration container and modify it - any of which turns default-configuration read into an actual privilege path.
+- *Evidence:* high_confidence — [ired.team](https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/using-dsacls-to-check-ad-object-permissions.md); [redcanary.com](https://redcanary.com/threat-detection-report/techniques/windows-management-instrumentation/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4513.html)
+
+**An LDAP bind that returns thousands of AD-shaped objects (CN=, OU=, sAMAccountName, memberOf) from a host that does not advertise domainDnsZones or domainController in its rootDSE is a standalone LDAP server, an export, or a read-only replica, not a domain-joined domain controller.**
+
+The observation that triggers this false positive is a directory dump that returns a large, plausible Active Directory object graph from a host an operator assumed was just another LDAP listener on the network. Only a domain controller holds the AD database: a domain is a collection of networked computers that share a common database managed by a central authority, known as a domain controller. A host that answers 389 with AD-shaped content but has no rootDSE attributes naming the domain (domainDnsZones, domainController, configurationNamingContext) is therefore serving a copy, a restored backup, or a third-party directory that merely uses AD-like schemas. There is a second, related shape: ADWS (Active Directory Web Services) on TCP 9389 relays wrapped LDAP queries to the LDAP server located on the same domain controller, so enumeration can succeed against a DC while LDAP itself looks quiet on the wire. The benign explanation for both is that the tool picked a non-DC or used an indirect path. The distinguishing test is a second probe against the SAME host: read the rootDSE for domainDnsZones and domainController, then probe TCP 9389 for ADWS. A host that returns the AD graph, omits the domain naming attributes, and does not answer ADWS is not the domain's directory. Only when all three agree (graph present, domain naming attributes present, ADWS answering on the same host) is the observation a real DC exposure.
+
+- *Disproof:* A rootDSE read against the same host returns domainDnsZones and domainController for the forest, or TCP 9389 answers a NetTCPBinding ADWS request with the same object graph, proving the host is a domain controller holding the writable AD database rather than a replica or an export.
+- *Evidence:* high_confidence — [helpnetsecurity.com](https://www.helpnetsecurity.com/2024/02/08/soaphound-open-source-collect-active-directory-data-adws/); [proofpoint.com](https://www.proofpoint.com/us/blog/email-and-cloud-threats/identity-protection-risks-of-domains-and-trusts)
 
 ## Known bypasses
 
@@ -74,14 +128,20 @@ _No verified bypass items yet._ Derived from evidence only, so this section is e
 _No verified chain_link items yet._ Derived from evidence only, so this section is empty rather than plausible.
 
 
-## Impact
+## 5. Impact
 
-_No verified impact items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_What is actually demonstrable, and what to stop claiming._
 
+**Where LDAP signing is not required and channel binding is at its default, a network position between an application and its domain controller can obtain usable bind credential material, making the impact credential theft rather than enumeration.**
+
+State the impact precisely, because it is what justifies the severity. TrustedSec is explicit on the defaults: by default AD does not require LDAP communication to be signed, which makes it vulnerable to hacking, and the channel binding option that would stop the relay sits at its default value. They describe the attacker position directly - placing themselves between the system or application performing an authentication request and AD in an attempt to intercept, modify, and forward the request to obtain a valid authentication ticket - and note these attacks occur under the guise of a normal, legitimate user, which is what makes them hard to spot. Two operational corollaries for the report. First, channel binding is only effective when used with LDAPS, as standard LDAP on port 389 does not operate over SSL/TLS, so a plaintext-port path is unmitigated by design rather than by oversight. Second, the defender's observable is specific and named: monitor Event ID 2889 on domain controllers for signing requests after enabling LDAP diagnostics, and Event IDs 3074 and 3075 for channel binding, with 3075 identifying a client that did not provide Channel Binding Information. Those events include a source IP address that can be used to track down the offending system, which is what turns the impact claim into an actionable detection.
+
+- *Disproof:* Show the domain controllers enforce LDAP signing and channel binding at their enforcing settings with auditing in place, so an intercepted bind is rejected at the DC rather than yielding credential material. Then the impact is bounded and the critical severity rating is wrong.
+- *Evidence:* high_confidence — [cloud.google.com](https://cloud.google.com/blog/topics/threat-intelligence/defending-against-active-exploitation-of-citrix-netscaler-adc-and-gateway-appliances); [trustedsec.com](https://trustedsec.com/blog/ldap-channel-binding-and-ldap-signing)
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Validation, False-positive rejection, Known bypasses, Chaining, Impact.
+These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Known bypasses, Chaining.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

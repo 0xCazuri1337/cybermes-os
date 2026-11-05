@@ -1,0 +1,101 @@
+{
+ "class_id": "eol_software",
+ "items": [
+  {
+   "item_key": "eol_software.validation.unmaintained_is_unfixable_is_a_state_not_a_version",
+   "claim": "Reliance on unmaintained components is validated only when a deliberate defect test on the component fails to produce any vendor remediation signal, not merely when a scanner flags age.",
+   "kind": "validation",
+   "body": "Establish a baseline by recording the component's build and support state, then apply a deliberate defect probe (the described payload from the related advisory) and compare the endpoint, status code, and body against the unperturbed baseline. If the probe succeeds and no remediation channel responds (no fixed build, no backport, no acknowledgment that names the branch), the unmaintained state is validated. Re-run the paired probe after mitigation to confirm the state closes.",
+   "disproof": "Not a finding if the vendor issues a fix or acknowledges the branch in response to the probe, or if the probe no longer alters the response after an upgrade within the same branch.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://access.redhat.com/security/updates/backporting",
+     "source_type": "vendor_docs",
+     "host": "access.redhat.com",
+     "publisher": "access.redhat.com",
+     "quote": "We use the term backporting to describe the action of taking a fix for a security flaw out of the most recent version of an upstream software package and applying that fix to an older version of the package we distribute."
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1104.html",
+     "source_type": "standards_body",
+     "host": "cwe.mitre.org",
+     "publisher": "cwe.mitre.org",
+     "quote": "Relying on unmaintained components makes it difficult or impossible to fix significant bugs and vulnerabilities"
+    }
+   ]
+  },
+  {
+   "item_key": "eol_software.test.reachable_unpatched_service_worst_case",
+   "claim": "Internet-reachable end-of-life software that is unpatchable is proved by combining the lifecycle miss with an unauthenticated probe reaching the vulnerable endpoint.",
+   "kind": "test",
+   "body": "First record the support-boundary miss (build past its fix window), then send an unauthenticated request that carries the documented exploit probe and compare its status code and body against the same request without the probe payload. If the probe changes the response in the documented vulnerable direction, the asset is both unpatchable and reachable. Hash the evidence by saving the raw request, the raw response, and the lifecycle page that names the branch as unsupported.",
+   "disproof": "Not a finding if the unauthenticated probe returns the same status and body as the baseline, or if the endpoint requires an internal credential that the exploited path cannot bypass.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://access.redhat.com/security/updates/backporting",
+     "source_type": "vendor_docs",
+     "host": "access.redhat.com",
+     "publisher": "access.redhat.com",
+     "quote": "The upstream version of PHP 5.3 has reached the end of life on August 14, 2014, meaning that no additional fixes or enhancements are provided for this version by upstream."
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1104.html",
+     "source_type": "standards_body",
+     "host": "cwe.mitre.org",
+     "publisher": "cwe.mitre.org",
+     "quote": "The product relies on third-party components that are not actively supported or maintained by the original developer or a trusted proxy for the original developer."
+    }
+   ]
+  },
+  {
+   "item_key": "eol_software.bypass.registry_miss_keeps_patch_channel_blind",
+   "claim": "A registry miss is a bypass variant of end-of-life software: an asset absent from the inventory escapes the patch channel while still serving the unpatchable build.",
+   "kind": "bypass",
+   "body": "Enumerate the network's disclosed builds (banner responses across hosts) and compare each against the inventory's recorded patch state. If a host serving an unsupported build is missing from the patch inventory, the bypass variant is proved: the asset never receives even the upgrade offer for its branch. Verify the bypass by checking that the same host is also absent from the vulnerability-scan result set for the same period.",
+   "disproof": "Not a finding if the host is managed by a different inventory that does run regular patch cycles and the unpatched build is scheduled for decommission before the next window.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://access.redhat.com/security/updates/backporting",
+     "source_type": "vendor_docs",
+     "host": "access.redhat.com",
+     "publisher": "access.redhat.com",
+     "quote": "Backporting might be a new concept for those more familiar with proprietary software updates."
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/1104.html",
+     "source_type": "standards_body",
+     "host": "cwe.mitre.org",
+     "publisher": "cwe.mitre.org",
+     "quote": "Closed-source cloud storage product includes an unmaintained third-party component that allows denial of service"
+    }
+   ]
+  },
+  {
+   "item_key": "eol_software.variant.shadow_build_under_a_supported_name",
+   "claim": "A shadow build is a variant where the version banner names a supported release while the shipped binaries or package manifests are older and unpatchable.",
+   "kind": "variant",
+   "body": "Compare the banner-disclosed version against the package manifest and asset checksums fetched over the wire (for example file metadata, changelog, or embedded version comments). If the banner reports a supported release but the served artifacts match an older unpatched build, the shadow variant is proved. Then send the documented probe for the older build's vulnerability and compare the response against the newer banner's fixed baseline.",
+   "disproof": "Not a finding if the manifest and banner agree on the same build, or if the delta between the two is a cosmetic template string that never reaches executable code.",
+   "hunting_value": 4,
+   "sources": [
+    {
+     "url": "https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html",
+     "source_type": "cheatsheet",
+     "host": "cheatsheetseries.owasp.org",
+     "publisher": "cheatsheetseries.owasp.org",
+     "quote": "Backporting is cheaper than a major upgrade in the short term and more expensive over the life of the project, so it must be a deliberate choice rather than the first reflex."
+    },
+    {
+     "url": "https://access.redhat.com/security/updates/backporting",
+     "source_type": "vendor_docs",
+     "host": "access.redhat.com",
+     "publisher": "access.redhat.com",
+     "quote": "Customers need to be aware that just looking at the version number of a package will not tell them if they are vulnerable or not."
+    }
+   ]
+  }
+ ]
+}

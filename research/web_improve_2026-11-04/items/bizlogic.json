@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "bizlogic.w283.test.bizlogic_skip_purchase_workflow_step",
+   "kind": "test",
+   "claim": "A business logic flaw is proven when a transaction completes without going through the intended purchase workflow steps, such as payment or confirmation, and the resulting order is accepted.",
+   "body": "Workflow enforcement is the core business logic invariant, and skipping steps is the cleanest test because the server must reject out-of-order submissions. Test procedure: walk the intended purchase workflow for a test account and record the state after each step, then replay the final submission request directly, skipping the intermediate steps. Compare the resulting order state and the response against the full-workflow baseline and against a submission with invalid parameters. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the skipped-step submission is rejected and no order is created, so the server enforces the workflow order The distinguishing check is the order state after a direct final-step submission versus the order state after the full intended workflow If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/logic-flaws",
+     "quote": "For example, they might be able to complete a transaction without going through the intended purchase workflow.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/840.html",
+     "quote": "Errors in business logic can be devastating to an entire application.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "bizlogic.w283.validation.bizlogic_negative_quantity_price_manipulation",
+   "kind": "validation",
+   "claim": "A business logic flaw is proven when a negative quantity or price parameter produces a credit or a reduced total, showing the server accepts values outside the intended domain.",
+   "body": "Domain validation on numeric parameters is where business rules most often go unenforced, because the type check passes while the value is impossible. Test procedure: add a test item to the cart with a normal quantity and record the total as the baseline, then resubmit the same request with a negative quantity and then with a negative unit price. Compare the resulting totals and any credit applied against the baseline total. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when negative quantities and prices are rejected or clamped to zero and the total never decreases below the baseline, so the domain is enforced server-side The distinguishing check is the cart total after a negative-quantity request versus the baseline cart total for the same item If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/logic-flaws",
+     "quote": "Business logic vulnerabilities are flaws in the design and implementation of an application that allow an attacker to elicit unintended behavior.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/840.html",
+     "quote": "Errors in business logic can be devastating to an entire application.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "bizlogic.w283.variant.bizlogic_excessive_trust_client_side_price",
+   "kind": "variant",
+   "claim": "A business logic variant trusts a client-supplied price or total, so editing the price field in the request changes what the server charges for the same item.",
+   "body": "Client-side trust is a distinct sub-form because the arithmetic happens in the browser while the server merely records the result. Test procedure: start a checkout for a test item and record the server-quoted total as the baseline, then resubmit the identical checkout with the price parameter changed to a lower value. Compare the charged total and the order confirmation against the baseline. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the server recomputes the total from its own price data and ignores the submitted price, so the charged total matches the baseline The distinguishing check is the charged total for the edited-price request versus the server-quoted baseline total for the same item If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/logic-flaws",
+     "quote": "Business logic vulnerabilities are flaws in the design and implementation of an application that allow an attacker to elicit unintended behavior.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/840.html",
+     "quote": "Notes Terminology The \"Business Logic\" term is generally used to describe issues that require domain-specific knowledge or \"business rules\" to determine if they are weaknesses or vulnerabilities, instead of legitimate behavior.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "bizlogic.w283.variant.bizlogic_replay_coupon_single_use",
+   "kind": "variant",
+   "claim": "A business logic variant replays a single-use coupon or voucher across multiple orders, showing the server does not track consumption of the benefit.",
+   "body": "Single-use redemption is a distinct sub-form because the flaw is a missing state transition rather than a missing input check. Test procedure: apply a single-use coupon to a test order and record the discounted total as the baseline, then apply the identical coupon code to a second order for the same account. Compare the second discounted total against an order without the coupon and against a never-issued coupon code. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the second application of the coupon is rejected and the second order is charged at full price, so consumption is tracked server-side The distinguishing check is the discounted total of the second order using the same coupon versus the total without any coupon If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/logic-flaws",
+     "quote": "One of the main purposes of business logic is to enforce the rules and constraints that were defined when designing the application or functionality.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/840.html",
+     "quote": "Errors in business logic can be devastating to an entire application.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "bizlogic.w283.variant.bizlogic_forge_request_unconventional_input",
+   "kind": "variant",
+   "claim": "A business logic variant forges requests with unconventional input such as an unexpected currency or quantity unit, which the server processes under different rules than the intended ones.",
+   "body": "Unconventional input is a distinct sub-form because the request is well-formed and in-domain, but outside the combinations the workflow was designed for. Test procedure: record the baseline response for a normal request in the primary currency, then resend the identical request with the currency changed to a minor unit and again with the quantity expressed in a different unit. Compare the resulting totals against the baseline and note whether the server converted or silently mispriced. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.",
+   "disproof": "Refuted when the unconventional currency and unit values are rejected or converted correctly and the total matches the baseline after conversion, so the server normalizes the input The distinguishing check is the resulting total for the minor-unit request versus the baseline total for the same purchase in the primary currency If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.",
+   "sources": [
+    {
+     "url": "https://portswigger.net/web-security/logic-flaws",
+     "quote": "Ultimately, this means that when an attacker deviates from the expected user behavior, the application fails to take appropriate steps to prevent this and, subsequently, fails to handle the situation safely.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://cwe.mitre.org/data/definitions/840.html",
+     "quote": "However, many such \"business logic\" issues can be understood as instances of other weaknesses such as input validation, access control, numeric computation, order of operations, etc.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

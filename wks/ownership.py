@@ -232,6 +232,11 @@ ORCHESTRATION_TABLES = frozenset({
     # "which capability governed this test" auditable for capabilities the
     # way `hunt_skill_resolution` already makes it for skills.
     "capability_run",
+    # Phase 5 feedback loop (orch/feedback): hunt feedback, OMH plans,
+    # maturation records/ledger, promotion requests, skill version ledger.
+    # ORCHESTRATION state: operational hunting outcomes and their lifecycle.
+    "hunt_feedback", "omh_plan", "maturation_record", "maturation_ledger",
+    "promotion_request", "skill_version_ledger",
 })
 
 # A table in neither set. Writes are refused: an unmapped table has no owner,

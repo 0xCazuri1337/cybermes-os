@@ -1,0 +1,164 @@
+{
+ "items": [
+  {
+   "item_key": "ad_acl_abuse.technique.nr2_dacl_identifies_allowed_accounts",
+   "kind": "technique",
+   "claim": "Windows DACLs identify the accounts allowed or denied access to a securable object, so a permissive DACL entry names exactly who can act on the object.",
+   "body": "Mechanism: each access control entry in the DACL grants or denies rights to a named account, and the system checks entries in order at access time. The hunter reads the DACL, identifies entries granting powerful rights, and attempts to exercise each right as the named account. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every DACL entry grants only read rights to the test account or the exercised right is denied; then the DACL names no usable abuse path.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "Home Techniques Enterprise File and Directory Permissions Modification Windows Permissions File and Directory Permissions Modification: Windows Permissions Other sub-techniques of File and Directory Permissions Modification (2) ID Name T1222.001 Windows Permissions T1222.002 Linux and Mac Permissions Adversaries may modify file or directory permissions/attributes to evade access control lists (ACLs) and access protected files.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/win32/secauthz/access-control",
+     "quote": "Access control refers to security features that control who can access resources in the operating system.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.test.nr2_acl_right_exercised_compare",
+   "kind": "test",
+   "claim": "An ACL abuse test exercises the granted right and compares it against a control attempt, because a right that cannot be exercised is not abuse.",
+   "body": "Mechanism: the test attempts the privileged operation as the account holding the ACL entry, records the response status, then repeats as a control account without the entry. Only success for the holder and failure for the control proves the ACL grants the right. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the holder's attempt is denied with the same status as the control; then the ACL entry does not yield the claimed capability.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "When an attempt is made to access a securable object, the system checks the access control entries in the DACL in order.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/win32/secauthz/access-control",
+     "quote": "Applications call access control functions to set who can access specific resources or control access to resources provided by the application.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.signal.nr2_icacls_dacl_modification_activity",
+   "kind": "signal",
+   "claim": "DACL modification commands such as icacls, cacls and takeown are the signal of ACL abuse, because granting higher permissions on files and folders precedes the abuse.",
+   "body": "Mechanism: built-in commands change DACLs and ownership, producing a burst of permission changes followed by access from the newly privileged account. The signal correlates the modification with the subsequent access. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every DACL modification is performed by a documented administrator during a change window; then the activity is administration, not abuse.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "Adversaries can interact with the DACLs using built-in Windows commands, such as icacls , cacls , takeown , and attrib , which can grant adversaries higher permissions on specific files and folders.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups",
+     "quote": "Security groups are a way to collect user accounts, computer accounts, and other groups into manageable units.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.prerequisite.nr2_effective_permission_before_acl_claim",
+   "kind": "prerequisite",
+   "claim": "No ACL abuse claim is valid until effective permissions are checked, because a listed entry can be overridden by a later deny or a second control.",
+   "body": "Mechanism: the system checks DACL entries in order and denies access when no entry allows it, so listing presence does not equal effective access. The prerequisite computes effective rights for the test account before replaying any access attempt. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the effective permission computation shows the test account is denied despite a listed entry; then the ACL does not grant the claimed access.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "Otherwise, access is denied.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/win32/secauthz/access-control",
+     "quote": "The Access Control Model topic provides a high-level description of the parts of access control and how they interact with each other.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.fp_rule.nr2_powerful_acl_entry_is_not_takeover",
+   "kind": "fp_rule",
+   "claim": "A user holding a powerful ACL entry such as GenericAll does not prove account takeover, because the permission must actually be exercised before it yields control.",
+   "body": "Mechanism: the rejection rule attempts to exercise the permission and compares the result against a control attempt by an account without the entry. Only a successful exercise defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the attempt to use the permission succeeds and yields control of the object; then the ACL entry is a takeover path and the rule does not apply.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "When an attempt is made to access a securable object, the system checks the access control entries in the DACL in order.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups",
+     "quote": "Security groups can provide an efficient way to assign access to resources on your network.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.variant.nr2_takeown_ownership_variant",
+   "kind": "variant",
+   "claim": "The takeown variant abuses ACLs by taking ownership first, because ownership lets the taker rewrite the DACL and grant themselves any right.",
+   "body": "Mechanism: takeown changes the owner to the caller's account, and the owner can then modify the DACL. The hunter compares the owner before and after takeown against a baseline object the caller cannot take. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if takeown is refused for the test account or the owner does not change; then ownership cannot be seized and the variant fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "[1] [2] File and directory permissions are commonly managed by ACLs configured by the file or directory owner, or users with the appropriate permissions.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/win32/secauthz/access-control",
+     "quote": "Access control refers to security features that control who can access resources in the operating system.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.validation.nr2_restrictive_permission_prevents_modification",
+   "kind": "validation",
+   "claim": "A validation checks that more restrictive file and directory permissions prevent DACL modification, because an unmodified DACL after the attempt proves the control holds.",
+   "body": "Mechanism: the validator attempts a DACL change as the test account, records the response, then reads the DACL back and compares it against the baseline. An unchanged DACL validates the restriction. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the DACL changes after the attempt; then the restriction did not prevent modification and the validation fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "M1022 Restrict File and Directory Permissions Applying more restrictive permissions to files and directories could prevent adversaries from modifying the access control lists.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups",
+     "quote": "You can assign user rights to a security group to determine what members of that group can do within the scope of a domain or forest.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.technique.nr2_security_group_rights_assign_access",
+   "kind": "technique",
+   "claim": "Membership in a security group holding a writedacl permission grants every member that permission, so group rights function as access control lists on the securable object.",
+   "body": "Mechanism: user rights attach to groups, and membership is inherited by every account in the group. The hunter enumerates group membership, identifies groups holding powerful rights, and verifies the right by attempting the operation as a member. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the test account is not a member of any group holding the right, or the operation is denied for members; then group rights do not grant the claimed access.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups",
+     "quote": "You can assign user rights to a security group to determine what members of that group can do within the scope of a domain or forest.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1222/001/",
+     "quote": "Specific file and directory modifications may be a required step for many techniques, such as establishing Persistence via Accessibility Features , Boot or Logon Initialization Scripts , or tainting/hijacking other instrumental binary/configuration files via Hijack Execution Flow .",
+     "source_type": "taxonomy"
+    }
+   ]
+  }
+ ]
+}

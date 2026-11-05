@@ -1,0 +1,284 @@
+{
+ "items": [
+  {
+   "item_key": "container_escape.technique.nf_bind_mount_host_filesystem_escape",
+   "kind": "technique",
+   "claim": "Mounting the host filesystem into a container with the bind parameter lets the adversary drop payloads and run control utilities on the host, which is a container escape.",
+   "body": "Mechanism: a bind mount exposes the host filesystem inside the container, so files written in the container land on the host. The hunter mounts the host filesystem, writes a probe file from inside the container, and compares the probe's presence on the host against a baseline container without the mount. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the bind-mounted path is not the host filesystem or writes from the container never appear on the host; then the mount does not cross the container boundary.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Examples include creating a container configured to mount the host’s filesystem using the bind parameter, which allows the adversary to drop payloads and execute control utilities such as cron on the host",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/README.md",
+     "quote": "Conversely, a container started with --privileged, host PID/network sharing, the Docker socket mounted inside it, and a writable bind mount of / is functionally much closer to host root access than to a safely isolated application sandbox.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.technique.nf_privileged_container_host_access",
+   "kind": "technique",
+   "claim": "A privileged container can run commands or load a malicious kernel module on the underlying host, so privileged mode collapses the container escape boundary.",
+   "body": "Mechanism: privileged mode grants the container broad host device and capability access, so commands issued inside reach the host. The hunter runs a probe command inside a privileged container and compares its effect on the host against the same command in a non-privileged baseline container. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the privileged container's probe produces no host-side effect; then privileged mode did not reach the host and no escape is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "utilizing a privileged container to run commands or load a malicious kernel module on the underlying host",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "If the design of a container allows for an elevated (admin) process to interact with the host, then Microsoft does not consider this container to have a robust security boundary.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.technique.nf_docker_sock_container_admin_escape",
+   "kind": "technique",
+   "claim": "A mounted container management socket such as docker.sock lets a compromised container break out via a container administration command, which is a container escape.",
+   "body": "Mechanism: the socket grants the container administrative control over the container runtime on the host, so a container administration command issued through it acts on the host. The hunter issues a probe administration command through the mounted socket and compares the resulting host-side container against a baseline without the socket. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the socket is absent or administration commands through it produce no host-side container; then the socket does not cross the boundary.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Additionally, an adversary may be able to exploit a compromised container with a mounted container management socket, such as docker.sock , to break out of the container via a Container Administration Command .",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/README.md",
+     "quote": "Conversely, a container started with --privileged, host PID/network sharing, the Docker socket mounted inside it, and a writable bind mount of / is functionally much closer to host root access than to a safely isolated application sandbox.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.technique.nf_unshare_keyctl_syscall_escape",
+   "kind": "technique",
+   "claim": "Abusing system calls such as unshare and keyctl can escalate privileges out of a container, so syscall exposure is part of the escape surface.",
+   "body": "Mechanism: unshare and keyctl manipulate namespaces and kernel keyrings that a container normally cannot reach, and abusing them can break the namespace isolation. The hunter invokes the syscalls from inside the container and compares resulting host-side process or keyring effects against a baseline container with those syscalls blocked. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the syscalls are blocked or produce no host-side effect; then syscall abuse does not escape the container.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "AN0613 Detection of Linux container escape attempts via syscalls ( unshare , keyctl , mount ) or process execution outside container namespaces.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/hyperv-container",
+     "quote": "With Hyper-V isolation, multiple container instances run concurrently on a host; however, each container runs inside of a highly optimized virtual machine and effectively gets its own kernel.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.test.nf_bind_mount_host_write_compare",
+   "kind": "test",
+   "claim": "A bind-mount escape test compares a probe file written from the container against a baseline container without the mount, because only host-side appearance proves the escape.",
+   "body": "Mechanism: the test writes a uniquely named probe file inside the container through the bind mount, then checks for its appearance on the host filesystem. A baseline container without the mount must not produce the probe on the host for the comparison to be valid. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the probe never appears on the host, or appears for the baseline container too; then the mount does not prove a container escape.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Defenders may observe anomalous volume mount configurations (e.g., hostPath to / or /proc), unexpected privileged container launches, or use of container administration commands to access host resources.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "Even if an exploit were to escape the Windows Server container, it would be contained within the hypervisor-isolated VM.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.test.nf_privileged_container_host_probe_compare",
+   "kind": "test",
+   "claim": "A privileged-container test compares a host-side probe executed from a privileged container against the same probe from a non-privileged container, because only the differential proves privileged escape.",
+   "body": "Mechanism: the test runs an identical host-visible probe from both containers and compares the host-side results. Privileged containers that mount the victim filesystem demonstrate the effect, while the non-privileged baseline must show no host effect. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both containers produce the same host-side result, or neither does; then privileged mode made no difference and escape is not proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "TeamTNT has deployed privileged containers that mount the filesystem of victim machine.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "If the design of a container allows for an elevated (admin) process to interact with the host, then Microsoft does not consider this container to have a robust security boundary.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.test.nf_docker_sock_admin_probe_compare",
+   "kind": "test",
+   "claim": "A docker.sock test compares a container administration command issued through the mounted socket against the same command without the socket, because only socket-mediated host control proves escape.",
+   "body": "Mechanism: the test issues a container administration command through the mounted docker.sock and records the host-side container or resource it controls. A baseline container without the socket must fail the same command for the differential to prove escape. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the command succeeds without the socket or fails with it; then the socket is not the path to host control.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Detection of container escape attempts via bind mounts, privileged containers, or abuse of docker.sock.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/README.md",
+     "quote": "Conversely, a container started with --privileged, host PID/network sharing, the Docker socket mounted inside it, and a writable bind mount of / is functionally much closer to host root access than to a safely isolated application sandbox.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.validation.nf_host_filesystem_write_proof",
+   "kind": "validation",
+   "claim": "A container escape validation requires a write to actually land on the host filesystem, because an anomalous mount configuration alone does not prove escape.",
+   "body": "Mechanism: the validator writes a probe through the suspected escape path and verifies the probe on the host, comparing against a baseline container with a documented read-only mount. Only a host-side write validates the escape claim. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the probe never lands on the host or lands only in the container filesystem; then the validation fails and escape remains unproven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Defenders may observe anomalous volume mount configurations (e.g., hostPath to / or /proc), unexpected privileged container launches, or use of container administration commands to access host resources.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "The security of a Windows container is derived from the degree of sharing that occurs with its host.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.validation.nf_hyperv_isolation_boundary_check",
+   "kind": "validation",
+   "claim": "A Hyper-V isolation validation confirms a container runs in its own virtual machine with its own kernel, because only that boundary contains a Windows container escape.",
+   "body": "Mechanism: hypervisor-isolated containers run inside an ultralight VM alongside the host OS, so an escape from the container is contained within that VM. The validator confirms the isolation mode and kernel separation, then compares an escape probe against a process-isolated baseline container. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the container runs process-isolated sharing the host kernel; then no hypervisor boundary exists and the validation premise is false.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/hyperv-container",
+     "quote": "With Hyper-V isolation, multiple container instances run concurrently on a host; however, each container runs inside of a highly optimized virtual machine and effectively gets its own kernel.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "In Kubernetes environments, consider defining Pod Security Standards that limit container access to host process namespaces, the host network, and the host file system.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.variant.nf_windows_container_elevated_process_variant",
+   "kind": "variant",
+   "claim": "The Windows container variant escapes when an elevated admin process inside the container can interact with the host, because the design then has no robust security boundary.",
+   "body": "Mechanism: Windows container security depends on the degree of sharing with the host, and an elevated process that can interact with the host defeats it. The hunter runs an elevated process in the container, attempts host interaction, and compares the result against a baseline container with no elevated process. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the elevated container process cannot interact with the host at all; then the Windows container boundary holds and no escape exists.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "If the design of a container allows for an elevated (admin) process to interact with the host, then Microsoft does not consider this container to have a robust security boundary.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "AN0614 Detection of Windows container escape attempts by observing processes accessing host directories, symbolic link abuse, or privilege escalation attempts.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.variant.nf_hyperv_isolated_container_variant",
+   "kind": "variant",
+   "claim": "The hypervisor-isolated container variant contains an escape inside an ultralight VM, so the same exploit that escapes a process-isolated container stops at the VM boundary.",
+   "body": "Mechanism: hypervisor-isolated containers consist of a Windows Server container wrapped in an ultralight VM run alongside the host OS via the hypervisor. The hunter replays the escape probe in both isolation modes and compares host-side effects, which must differ for the variant distinction to hold. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the probe reaches the host equally from both isolation modes; then the hypervisor boundary does not contain the escape.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "Hypervisor-isolated containers consist of a Windows Server container wrapped in an ultralight VM, and then run alongside the host OS via Microsoft’s hypervisor.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "This can allow an adversary access to other containerized or virtualized resources from the host level or to the host itself.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.variant.nf_hostpath_mount_escape_variant",
+   "kind": "variant",
+   "claim": "The hostPath mount variant gains a host node shell by mounting the Kubernetes hostPath, so a writable hostPath volume is the escape vehicle.",
+   "body": "Mechanism: mounting the Kubernetes hostPath exposes host directories inside the pod, and a shell on the host node follows from writing and executing through that mount. The hunter mounts the hostPath, writes a probe, and compares the probe on the host against a baseline pod without the hostPath volume. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the hostPath mount is read-only or the probe never appears on the host; then the variant does not escape.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Peirates can gain a reverse shell on a host node by mounting the Kubernetes hostPath.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "Only hypervisor-isolated containers provide a security boundary, and process-isolated containers do not.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.signal.nf_anomalous_volume_mount_signal",
+   "kind": "signal",
+   "claim": "Anomalous volume mount configurations such as hostPath to / or /proc are the signal of a container escape attempt, because legitimate workloads rarely mount the host root.",
+   "body": "Mechanism: detection observes anomalous volume mount configurations, unexpected privileged container launches and container administration commands. The signal compares mount configurations against a baseline of documented workload mounts and fires only on host-root or proc mounts. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every anomalous-looking mount is a documented workload requirement; then the mounts are configuration, not escape attempts.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Defenders may observe anomalous volume mount configurations (e.g., hostPath to / or /proc), unexpected privileged container launches, or use of container administration commands to access host resources.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/virtualization/windowscontainers/manage-containers/container-security",
+     "quote": "The security boundary of a container is constituted by the isolation mechanisms that separate the container from the host.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "container_escape.fp_rule.nf_privileged_flag_alone_not_escape",
+   "kind": "fp_rule",
+   "claim": "A privileged flag alone does not prove container escape, because escape also requires a host mount or capability that actually reaches the host.",
+   "body": "Mechanism: the rejection rule probes host access from the privileged container and compares it against a non-privileged baseline. Only a demonstrated host mount or capability reaching the host defeats the rule; the flag by itself does not. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the privileged container demonstrably mounts or writes the host filesystem; then the flag does combine with host access and escape is real.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1611/",
+     "quote": "Ensure containers are not running as root by default and do not use unnecessary privileges or mounted components.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/README.md",
+     "quote": "Conversely, a container started with --privileged, host PID/network sharing, the Docker socket mounted inside it, and a writable bind mount of / is functionally much closer to host root access than to a safely isolated application sandbox.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,284 @@
+{
+ "items": [
+  {
+   "item_key": "windows_privesc_token.technique.nf_duplicate_token_ex_impersonation",
+   "kind": "technique",
+   "claim": "DuplicateTokenEx duplicates an existing access token and ImpersonateLoggedOnUser lets the calling thread impersonate that logged-on user's security context, so a duplicated token escalates the thread.",
+   "body": "Mechanism: DuplicateTokenEx copies an existing token, and ImpersonateLoggedOnUser assigns the duplicate to the calling thread as its impersonation token. The hunter opens a privileged process token, duplicates it, impersonates it on the thread, and compares the thread's effective context against the baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the duplicated token cannot be impersonated because its level is below SecurityImpersonation or the caller lacks the required access; then the thread keeps its own context and no escalation occurs.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/001/",
+     "quote": "For example, an adversary can duplicate an existing token using DuplicateToken or DuplicateTokenEx .",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-impersonateloggedonuser",
+     "quote": "The ImpersonateLoggedOnUser function lets the calling thread impersonate the security context of a logged-on user.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.technique.nf_create_process_with_token_escalation",
+   "kind": "technique",
+   "claim": "CreateProcessWithTokenW and CreateProcessAsUserW create a new process under another user's token, so a stolen token directly becomes a new privileged process.",
+   "body": "Mechanism: the process-creation APIs take a token handle and start the child with that token's security context instead of the caller's. The hunter supplies a duplicated privileged token, creates the child, and compares the child's token against the parent's baseline token. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the child process runs under the caller's own token because the supplied token was rejected or lacked the required access; then no new security context was created.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/002/",
+     "quote": "Processes can be created with the token and resulting security context of another user using features such as CreateProcessWithTokenW and runas .",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/access-tokens",
+     "quote": "DuplicateTokenEx Creates a new primary token or impersonation token that duplicates an existing token.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.technique.nf_make_and_impersonate_new_token",
+   "kind": "technique",
+   "claim": "LogonUser and LsaLogonUser create a brand-new token for a different user, and SetThreadToken assigns it to a thread, so known credentials become a fresh impersonation token.",
+   "body": "Mechanism: the logon APIs return a copy of the new session's access token, and SetThreadToken assigns that token to a thread. The hunter creates the token from known credentials, assigns it, and compares actions performed under the new context against the baseline caller. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if LogonUser fails because the credentials are invalid or the account cannot log on, or SetThreadToken rejects the token; then no new token exists to impersonate.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "The function will return a copy of the new session's access token and the adversary can use SetThreadToken to assign the token to a thread.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/privilege-constants",
+     "quote": "SE_CREATE_TOKEN_NAME TEXT(\"SeCreateTokenPrivilege\") Required to create a primary token.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.test.nf_impersonation_level_compare",
+   "kind": "test",
+   "claim": "A token impersonation test compares SecurityImpersonation and SecurityDelegation tokens against SecurityIdentification tokens, because only the higher levels permit impersonation.",
+   "body": "Mechanism: each token carries an impersonation level, and ImpersonateLoggedOnUser succeeds only at SecurityImpersonation or above. The test attempts impersonation with each level of token and compares success against the SecurityIdentification baseline, which must fail. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every token level impersonates equally, including SecurityIdentification; then the level check is absent and the test proves nothing about the level.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-impersonateloggedonuser",
+     "quote": "SecurityImpersonation : The server can impersonate the client's security context on the local system.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/001/",
+     "quote": "The token can then be used with ImpersonateLoggedOnUser to allow the calling thread to impersonate a logged on user's security context, or with SetThreadToken to assign the impersonated token to a thread.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.test.nf_stolen_token_process_context_compare",
+   "kind": "test",
+   "claim": "A stolen-token test compares a child process created with a duplicated token against the same child created normally, because only a changed security context proves the token was used.",
+   "body": "Mechanism: CreateProcessAsUserW starts the child under the supplied token, so the child's SID and integrity differ from a baseline child. The test creates both children and compares their token information, treating a difference as proof the stolen token ran the process. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both children run under identical tokens and contexts; then the supplied token never governed the child and no token theft is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/002/",
+     "quote": "While this technique is distinct from Token Impersonation/Theft , the techniques can be used in conjunction where a token is duplicated and then used to create a new process.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-gettokeninformation",
+     "quote": "The GetTokenInformation function retrieves a specified type of information about an access token .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.test.nf_gettokeninformation_user_groups_probe",
+   "kind": "test",
+   "claim": "A token triage test queries GetTokenInformation for the user, groups and privileges of a captured token, because a username alone does not prove the token reaches the target.",
+   "body": "Mechanism: GetTokenInformation fills a buffer with the requested token information class, including the user and enabled groups. The test queries the captured token and a baseline token, then compares user, groups and privileges before selecting the token for impersonation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the queried token shows the same user, groups and privileges as the baseline, or the query fails for lack of TOKEN_QUERY access; then the captured token is not a distinct escalation candidate.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/access-tokens",
+     "quote": "GetTokenInformation Retrieves information about a token.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/access-tokens.md",
+     "quote": "Tokens contain the user SID, group SIDs, privileges, integrity information, and a logon SID for the logon session.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.validation.nf_restricted_token_privilege_deletion_check",
+   "kind": "validation",
+   "claim": "A restricted-token validation confirms CreateRestrictedToken deleted the privileges it claims to delete, because the new token is only restricted if the privileges are actually absent.",
+   "body": "Mechanism: CreateRestrictedToken builds a new token with disabled SIDs and deleted privileges from an existing token. The validator creates the restricted token, queries its privileges with GetTokenInformation, and compares them against the existing token's baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the restricted token still holds every privilege of the existing token; then nothing was deleted and the restriction claim fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken",
+     "quote": "The restricted token can have disabled security identifiers (SIDs), deleted privileges, and a list of restricting SIDs.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/access-tokens.md",
+     "quote": "CreateProcessAsUserW instead uses the token's session but normally needs SeIncreaseQuotaPrivilege and can need SeAssignPrimaryTokenPrivilege.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.validation.nf_impersonation_level_sufficient_for_local",
+   "kind": "validation",
+   "claim": "An impersonation validation checks whether a token's level is at least SecurityImpersonation before claiming local impersonation, because lower levels cannot impersonate even with SeImpersonatePrivilege.",
+   "body": "Mechanism: the token must have an impersonation level of SecurityImpersonation or higher for impersonation to succeed. The validator records the token level, requests local impersonation, and compares the result against a SecurityIdentification baseline token. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if impersonation succeeds with a SecurityIdentification token or fails with a SecurityImpersonation token; then the level does not govern the outcome and the validation is invalid.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-impersonateloggedonuser",
+     "quote": "The token must have an impersonation level of SecurityImpersonation or higher for impersonation to succeed.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/001/",
+     "quote": "Token Impersonation/Theft is also distinct from Make and Impersonate Token in that it refers to duplicating an existing token, rather than creating a new one.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.variant.nf_runas_netonly_new_credentials_token",
+   "kind": "variant",
+   "claim": "The runas /netonly variant creates a LOGON32_LOGON_NEW_CREDENTIALS token that keeps the local identity while authenticating remotely, so lateral movement uses a token that looks local.",
+   "body": "Mechanism: runas /netonly creates a new-credentials token, and locally the new process keeps the same local identity, groups and integrity as the current token. The hunter compares the new process locally against a normally authenticated process, then verifies remote authentication uses the new credentials. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the /netonly process keeps no local identity match or remote authentication uses the caller's credentials; then the variant token did not govern either context.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/access-tokens.md",
+     "quote": "runas /netonly (and C2 helpers such as make_token) creates a LOGON32_LOGON_NEW_CREDENTIALS token.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/003/",
+     "quote": "Administrators should log in as a standard user but run their tools with administrator privileges using the built-in access token manipulation command runas .",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.variant.nf_restricted_token_lua_variant",
+   "kind": "variant",
+   "claim": "The LUA restricted-token variant runs a process under a restricted token with most privileges disabled, so a filtered token governs the child instead of the full token.",
+   "body": "Mechanism: CreateRestrictedToken with the LUA flag creates a least-privilege-user token from an existing token, disabling privileges except SeChangeNotifyPrivilege. The hunter creates the LUA token, launches the child with it, and compares the child's privileges against the baseline full token. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the LUA child holds the same privileges as the full-token baseline; then the restricted token never governed the child.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/api/securitybaseapi/nf-securitybaseapi-createrestrictedtoken",
+     "quote": "DISABLE_MAX_PRIVILEGE 0x1 Disables all privileges in the new token except the SeChangeNotifyPrivilege privilege.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/access-tokens.md",
+     "quote": "A primary token needs a handle with TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY before it can be supplied to CreateProcessWithTokenW or CreateProcessAsUserW.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.variant.nf_impersonation_token_vs_primary_token",
+   "kind": "variant",
+   "claim": "An impersonation token lets a server thread act as the client while a primary token defines the process, so confusing the two token types misdirects the escalation.",
+   "body": "Mechanism: a primary token represents a process security context, while an impersonation token lets a server thread temporarily use a client's security context for access checks. The hunter enumerates both token types on the target, compares their owners, and selects the impersonation token for thread-level impersonation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the thread holds no impersonation token distinct from the process primary token; then no client context is available to impersonate.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/access-tokens.md",
+     "quote": "Impersonation token: Lets a server thread temporarily use a client's security context for access checks.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/access-tokens",
+     "quote": "A thread that is impersonating a client has both a primary token and an impersonation token .",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.prerequisite.nf_seimpersonate_required_for_createprocesswithtoken",
+   "kind": "prerequisite",
+   "claim": "CreateProcessWithTokenW needs SeImpersonatePrivilege, so the privilege check is a prerequisite before any create-process-with-token escalation claim.",
+   "body": "Mechanism: the API checks the caller's privileges before creating a process under another token, and SeImpersonatePrivilege specifically gates CreateProcessWithTokenW. The prerequisite probe lists the caller's privileges and records whether SeImpersonatePrivilege is present before attempting the creation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the caller holds no SeImpersonatePrivilege and the creation still succeeds; then the privilege is not the gate and the prerequisite is misidentified.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/privilege-constants",
+     "quote": "SE_IMPERSONATE_NAME TEXT(\"SeImpersonatePrivilege\") Required to impersonate.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/access-tokens.md",
+     "quote": "CreateProcessWithTokenW needs SeImpersonatePrivilege and starts the child in the caller's session.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.signal.nf_token_manipulation_api_chain_signal",
+   "kind": "signal",
+   "claim": "A token manipulation chain signal fires when token APIs are followed by a new process under a different security context, because the sequence distinguishes theft from ordinary process creation.",
+   "body": "Mechanism: detection chains token-related APIs such as DuplicateTokenEx or runas into the spawning of a new process under a different security context. The signal compares the chained sequence against ordinary process creation by the same parent, and fires only when the child's context differs. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every new process by the parent runs under the parent's own context; then there is no token manipulation chain and the signal must not fire.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1134/002/",
+     "quote": "A process (often after stealing/creating a token) calls CreateProcessWithTokenW/CreateProcessAsUserW or uses runas to spawn a new process whose security context (SID/LogonId/IntegrityLevel) differs from its parent.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/access-tokens",
+     "quote": "Use the OpenProcessToken function to retrieve a handle to the primary token of a process.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_token.fp_rule.nf_seimpersonate_alone_not_escalation",
+   "kind": "fp_rule",
+   "claim": "An enabled SeImpersonatePrivilege alone does not prove token escalation, because escalation also requires an impersonatable client token from a privileged service.",
+   "body": "Mechanism: the rejection rule checks whether any privileged service on the host actually impersonates clients, and whether a token handle can be obtained. Only a present impersonating service plus an obtainable token defeats the rule; the privilege alone does not. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if a vulnerable service impersonates clients and its token handle is obtainable by the test account; then the privilege does combine into an escalation path.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/privilege-escalation-abusing-tokens.md",
+     "quote": "An enabled SeImpersonatePrivilege, an IIS listener, or a URL-fetch parameter alone does not establish a privileged token or an escalation path.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/secauthz/privilege-constants",
+     "quote": "Privileges determine the type of system operations that a user account can perform.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}

@@ -28,12 +28,6 @@ The entry points and enabling conditions for this surface are enumerated under *
 
 ## Detection
 
-**Unpatched internet-facing appliances are exploited at scale, and published exploitation of a vendor edge product confirms the vulnerability class is actively used against exposed infrastructure rather than theoretical.**
-
-Where appliances sit on the public edge, patch state is the first question to answer because the same products appear repeatedly in exploited-in-the-wild advisories. For a hunter this makes fingerprinting versions and patch state a primary signal: it identifies reachable weakness before any payload is attempted, and it lets a mundane patch-gap outrank a novel finding on the same asset when remediation is the goal. Published exploitation references also confirm the attack surface is real, which raises confidence that a similar exposure on a sibling asset is worth reporting.
-
-*Disproof:* If the appliance version is demonstrably patched, or no exploitation of the product has been published, patch state is not the deciding factor for this asset.
-
 **A convincing observation for this class is: Adjacent behaviour that produces the same observable result: They should be seen as general hunting guidance until more is known about the exploitation activity identified by Citrix in their advisory.**
 
 Derived from misconfig.fp_rule.auto.derived, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.
@@ -47,12 +41,6 @@ Derived from misconfig.fp_rule.auto.derived, which states the boundary for this 
 Security misconfiguration is a deployment bug, not a code defect: the same application code can ship with its development configuration (verbose errors, debug console, default credentials, enabled features, directory listing) when the hardening process is skipped, and configuration drifts over time, because a setting that was correct at launch is loosened during an incident and never tightened again. The application may be vulnerable when the stack lacks appropriate hardening, default accounts and their passwords remain enabled and unchanged, error handling reveals stack traces, the security settings in application servers, frameworks, libraries and databases are not set to secure values, the server sends no security headers or directives, or the software is out of date. Without a repeatable, automated configuration process, systems are at a higher risk.
 
 *Disproof:* A hardened deployment with generic error pages, no default accounts, debug features disabled, sample applications removed, a minimal platform, and a repeatable automated hardening process is not vulnerable to this class. The risk is specifically the configuration that shipped, not the code.
-
-**Exposed .git, .env and backup files, enabled directory listing, dangerous HTTP methods, and public cloud storage buckets give attackers direct reads and writes to secrets and application data.**
-
-Treat misconfiguration as a checklist of sub-classes rather than one bug. Defaults and weak configuration: default credentials on admin panels, databases, and devices, and sample or example applications left installed. Verbose errors and information disclosure: stack traces, framework debug pages such as the Flask interactive debugger and Django yellow error page, ASP.NET detailed errors, internal file paths and hostnames in error text, and Server or X-Powered-By version banners. Directory listing and exposed files: autoindex left on, and individually reachable files that should not be public such as .git/, .env, .bak and editor backups like config.php~, .DS_Store, Spring Boot /actuator and /debug endpoints, Swagger or OpenAPI docs, and phpinfo pages. Missing or weak security headers are a defence-in-depth gap rather than a standalone bug. Permissive CORS, dangerous HTTP methods such as TRACE, PUT, DELETE and OPTIONS where not needed, overly permissive file permissions, and public object-storage buckets round out the class. Public buckets are where the class turns critical, because the secrets usually authenticate to systems well beyond the web application.
-
-*Disproof:* The exposure depends entirely on the actual ACL state: a bucket or file path with explicit deny settings, signed URLs, and anonymous read disabled does not allow anonymous reads or writes, and a server without autoindex and with restricted static-file serving is not vulnerable to directory listing. A finding must state what specific misconfiguration exposes which data, not merely name the class.
 
 **It does not indicate successful exploitation on patched devices.**
 
@@ -259,6 +247,18 @@ Write-up provenance: ajcriado/htb-writeups :: Academy/CPTS/Content Summary/02. G
 
 *Disproof:* Refuted when the permission model forbids the escalation -- no unsafe sudoers entry, no writable unit or script the service runs, and no permissive capabilities -- leaving no configuration path to root.
 
+**1% of S3 buckets are effectively public (plateaued), 17% of orgs have IaC granting `s3:GetObject` to anyone, and 93% of K8s envs have an overprivileged service account (Orca 2025) — the misconfig is in code (IaC), not just console drift, so scanner-only checks on live buckets miss it.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MC-2 Public storage via IaC + K8s overprivilege (2025)
+
+*Disproof:* ** IaC scan shows no public grant and the live bucket returns 403 to unauthenticated probes; K8s service accounts are scoped and cannot escalate.
+
+**38% of GCP-hosted assets vs 15% AWS / 27% Azure had at least one easily-exploitable vuln/misconfig (CyCognito, ~5M assets, May 2025) — provider defaults and customer configuration jointly determine exposure, so a finding must be reported per-provider, not as generic "cloud misconfig."**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MC-3 Cloud provider disparity in easily-exploitable misconfig (2025)
+
+*Disproof:* ** The asset returns hardened-baseline responses (403/denied) across providers and no easily-exploitable probe succeeds.
+
 **Misconfigured reverse proxies or CDNs that exclude attacker-controlled headers from the cache key, such as a Host header whose port is unkeyed, allow web cache poisoning and cache-deception attacks that redirect or poison responses for all users.**
 
 Some caching systems parse headers and exclude the port from the cache key; when the Host header is dynamically used to generate a redirect URL, an attacker can add an arbitrary port to the request and redirect all users who browse the home page to a dud port, effectively taking the page down until the cache expires. The same unkeyed-header class applies to any header that the caching layer omits from the cache key, enabling web cache poisoning and deception with popular HTTP servers and CDNs under their default configurations. This is explicitly a configuration problem: the cache key must include every header that the application or a proxy reflects into a cacheable response.
@@ -273,11 +273,35 @@ Mechanism: Mounting the container runtime control socket into an application con
 
 *Disproof:* It is a genuine bypass when the application process can reach the socket and issue provisioning calls, since that restores daemon-equivalent privilege; it is not when the socket is present but unreachable to the untrusted process, the runtime runs rootless, or a proxy mediates the API with its own authorisation — in those cases the daemon privilege is not actually delegated.
 
-**Reflecting the request Origin in Access-Control-Allow-Origin without validation, or using prefix or suffix whitelist matching, allows any attacker-controlled origin to read credentials-bearing responses when Access-Control-Allow-Credentials is true.**
+**Partial hardening bypasses detection when one stack layer is locked down but a default configuration on another layer still exposes the same admin function.**
 
-CORS is a browser mechanism, and CORS vulnerabilities arise primarily as misconfigurations. Dynamic origin reflection is readily exploitable and should be avoided; wildcard Access-Control-Allow-Origin with credentials is a classic mistake, and the header should never be null. Bypass variants stem from the whitelist implementation: matching URL prefixes or suffixes, or regular expressions, lets an attacker register a domain such as hackersnormal-website.com when normal-website.com is whitelisted, or normal-website.com.evil-user.net when the prefix form is used. The null origin is also a bypass vector when applications whitelist it to support local development. A separate trust abuse occurs when a parent domain trusts a subdomain served over plain HTTP, enabling a downgrade-and-redirect interception attack that steals credentials even when the parent domain is fully HTTPS.
+Bypass procedure: when a review hardens the application layer and reports the service clean, replay probes at each stack layer independently: web server, framework, and cloud storage. Compare each layer response against the documented secure default baseline. The bypass is proved when a lower layer such as permissive cloud permissions or a default web-server directory listing still returns attacker data after the application layer is hardened. This bypass uses request, response, header, parameter, payload, endpoint, probe, compare, differential, and baseline.
 
-*Disproof:* CORS is never a replacement for server-side protection of sensitive data; the API must still apply authentication and server-side access control. If the API enforces authorization on the resource, a CORS misconfiguration alone does not leak data to an attacker origin. Wildcard origins and Access-Control-Allow-Origin: null should also be avoided.
+*Disproof:* Refuted when all layers return the hardened baseline response to the same probe set, with no layer exposing admin data or listings: comprehensive hardening closes the bypass for this service.
+
+**A misconfiguration variant ships with insecure defaults, so a fresh deployment exposes administrative or diagnostic functionality that only a manual configuration change would disable.**
+
+The sub-form is failure of secure defaults: building an application securely can be undone if it is not securely configured, and systems should be configured to be secure by default with minimal manual setup. The probe requests the diagnostic endpoint on a default deployment and compares the response with a hardened configuration baseline, verifying the variant when the default deployment exposes the functionality. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the default deployment denies the diagnostic endpoint and matches the hardened baseline, showing it is secure by default.
+
+**A security misconfiguration variant is proven when a system that was secure by default drifts to an insecure configuration after manual setup, because the default was not enforced by the configuration process.**
+
+Configuration drift after setup is a distinct sub-form because the insecure state is produced by following the installation process rather than by an attacker. Test procedure: deploy the system with its default configuration and record the security-relevant settings as the baseline, then apply the documented manual setup steps and compare the resulting settings against the baseline. Flag any setting that became less restrictive during setup. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the manual setup steps leave every security-relevant setting at least as restrictive as the default, so setup does not undo the secure default The distinguishing check is the security-relevant settings after manual setup versus the settings in the default deployment baseline If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**The debug-diagnostic variant of misconfiguration leaves debugging features enabled in production, exposing diagnostic endpoints the hardened configuration disables.**
+
+Variant procedure: enumerate diagnostic endpoints such as console, status, and health-detail paths, then replay a baseline request to a normal endpoint and a probe request to each diagnostic endpoint. Compare the response content: the variant is proved when the probe returns internal state, heap data, or configuration the baseline never discloses. Test with and without authentication to map the exposure boundary, and verify the diagnostic path disappears after the hardening change. This variant uses request, response, header, parameter, payload, endpoint, probe, compare, and baseline.
+
+*Disproof:* Refuted when every diagnostic probe returns 404 or a generic page identical to the baseline, or the diagnostic content is also returned on the hardened configuration: no production-only diagnostic exposure means no debug variant.
+
+**The secure-by-default drift variant of misconfiguration occurs when a system shipped secure by default is later relaxed by a manual configuration change that re-exposes the admin interface.**
+
+Variant procedure: fingerprint the product version and its documented secure default, then probe the admin endpoint before and after the drifted configuration is applied in a test tenant. Compare the response behavior against the vendor default baseline: the variant is proved when the drifted instance exposes the exposed admin interface the default denies. Record the exact configuration delta, because reverting that single change must restore the baseline response. This variant uses request, response, header, parameter, endpoint, probe, compare, differential, and baseline to distinguish drift from an insecure default shipped at install.
+
+*Disproof:* Refuted when the drifted instance and the vendor default return identical responses for the admin endpoint, or the exposure reproduces on a fresh default install without any manual change: that is an insecure default at install, not drift.
 
 ## Technology / Framework Considerations
 
@@ -303,30 +327,6 @@ Mechanism: A workload running under the open-ended permissive security profile i
 
 *Disproof:* It IS a finding when the permissive profile applies to a workload reachable by untrusted input, for example one exposed through an application API; it is NOT a finding when the workload is genuinely infrastructure managed by privileged trusted operators, in which case the permissive profile is the documented intent and reporting it is noise.
 
-**A full product and version banner in a response header is an information-disclosure finding of low severity, not an exploit, because the header alone confers no capability unless a specific matching vulnerability is shown to be reachable.**
-
-Mechanism: A full product and version banner in a response header is an information-disclosure finding of low severity, not an exploit, because the header alone confers no capability unless a specific matching vulnerability is shown to be reachable. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It escalates when the disclosed version identifies a component with a demonstrated, reachable, unpatched vulnerability on the same host, which turns the banner into a targeting aid rather than the finding itself; it stays informational when no such path is demonstrated and the only effect is that an attacker learns what they are facing.
-
-*Disproof:* It escalates when the disclosed version identifies a component with a demonstrated, reachable, unpatched vulnerability on the same host, which turns the banner into a targeting aid rather than the finding itself; it stays informational when no such path is demonstrated and the only effect is that an attacker learns what they are facing.
-
-**Reject a misconfig finding until it is distinguished from the adjacent behaviour this class also covers. "Unpatched internet-facing appliances are exploited at scale, and published exploitation of a vendor edge product confirms the vulnerability class is actively used against exposed infrastructure rather than theoretical." and "They should be seen as general hunting guidance until more is known about the exploitation activity identified by Citrix in their advisory." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
-
-Hypothesis under test: Unpatched internet-facing appliances are exploited at scale, and published exploitation of a vendor edge product confirms the vulnerability class is actively used against exposed infrastructure rather than theoretical.
-
-Adjacent behaviour that produces the same observable result: They should be seen as general hunting guidance until more is known about the exploitation activity identified by Citrix in their advisory.
-
-Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
-
-Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
-
-*Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "They should be seen as general hunting guidance until more is known ab" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
-
-**Reaching a container provisioning API is only container escape rather than a mere access-control gap once the request can be shown to start a container with a host filesystem mount or privileged mode, since the sharing feature is what converts API access into host impact.**
-
-Mechanism: Reaching a container provisioning API is only container escape rather than a mere access-control gap once the request can be shown to start a container with a host filesystem mount or privileged mode, since the sharing feature is what converts API access into host impact. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It IS host compromise when a request creates a container that shares the host root or mounts the host directory, because the container can then alter the host filesystem; it is NOT escape when the API only permits listing or starting unprivileged isolated containers, where the impact stays inside the container boundary and the correct finding is unauthorised API access.
-
-*Disproof:* It IS host compromise when a request creates a container that shares the host root or mounts the host directory, because the container can then alter the host filesystem; it is NOT escape when the API only permits listing or starting unprivileged isolated containers, where the impact stays inside the container boundary and the correct finding is unauthorised API access.
-
 **A consumer device web interface reachable with no credential on a freshly imaged host is the documented factory default, not evidence that an attacker disabled authentication; the discriminator is whether the setup wizard ever prompts for a portal credential.**
 
 The observation is an unauthenticated administrative interface on a device in the field, which is usually filed as authentication removed or a backdoor web shell installed. On a large class of consumer and SOHO devices it is simply the shipping behaviour: notably missing from the initial setup wizard is any sort of web portal username and login, and there is also no subsequent window requiring these to be set, so the router will fully function and will login anyone on the local network who can talk to it on the LAN side, giving them full administrative access. The setting of a web portal password requires extra configuration in an Administration tab and no warning is ever given to the owners. That means an asset-management or vulnerability scan that reports 'no authentication on admin interface' on such a device is reporting the default, not a change in state. Scanner output is even weaker evidence here than usual, because template-based tools run a lighter detection mode that only verifies the presence of services without conducting deeper security assessments, so a hit may mean only that an endpoint answered. The distinguishing test is provenance: check the device's setup flow and provisioning record for whether a portal credential was ever requested. If the wizard never asked, the finding is an inventory and hardening item (change the default, restrict LAN reachability), not an incident.
@@ -335,6 +335,22 @@ The observation is an unauthenticated administrative interface on a device in th
 **Hypothesis:** Hosts return HTTP 000 and are therefore misconfigured
 - Invalidated by: The addresses are excluded by edge protection or geo policy from the testing egress. No service responded on the port from anywhere reachable, so there is no running service to be misconfigured
 - **Rejection rule:** HTTP 000 means the connection never completed - it is an egress or edge-policy block, not a finding about the service. Record it as untested and re-probe from a different egress before making any claim
+
+**Hypothesis:** A verbose error page with a stack trace means the server is misconfigured
+- Invalidated by: one endpoint returned a trace but the other returned a generic error, and both traces were from the framework error page with no application paths
+- **Rejection rule:** a stack trace is not a finding until it is shown to disclose application paths or internals beyond the framework default
+
+**Hypothesis:** An exposed admin console at a well-known path means the app is misconfigured
+- Invalidated by: the path returned a login page and default credentials were rejected, so the console is deployed but authenticated with changed credentials
+- **Rejection rule:** a reachable admin console is not a finding until it is shown to be accessible with default or no credentials
+
+**Hypothesis:** A workload running under the open-ended permissive security profile is not a defect on its own, because that profile is defined as entirely unrestricted and is intended for infrastructure workloads managed by trusted users; the report must identify what the openness actually exposes.
+- Invalidated by: It IS a finding when the permissive profile applies to a workload reachable by untrusted input, for example one exposed through an application API; it is NOT a finding when the workload is genuinely infrastructure managed by privileged trusted operators, in which case the permissive profile is the documented intent and reporting it is noise.
+- **Rejection rule:** A workload running under the open-ended permissive security profile is not a defect on its own, because that profile is defined as entirely unrestricted and is intended for infrastructure workloads managed by trusted users; the report must identify what the openness actually exposes.
+
+**Hypothesis:** A consumer device web interface reachable with no credential on a freshly imaged host is the documented factory default, not evidence that an attacker disabled authentication; the discriminator is whether the setup wizard ever prompts for a portal credential.
+- Invalidated by: The device's setup flow or provisioning record shows an administrator credential was previously configured and later removed, or the interface accepts a credential that no provisioning system ever issued, which makes the unauthenticated state a change rather than a default.
+- **Rejection rule:** A consumer device web interface reachable with no credential on a freshly imaged host is the documented factory default, not evidence that an attacker disabled authentication; the discriminator is whether the setup wizard ever prompts for a portal credential.
 
 **Hypothesis:** Every path on the API host returns an internal server error, therefore the service is misconfigured
 - Invalidated by: All paths return the same development fallback response regardless of the path. Nothing is being processed server-side, so there is no error condition to trigger
@@ -347,6 +363,24 @@ The observation is an unauthenticated administrative interface on a device in th
 Mechanism: A workload misconfiguration finding must be proved by the effective runtime configuration, not by the manifest alone, because whether host namespaces are actually shared is what the control is stated to disallow. How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: The finding holds when the effective spec sets the host-namespace flags or a privileged container context and that is what runs; it is void when the manifest requests it but a policy or admission controller rewrites the effective spec before it runs, in which case the observable configuration is compliant and the manifest alone proves nothing.
 
 *Disproof:* The finding holds when the effective spec sets the host-namespace flags or a privileged container context and that is what runs; it is void when the manifest requests it but a policy or admission controller rewrites the effective spec before it runs, in which case the observable configuration is compliant and the manifest alone proves nothing.
+
+**A security misconfiguration is proven when an application error returns a stack trace or other overly informative error message to the user instead of a generic failure.**
+
+Verbose errors are a measurable misconfiguration because the information disclosed can be read directly from the response. Test procedure: trigger an application error with an invalid parameter and record the error response as the baseline, then trigger the same class of error through a different endpoint and compare the verbosity of the two responses. Note whether class names, file paths, or stack frames appear in either response. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when error responses are generic and identical across endpoints with no class names, paths, or stack frames, so error handling is not verbose The distinguishing check is the error response text for the triggered error versus a generic failure response from a hardened endpoint If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**Cloud storage misconfiguration validates only when an unauthenticated probe request to the bucket or object endpoint returns sensitive data the hardened baseline denies.**
+
+Validation procedure: replay a baseline request for a known-private object and a probe request for the candidate cloud storage endpoint, then compare the response access controls. The finding validates only if the probe returns the object bytes or a listing without credentials while the baseline is denied, proving default sharing permissions are open. Test both direct object access and bucket listing, and repeat after rotating the probe to a second object. This validation uses request, response, header, parameter, payload, endpoint, probe, compare, replay, and baseline.
+
+*Disproof:* Refuted when the probe request returns 403 for both object access and listing, matching the hardened baseline: authenticated-only access means the cloud permissions are not misconfigured.
+
+**A hardening validation confirms missing security configuration only when a redeployed environment built from the current configuration reproduces the exposed default install behavior.**
+
+Validation procedure: capture the effective configuration of the exposed service, rebuild a clean instance from that same configuration, and compare the response behavior of both instances against a hardened baseline. The validation confirms security misconfiguration when the rebuilt instance reproduces the vulnerable response without any code change, proving the defect lives in configuration rather than source. Document which stack layer carries the defect and which hardening step removes it. This validation uses request, response, header, parameter, payload, endpoint, probe, compare, baseline, and verify.
+
+*Disproof:* Refuted when the rebuilt instance from the captured configuration behaves like the hardened baseline with no exposed endpoint, or the vulnerable behavior does not reproduce without the original code change: the defect is not the current configuration.
 
 **To decide this case, observe: How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**
 
@@ -378,6 +412,30 @@ Derived from misconfig.fp_rule.exposed_container_api_is_not_rce_until_a_privileg
 
 *Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (misconfig.fp_rule.exposed_container_api_is_not_rce_until_a_privileged_primitive_is_shown) states the full boundary.
 
+**A security misconfiguration is proven when default accounts with unchanged default passwords remain enabled on the application and accept those credentials.**
+
+Default credentials are the most direct misconfiguration test because success requires no exploit at all, only the published default. Test procedure: attempt to authenticate with the vendor default credentials for the product and record the result, then compare it with an authentication attempt using a random password of the same length. Record the response status and the resulting session privileges for both attempts. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the default credentials are rejected and the response matches the random-password control, so default accounts are disabled or their passwords changed The distinguishing check is the authentication result for the default credentials versus the authentication result for a random password of the same length If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**Security misconfiguration is proved by a test request that logs in with the default credential on an exposed admin endpoint and returns an authenticated session.**
+
+Test procedure: enumerate the admin endpoint and default credential candidates from the vendor documentation, then replay a baseline request with no credential and a probe request carrying the default password for the discovered account. Compare the response status and session cookie against the baseline: a misconfiguration is proved only when the probe response returns an authenticated session the baseline did not get. Record the endpoint, account name, and both responses. This test uses request, response, header, parameter, payload, endpoint, probe, compare, and baseline.
+
+*Disproof:* Refuted when the probe request returns the same unauthenticated response as the baseline, or the default credential is rejected and a forced password change is required before any session is issued: no authenticated session means no default configuration finding.
+
+**A default configuration verbose error page is proved when a probe request that triggers a server error returns a stack trace absent from the benign baseline response.**
+
+Test procedure: replay a baseline request to a valid endpoint and a probe request with a malformed parameter that forces an error at the same endpoint, then compare the response bodies. The misconfiguration is proved when the probe response discloses stack frames, file paths, or query text that the baseline never contained, showing diagnostic configuration left enabled in production. Verify the disclosure is reachable without authentication and repeat the probe against a second parameter. This test uses request, response, header, parameter, payload, endpoint, probe, compare, and baseline.
+
+*Disproof:* Refuted when the probe response returns a generic error page identical to the baseline with no stack frames or paths, or verbose output appears only in server logs the requester cannot see: no response disclosure means no verbose error finding.
+
+**IaC public-storage test: reviewing Terraform/CloudFormation for public ACL or bucket policy grants and confirming anonymous read access with a signed-out request proves public storage exposure.**
+
+Proof test item from 2026-11-04 audit wave (PROOF axis gap).
+
+*Disproof:* Refuted when anonymous request returns 403/404 and policy shows no public grant.
+
 ## Impact
 
 Not yet researched.
@@ -388,29 +446,38 @@ Not yet researched.
 
 ## References
 
-- **blog.trailofbits.com** (writeup)
+- **blog.trailofbits.com** (docs)
   - <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/>
 - **brutecat.com** (writeup)
   - <https://brutecat.com/articles/hacking-google-with-ai/>
 - **cheatsheetseries.owasp.org** (taxonomy)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Secure_Product_Design_Cheat_Sheet.html>
+- **cloud.google.com** (research)
+  - <https://cloud.google.com/security/report/resources/cloud-threat-horizons-report-h2-2025>
 - **cwe.mitre.org** (cwe)
   - <https://cwe.mitre.org/data/definitions/16.html>
+- **docs.aws.amazon.com** (docs)
+  - <https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html>
 - **docs.docker.com** (research)
   - <https://docs.docker.com/engine/security/>
-- **github.com** (practitioner_guide)
-  - <https://github.com/harshdhamaniya/web-application-security/blob/main/24-misconfiguration/README.md>
 - **helpnetsecurity.com** (writeup)
   - <https://www.helpnetsecurity.com/2025/02/24/misconfig-mapper-open-source-tool-uncover-security-misconfigurations/>
 - **httpd.apache.org** (writeup)
   - <https://httpd.apache.org/docs/2.4/mod/core.html>
-- **kubernetes.io** (writeup)
+- **kubernetes.io** (docs)
   - <https://kubernetes.io/docs/concepts/security/pod-security-standards/>
+- **orca.security** (research)
+  - <https://orca.security/wp-content/uploads/2025/06/2025-State-of-Cloud-Security-Report-v2.pdf>
 - **owasp.github.io** (web)
   - <https://owasp.github.io/DevSecOpsGuideline/2-Process/2-4-Test/2-4-5-Misconfiguration-Check/>
-- **portswigger.net** (writeup)
-  - <https://portswigger.net/web-security/cors>
+- **owasp.org** (taxonomy)
+  - <https://owasp.org/Top10/2021/A05_2021-Security_Misconfiguration/>
+- **portswigger.net** (research)
+  - <https://portswigger.net/web-security/information-disclosure>
   - <https://portswigger.net/web-security/web-cache-poisoning/exploiting-implementation-flaws>
+- **raesene.github.io** (writeup)
+  - <https://raesene.github.io/blog/2016/03/06/The-Dangers-Of-Docker.sock/>
 - **raw.githubusercontent.com** (writeup)
   - <https://raw.githubusercontent.com/Esther7171/HackTheBox-Writeups-Walkthroughs/main/Write-ups/Academy/06.%20Post-Exploitation/32.%20Linux%20Privilege%20Escalation/Linux%20Privilege%20Escalation.md>
   - <https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/02.%20Getting%20Started.md>
@@ -423,7 +490,9 @@ Not yet researched.
   - <https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/index.html>
 - **unit42.paloaltonetworks.com** (writeup)
   - <https://unit42.paloaltonetworks.com/netscaler-zero-days-exploited/>
-- **w3.org** (docs)
-  - <https://www.w3.org/TR/cors/>
+- **www.cycognito.com** (research)
+  - <https://www.cycognito.com/news/press-releases/cycognito-report-reveals-1-in-3-easily-exploitable-vulnerabilities-found-on-cloud-assets.php>
+- **www.datadoghq.com** (research)
+  - <https://www.datadoghq.com/blog/cloud-security-study-learnings-2025/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

@@ -1,56 +1,38 @@
-# ssrf-to-cloud-metadata-credential-theft
+# SSRF internal fetch to cloud metadata credential theft
 
 ## Objective
 
-Goal: **cloud_credential_theft**.
+Goal: **account_compromise**.
 
-An attacker-controlled URL is fetched by the server, and a scheme or host-validation gap allows a link-local metadata address to be reached, returning short-lived instance credentials in the response body.
+An SSRF that returns internal content first proves the server fetches attacker-chosen addresses, then the same fetch aimed at the metadata service yields live instance credentials.
 
 ## Preconditions
 
-1. an endpoint that fetches a user-supplied URL and reflects something about the result
-2. a reachable fetch endpoint and knowledge of how the URL is parsed
-3. a way to vary the address representation without changing the request's semantics
-4. network egress from the attacker's host to the cloud provider's API endpoint
+Not yet researched.
 
 ## Initial Weakness
 
-**Step 1.** Find a parameter that causes the server to retrieve an attacker-supplied URL, such as an image import, PDF renderer, webhook tester, document converter or link preview.
+**Step 1.** Prove SSRF by returning in the response body content that only the server could have fetched from an internal address.
 
-- Why: This is the only step that crosses the trust boundary into the server's own network position; without a server-side fetch there is nothing to chain into.
+- Why: The internal body is the observable that the server fetched an attacker-chosen URL; without it the metadata request is just a guessed URL.
 
 ## Chain Steps
 
-**1. `ssrf` — Find a parameter that causes the server to retrieve an attacker-supplied URL, such as an image import, PDF renderer, webhook tester, document converter or link preview.**
+**1. `ssrf` — Prove SSRF by returning in the response body content that only the server could have fetched from an internal address.**
 
-- Why: This is the only step that crosses the trust boundary into the server's own network position; without a server-side fetch there is nothing to chain into.
-- Requires: an endpoint that fetches a user-supplied URL and reflects something about the result
+- Why: The internal body is the observable that the server fetched an attacker-chosen URL; without it the metadata request is just a guessed URL.
 
-**2. `ssrf` — Determine whether the fetch's scheme and host validation rejects link-local and loopback destinations, distinguishing an application-level block from a block enforced only by the network egress path.**
+**2. `ssrf` — Aim the proven fetch at the instance metadata endpoint and spend the returned temporary credentials with the application authority.**
 
-- Why: The difference decides whether the next step is a bypass or a direct reach. An application block means a bypass technique is required; no application block means the destination is simply reachable.
-- Requires: a reachable fetch endpoint and knowledge of how the URL is parsed
-
-**3. `ssrf` — Reach the instance metadata service and request its credential document, using an alternative representation such as a decimal or octal encoding of the address, a redirect from an allowed host, or an IPv6 form, if a literal block is present.**
-
-- Why: Each representation targets a specific place the validation can be inconsistent: a literal string comparison in the parser, the resolver, or the network layer. Trying them is the difference between a blocked and a successful reach.
-- Requires: a way to vary the address representation without changing the request's semantics
-
-**4. `api_trust` — Use the returned credentials against the cloud provider's own API from the attacker's own host, testing read access to object storage and then the ability to list or write buckets.**
-
-- Why: Impact is only established by using the credential. Credentials scoped to the instance's own role frequently still grant broad data access, and proving that converts an information disclosure into a cloud compromise finding.
-- Requires: network egress from the attacker's host to the cloud provider's API endpoint
+- Why: The metadata credential theft chain describes reusing the server fetch to harvest instance credentials; that reuse is the escalation from reachability to account compromise.
 
 ## Required Conditions
 
-- an endpoint that fetches a user-supplied URL and reflects something about the result
-- a reachable fetch endpoint and knowledge of how the URL is parsed
-- a way to vary the address representation without changing the request's semantics
-- network egress from the attacker's host to the cloud provider's API endpoint
+Not yet researched.
 
 ## Impact
 
-The attacker obtains instance credentials, and in most cloud configurations those credentials grant access to the cloud account's storage, metadata and internal services, escalating a single-request information leak to broad cloud compromise.
+Internal fetch proves reachability; metadata credentials convert reachability into account compromise with the instance role.
 
 ## Detection Strategy
 
@@ -66,9 +48,12 @@ Not yet researched.
 
 ## Related Bug Classes
 
-- `api_trust` — canonical: [`skills/web/api_trust/CLASS.md`]
 - `ssrf` — canonical: [`skills/web/ssrf/CLASS.md`]
 
 ## References
 
-Not yet researched.
+- **cwe.mitre.org** — <https://cwe.mitre.org/data/definitions/918.html>
+- **httpd.apache.org** — <https://httpd.apache.org/docs/2.4/mod/mod_proxy.html>
+- **owasp.org** — <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/>
+- **unit42.paloaltonetworks.com** — <https://unit42.paloaltonetworks.com/threat-brief-owassrf/>
+- **wiz.io** — <https://www.wiz.io/blog/red-agent-pov-ssrf>

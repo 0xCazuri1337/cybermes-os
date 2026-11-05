@@ -1,0 +1,164 @@
+{
+ "items": [
+  {
+   "item_key": "segmentation_analysis.technique.nr2_private_ranges_define_segments",
+   "kind": "technique",
+   "claim": "RFC 1918 private address blocks define the segments a segmentation analysis must treat as internal, because hosts inside those blocks are reachable only through the enterprise network.",
+   "body": "Mechanism: the three reserved blocks are allocated for private internets, so a route or firewall rule permitting traffic from those ranges crosses the internal boundary. The hunter maps each segment's ranges to the reserved blocks, then probes the restricted service from inside and outside each segment and compares reachability. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the restricted service is not inside any private block or is reachable from a public address; then the segment boundary under test is not the private-range boundary and the analysis is mis-scoped.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "quote": "The result of this process is that routes to many customers will be aggregated together, and will appear to other providers as a single route [ RFC1518 ], [ RFC1519 ].",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "Adversaries may attempt to get a listing of other systems by IP address, hostname, or other logical identifier on a network that may be used for Lateral Movement from the current system.",
+     "source_type": "taxonomy"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.test.nr2_restricted_service_probe_compare",
+   "kind": "test",
+   "claim": "A segmentation test probes the restricted service from each segment and compares reachability, because only the restricted service's answer proves the boundary holds or fails.",
+   "body": "Mechanism: the test sends an identical request to the restricted service from a host in the permitted segment and from a host in the restricted segment, recording response status and timing. A differential where the restricted segment reaches the service proves the boundary fails. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if both probes receive identical responses or the restricted probe is refused at the boundary; then the boundary held for the tested path and no segmentation failure is proven.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "OT systems were visible from the IT network as well, giving adversaries the ability to discover operational assets.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "quote": "Private Address Space The Internet Assigned Numbers Authority (IANA) has reserved the following three blocks of the IP address space for private internets:",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.signal.nr2_cross_segment_discovery_traffic",
+   "kind": "signal",
+   "claim": "Remote system discovery traffic between segments is the signal of a segmentation failure, because discovery utilities enumerate hosts the boundary was supposed to hide.",
+   "body": "Mechanism: listing other systems by address or hostname requires network reachability across the boundary. Discovery commands observed from a host in one segment targeting hosts in another indicate the boundary permits the enumeration path. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if every discovery command targets hosts inside the originating segment or originates from a documented monitoring host; then the traffic is in-segment inventory, not cross-segment discovery.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "[3] C0025 2016 Ukraine Electric Power Attack During the 2016 Ukraine Electric Power Attack , Sandworm Team checked for connectivity to resources within the network and used LDAP to query Active Directory, discovering information about computers listed in AD.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "quote": "Introduction For the purposes of this document, an enterprise is an entity autonomously operating a network using TCP/IP and in particular determining the addressing plan and address assignments within that network.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.prerequisite.nr2_address_plan_before_boundary_claim",
+   "kind": "prerequisite",
+   "claim": "No boundary claim is valid until the enterprise address plan assigns each segment its ranges, because a rule mentioning a subnet proves nothing about which hosts the subnet contains.",
+   "body": "Mechanism: the address plan maps segments to the reserved private blocks, and firewall rules reference subnets. The prerequisite records the plan and only then replays a probe from a host whose segment membership is known. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the probe host's segment membership cannot be established from the address plan; then the probe's origin is unknown and the boundary verdict is uninterpretable.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "AN1583 Execution of network enumeration utilities (e.g., net.exe, ping.exe, tracert.exe) in short succession, often chained with lateral movement tools or system enumeration commands.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1122.html",
+     "quote": "Segment A segment is the unit of end-to-end transmission in the TCP protocol.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.fp_rule.nr2_ping_reachability_is_not_segment_access",
+   "kind": "fp_rule",
+   "claim": "Two hosts that can ping each other do not prove segmentation failure, because ICMP reachability does not imply access to the restricted service behind the boundary.",
+   "body": "Mechanism: the rejection rule compares ping reachability against reachability of the restricted service itself, using a baseline host inside the permitted segment. Only a successful restricted-service probe defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the restricted service itself answers the probe from the restricted segment; then the boundary fails on the service path regardless of ping.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1122.html",
+     "quote": "The System must tolerate wide network variation.",
+     "source_type": "standard"
+    },
+    {
+     "url": "https://nmap.org/docs.html",
+     "quote": "The 18 sections include Brief Options Summary , Firewall/IDS Evasion and Spoofing , Timing and Performance , Port Scanning Techniques , Usage Examples , and much more.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.variant.nr2_arp_cache_discovery_variant",
+   "kind": "variant",
+   "claim": "The ARP cache discovery variant maps a segment without sending any probe, because the local ARP cache lists every host the segment's hosts have recently addressed.",
+   "body": "Mechanism: passive ARP entries record neighbor addresses for the local segment, so reading the cache enumerates the segment without crossing the boundary. The variant compares the cache contents against a baseline cache from a host in another segment. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the ARP cache is empty or lists only the gateway; then the cache discloses no segment hosts and the variant yields nothing.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "AN1585 Execution of built-in or AppleScript-based system enumeration via arp , netstat , ping , and discovery of /etc/hosts contents.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "quote": "Motivation With the proliferation of TCP/IP technology worldwide, including outside the Internet itself, an increasing number of non-connected enterprises use this technology and its addressing capabilities for sole intra-enterprise communications, without any intention to ever directly connect to other enterprises or the Internet itself.",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.validation.nr2_rule_text_vs_probe_reachability",
+   "kind": "validation",
+   "claim": "A segmentation validation compares what a firewall rule allows against what a probe from the claimed subnet actually reaches, because rule text mentioning a subnet does not expose it.",
+   "body": "Mechanism: the validator parses the rule set for the subnet, then replays a probe from a host in that subnet to the restricted port and compares the probe response against the rule's stated permission. Only probe success validates exposure. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the probe from the subnet is refused despite the rule mentioning the subnet; then the rule does not expose the service and the validation fails.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "Adversaries may attempt to get a listing of other systems by IP address, hostname, or other logical identifier on a network that may be used for Lateral Movement from the current system.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1122.html",
+     "quote": "The networks are interconnected using packet-switching computers called \"gateways\" or \"IP routers\" by the Internet community, and \"Intermediate Systems\" by the OSI world [INTRO:13].",
+     "source_type": "standard"
+    }
+   ]
+  },
+  {
+   "item_key": "segmentation_analysis.technique.nr2_domain_computer_enumeration_crosses_segments",
+   "kind": "technique",
+   "claim": "Enumerating domain computers crosses segment boundaries, because directory queries return hosts from every segment regardless of network segmentation.",
+   "body": "Mechanism: domain enumeration tools list computers from the directory, which is reachable from any segment that can reach a domain controller. The hunter compares the enumerated host list against the hosts reachable from the originating segment to expose the gap. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.",
+   "disproof": "Wrong if the directory returns only hosts inside the originating segment or the query is refused; then enumeration does not cross the boundary and no segmentation gap is shown.",
+   "hunting_value": 5,
+   "sources": [
+    {
+     "url": "https://attack.mitre.org/techniques/T1018/",
+     "quote": "Wizard Spider has also used AdFind , nltest/dclist , and PowerShell script Get-DataInfo.ps1 to enumerate domain computers, including the domain controller.",
+     "source_type": "taxonomy"
+    },
+    {
+     "url": "https://www.rfc-editor.org/rfc/rfc1918.html",
+     "quote": "Meanwhile it is necessary to revisit address allocation procedures, and their impact on the Internet routing system.",
+     "source_type": "standard"
+    }
+   ]
+  }
+ ]
+}

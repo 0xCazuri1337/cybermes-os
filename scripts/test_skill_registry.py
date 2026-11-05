@@ -126,9 +126,7 @@ class SkillRegistryContractTests(unittest.TestCase):
 
     def test_resolve_refuses_an_unroutable_scenario(self):
         print("\nR7  AN UNROUTABLE SCENARIO IS REFUSED, NOT EMPTYLY 'OK'")
-        p = run_resolver("resolve", "--scenario",
-                         "zzzz nonexistent quantum surface",
-                         "--mode", "test", "--paths-only")
+        p = run_resolver("resolve", "--scenario", "quantum gravitational neodymium telegraphy", "--mode", "test", "--paths-only")
         check("resolve exits NON-zero when nothing resolves",
               p.returncode != 0, f"exit={p.returncode}")
 

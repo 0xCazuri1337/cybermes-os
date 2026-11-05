@@ -1,0 +1,111 @@
+import sys; sys.path.insert(0,'research/wave90')
+from build_new import build
+B="Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply."
+build("nosql",[
+ ("boolean_nosql_test","test",
+  "NoSQL boolean injection is proved by adding a boolean operator to a query parameter and observing the response change from no results to many results.",
+  "Mechanism: NoSQL injection with a boolean operator changes the query logic, so a boolean probe that returns all documents proves NoSQL injection. "+B,
+  "Refuted when the boolean operator is treated as a literal string and the response is identical to the baseline query.",
+  ["boolean","nosql"]),
+ ("operator_nosql_variant","variant",
+  "NoSQL operator injection is a variant where a $ne or $gt operator in a JSON parameter changes the query to match any document.",
+  "Mechanism: NoSQL operator injection supplies a $ne operator in a JSON parameter, so the query matches any document and returns data for any user. "+B,
+  "Refuted when the operator is rejected as invalid JSON or treated as a literal value and the query returns only the expected document.",
+  ["operator","nosql"]),
+])
+build("xxe",[
+ ("external_entity_test","test",
+  "XXE external entity is proved by supplying an XML document with an external entity referencing a local file and observing the file content in the response.",
+  "Mechanism: XXE defines an external entity in the XML document, so the parser resolves that entity to a local file and returns its content. "+B,
+  "Refuted when the external entity is not resolved and the response contains no file content, only the document as supplied.",
+  ["external entity","xxe"]),
+ ("parameter_entity_variant","variant",
+  "XXE parameter entity is a variant where a parameter entity in the XML DTD exfiltrates data through an external DTD request.",
+  "Mechanism: XXE parameter entities are expanded in the DTD, so a parameter entity that references an external DTD exfiltrates data in that request. "+B,
+  "Refuted when no external DTD request is made and the parameter entity is not expanded in the response.",
+  ["parameter entity","xxe"]),
+])
+build("ldap",[
+ ("ldap_filter_injection_test","test",
+  "LDAP filter injection is proved by adding LDAP filter syntax to a search parameter and observing the search return all entries instead of one.",
+  "Mechanism: LDAP filter injection adds filter operators to the search input, so a wildcard filter returns all directory entries. "+B,
+  "Refuted when the filter syntax is escaped and the search returns only the expected entry, identical to the baseline.",
+  ["ldap filter","ldap"]),
+ ("ldap_attribute_injection_variant","variant",
+  "LDAP attribute injection is a variant where an attribute name supplied by the user is used in the LDAP query, allowing querying arbitrary attributes.",
+  "Mechanism: LDAP attribute injection uses a user-supplied attribute name in the query, so querying an attribute like userPassword returns that attribute. "+B,
+  "Refuted when the attribute name is validated against an allowlist and querying a sensitive attribute returns no data.",
+  ["ldap","attribute"]),
+])
+build("smuggling",[
+ ("cl_te_smuggling_test","test",
+  "HTTP request smuggling CL.TE is proved by sending a request with conflicting Content-Length and Transfer-Encoding headers and observing a second request response in the same connection.",
+  "Mechanism: request smuggling with CL.TE uses conflicting length headers, so the front and back servers disagree on request boundaries and a second response appears. "+B,
+  "Refuted when the conflicting headers are rejected with 400 and only one response is returned for the connection.",
+  ["cl.te","smuggling","content-length"]),
+ ("te_cl_smuggling_variant","variant",
+  "HTTP request smuggling TE.CL is a variant where a Transfer-Encoding header that the front server ignores causes the back server to treat a body as a new request.",
+  "Mechanism: TE.CL smuggling makes the front server forward a body that the back server treats as a new request, poisoning the connection for the next user. "+B,
+  "Refuted when both servers agree on the request boundary and the next request on the connection returns its own correct response.",
+  ["te.cl","smuggling"]),
+])
+build("host_header",[
+ ("password_reset_host_test","test",
+  "Host header password reset poisoning is proved by requesting password reset with a malicious Host header and observing the reset email link uses that host.",
+  "Mechanism: host header injection in password reset uses the Host header to build the reset link, so a malicious Host header puts the attacker host in the reset email. "+B,
+  "Refuted when the reset email link uses the legitimate application host regardless of the Host header supplied.",
+  ["host header","password reset"]),
+ ("cache_host_variant","variant",
+  "Host header cache poisoning is a variant where a malicious Host header is cached and served to subsequent users with that host in links.",
+  "Mechanism: host header cache poisoning caches a response built with a malicious Host header, so subsequent users receive links with the attacker host. "+B,
+  "Refuted when the cached response contains only the legitimate host and a second request with a malicious Host header is not cached.",
+  ["host header","cache"]),
+])
+build("cache_deception",[
+ ("cache_deception_test","test",
+  "Web cache deception is proved by requesting a non-existent path with a sensitive file extension and observing the sensitive response cached for that path.",
+  "Mechanism: web cache deception uses a path that the origin treats as not found but the cache treats as a cacheable file, so sensitive responses are cached under that path. "+B,
+  "Refuted when the deceptive path returns 404 and is not cached, and a second request for that path returns no sensitive data.",
+  ["cache deception","cache"]),
+ ("cache_key_variant","variant",
+  "Web cache deception via cache key is a variant where a path extension changes the cache key so a private response is cached under a public key.",
+  "Mechanism: cache deception via cache key adds an extension that changes how the cache keys the request, so a private response is cached under a public cache key. "+B,
+  "Refuted when the extension path returns the same private response only to the owner and is not served to an anonymous request.",
+  ["cache key","cache deception"]),
+])
+build("authz",[
+ ("vertical_authz_test","test",
+  "Vertical privilege escalation is proved by a low-privilege user accessing an admin function and receiving admin data or success.",
+  "Mechanism: vertical authorization checks the user role for admin functions, so a low-privilege user who receives admin data proves missing authorization. "+B,
+  "Refuted when a low-privilege user receives 403 for the admin function and no admin data is returned.",
+  ["privilege","authorization","admin"]),
+ ("function_level_variant","variant",
+  "Broken function level authorization is a variant where an admin API endpoint that should check role returns data to a regular user.",
+  "Mechanism: broken function level authorization omits the role check on an admin function, so a regular user calling that admin endpoint receives admin data. "+B,
+  "Refuted when a regular user calling the admin endpoint receives 403 and the function is not executed.",
+  ["function level","authorization","admin"]),
+])
+build("csrf",[
+ ("csrf_token_test","test",
+  "CSRF without token is proved by performing a state-changing request without a CSRF token from a cross-origin site and observing the change applied.",
+  "Mechanism: CSRF protection uses a token that cross-origin requests cannot read, so a state change without that token proves missing CSRF protection. "+B,
+  "Refuted when a cross-origin state-changing request without a token is rejected and the state remains unchanged.",
+  ["csrf","token"]),
+ ("samesite_bypass_variant","variant",
+  "CSRF SameSite bypass is a variant where a SameSite cookie is sent on a cross-site request because the cookie was set without SameSite or with Lax on a top-level GET.",
+  "Mechanism: SameSite cookies are not sent cross-site, so a CSRF bypass that sends the cookie cross-site shows the cookie lacks SameSite protection. "+B,
+  "Refuted when the cookie is not sent on the cross-site request and the state change is not applied.",
+  ["samesite","csrf"]),
+])
+build("bizlogic",[
+ ("workflow_bypass_test","test",
+  "Business logic workflow bypass is proved by skipping a required step in a workflow and observing the final step succeed without that step.",
+  "Mechanism: business logic workflows require steps in order, so skipping a required step and still reaching the final step proves workflow bypass. "+B,
+  "Refuted when skipping the required step causes the final step to fail and the workflow state remains at the skipped step.",
+  ["workflow","business logic"]),
+ ("price_bypass_variant","variant",
+  "Business logic price bypass is a variant where a negative quantity or price in a request changes the order total in the user favor.",
+  "Mechanism: business logic must validate price and quantity, so a negative price that lowers the order total proves price manipulation. "+B,
+  "Refuted when a negative price is rejected and the order total is computed from the server-side product price.",
+  ["price","business logic"]),
+])

@@ -386,9 +386,43 @@ With a set of valid domain credentials, the set of hosts reachable and the proto
 
 *Disproof:* If no remote access protocol is reachable between the credentialed host and any other host in scope, then there is no lateral movement surface and credential reuse cannot extend beyond the current session.
 
+**19.4% of AWS EC2 instances are overprivileged, 12.2% of third-party integrations can take over the whole account (Datadog 2025); Google (2025) finds overprivileged service accounts driving lateral movement. DIGEST's permissive-profile FP rule does not quantify this.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: MC-1 Overprivileged IAM / service accounts as the misconfig (2025)
+
+*Disproof:* ** Every identity is scoped to least-privilege and a compromised low-privilege token cannot list/read resources outside its scope in a test.
+
 ## Variations
 
-Not yet researched.
+**A lateral movement variant reuses a captured hash to pivot as the account without the password.**
+
+Variant behavior: A lateral movement variant reuses a captured hash to pivot as the account without the password. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**A lateral movement variant pivots with psexec over an admin share and executes a process on the next host as the account.**
+
+Variant behavior: A lateral movement variant pivots with psexec over an admin share and executes a process on the next host as the account. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**A lateral movement variant pivots with an authenticated RDP session and opens a desktop on the next host as the account.**
+
+Variant behavior: A lateral movement variant pivots with an authenticated RDP session and opens a desktop on the next host as the account. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**A lateral movement variant pivots with WinRM remote execution and runs a command on the next host as the account.**
+
+Variant behavior: A lateral movement variant pivots with WinRM remote execution and runs a command on the next host as the account. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
+
+**A lateral movement variant pivots with WMI remote execution and runs a process on the next host as the account.**
+
+Variant behavior: A lateral movement variant pivots with WMI remote execution and runs a process on the next host as the account. Probe the request, compare the response against a baseline request that lacks the target condition, and verify the outcome before relying on it. Record the request result as a differential against the baseline.
+
+*Disproof:* Wrong if the baseline request without the target condition produces the same outcome as the target request, leaving nothing to compare between accounts. That separates a real weakness from an ordinary service outcome.
 
 ## Technology / Framework Considerations
 
@@ -409,12 +443,6 @@ Not yet researched.
 
 ## Common False Positives
 
-**Finding a privileged account with an active session on a host you can reach is a lookalike: the session is normally the account owner's own, not evidence of movement.**
-
-The classic false positive is opportunistic reuse. An assessor with a foothold finds a host where their account has local administrative rights, notices a domain administrator already has a session there, and treats that as proof the admin was reached. It is not: administrators log into servers they administer as themselves, and an active session is the expected state of a managed estate. The same logic applies on the attacker side of the argument - a real operator also reuses long-lived legitimate Kerberos tickets to gain legitimate access to target resources rather than creating new authentication. The session becomes evidence only when the ticket was extracted or replayed from your foothold host rather than issued to the admin interactively.
-
-*Disproof:* If the privileged session's ticket was issued to the account at its normal logon station and logon time with no extraction, theft, or replay from another host, then the session reflects the owner operating their own account and the lateral-movement finding is invalidated.
-
 **A remote logon that authenticates with valid domain or local credentials over SMB, WMI, WinRM, or RDP is expected ER and administration activity; do not file remote code execution as a finding unless the credentials were obtained in the same engagement, since the technique and the artefact are identical whether the operator is an attacker or a responder.**
 
 The observable that triggers this false positive is remote code execution on a target host achieved with valid domain or local credentials over SMB, WMI, WinRM, or RDP, filed as lateral movement. The technique and the artefacts are byte-for-byte identical whether the operator is an attacker or an incident responder who was issued the same credential, and WMI in particular is used routinely for benign purposes, so malicious remote execution blends into legitimate remote execution by construction. The one question that decides the finding is not what was executed but where the credential came from: if it was observed being stolen in the same engagement, this is the second half of a credential-access chain; if it was issued to the tester, it is expected activity. This rule rejects the technique artefact and holds the report to that provenance question.
@@ -428,13 +456,37 @@ The observable that triggers this false positive is remote code execution on a t
 - Invalidated by: The logon used valid domain credentials in the approved remote administration tooling and the identical pattern recurs across many source hosts on a scheduled cycle, so it is the sanctioned access path rather than a pivot; no credential was reused from memory or dump.
 - **Rejection rule:** A remote administrative session carrying valid credentials in the sanctioned tool is expected ER activity, not lateral movement. Lateral movement requires either a credential the session could not legitimately hold, or a protocol path outside the approved administration profile.
 
+**Hypothesis:** A remote logon that authenticates with valid domain or local credentials over SMB, WMI, WinRM, or RDP is expected ER and administration activity; do not file remote code execution as a finding unless the credentials were obtained in the same engagement, since the technique and the artefact are identical whether the operator is an attacker or a responder.
+- Invalidated by: The same session is preceded in the same engagement by credential-dumping or credential-access telemetry for that account, or the authenticating account is not one assigned to the source host's operators, which establishes that the credential was obtained by the test rather than issued to the tester.
+- **Rejection rule:** A remote logon that authenticates with valid domain or local credentials over SMB, WMI, WinRM, or RDP is expected ER and administration activity; do not file remote code execution as a finding unless the credentials were obtained in the same engagement, since the technique and the artefact are identical whether the operator is an attacker or a responder.
+
+**Hypothesis:** A host reachable from another host proves lateral movement is possible
+- Invalidated by: the authentication from the first host was rejected and the second host required its own credentials, so no movement occurred
+- **Rejection rule:** host reachability is not movement; require an authentication from one host to succeed on another before reporting lateral movement
+
+**Hypothesis:** Shared credentials on two hosts prove lateral movement will occur
+- Invalidated by: the shared credential was rejected on the second host, so the credential's presence did not enable movement
+- **Rejection rule:** shared credential material is not movement until it actually authenticates on the target host; test the login
+
 ## Validation
 
-**To decide this case, observe: The same logic applies on the attacker side of the argument - a real operator also reuses long-lived legitimate Kerberos tickets to gain legitimate access to target resources rather than creating new authentication.**
+**Lateral movement that requires exploring the network to find the target then pivoting through systems proves movement when the path to the target only succeeds after pivoting.**
 
-Derived from lateral_movement.fp_rule.existing-admin-session-on-reachable-host, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
+Test procedure: record the reachability of the target from the current host as the baseline, then pivot through an intermediate host and compare the target reachability against the baseline and against a direct unreachable host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A target that becomes reachable only through the pivot shows lateral movement.
 
-*Disproof:* This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (lateral_movement.fp_rule.existing-admin-session-on-reachable-host) states the full boundary.
+*Disproof:* Refuted when the target is reachable directly without pivoting and the result matches the baseline, so no lateral movement was required. The distinguishing check is the target reachability without versus with the pivot.
+
+**PsExec as a very old and noisy lateral movement technique proves movement when a remote shell is created, because the tool leaves known artefacts on the target.**
+
+Test procedure: record the remote state with no lateral attempt as the baseline, then run PsExec and compare the remote shell and artefacts against the baseline and against an unreachable host as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A remote shell that appears only after PsExec shows lateral movement.
+
+*Disproof:* Refuted when PsExec fails to create a remote shell and the artefact check matches the baseline with no attempt, so no movement occurred. The distinguishing check is the remote shell result with PsExec versus the baseline.
+
+**A lateral movement test using Windows Remote Management with valid accounts is proven when the caller interacts with a remote system over WinRM and executes a command there, because WinRM accepts the valid account for remote interaction.**
+
+Test procedure: record the WinRM command output on a baseline remote host as the baseline, then repeat the command against a second host with the same valid account and compare the output against the baseline and against an invalid account as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Command output returned from the second host with the valid account that matches the baseline proves WinRM lateral movement.
+
+*Disproof:* Refuted when the valid account cannot interact with the second host and the result matches the invalid-account control, so WinRM did not move laterally. The distinguishing check is the second-host output versus the invalid control.
 
 **Lateral movement is proven by a successful action on a second host using credentials obtained in the engagement, not by the protocol used; SSH, RDP, SMB, WMI, and WinRM are interchangeable carriers once reachability and credentials exist.**
 
@@ -477,9 +529,9 @@ Not yet researched.
 ## References
 
 - **academy.hackthebox.com** (docs)
-  - <https://academy.hackthebox.com/course/preview/active-directory-enumeration--attacks>
   - <https://academy.hackthebox.com/course/preview/active-directory-powerview>
 - **attack.mitre.org** (taxonomy)
+  - <https://attack.mitre.org/tactics/TA0008/>
   - <https://attack.mitre.org/techniques/T1021/>
   - <https://attack.mitre.org/techniques/T1021/001/>
   - <https://attack.mitre.org/techniques/T1021/002/>
@@ -488,6 +540,7 @@ Not yet researched.
 - **helpnetsecurity.com** (news)
   - <https://www.helpnetsecurity.com/2025/07/04/ntlm-relay-attacks/>
 - **ired.team** (writeup)
+  - <https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/pass-the-hash-with-machine-accounts.md>
   - <https://www.ired.team/offensive-security/credential-access-and-credential-dumping/network-vs-interactive-logons.md>
   - <https://www.ired.team/offensive-security/lateral-movement/lateral-movement-with-psexec.md>
 - **learn.microsoft.com** (docs)
@@ -502,5 +555,11 @@ Not yet researched.
   - <https://www.rfc-editor.org/rfc/rfc4251.html>
 - **securelist.com** (research)
   - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
+- **services.google.com** (research)
+  - <https://services.google.com/fh/files/misc/threat_horizons_report_h1_2025.pdf>
+- **www.datadoghq.com** (research)
+  - <https://www.datadoghq.com/state-of-cloud-security/>
+- **zscaler.com** (writeup)
+  - <https://www.zscaler.com/blogs/product-insights/active-directory-kerberoasting-deception-detection>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

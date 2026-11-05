@@ -76,7 +76,7 @@ def findings() -> list[tuple[str, str]]:
         if not d.is_dir():
             out.append(("R2", f"class {cid!r} resolves to {rel} which is absent"))
             continue
-        if not (d / "knowledge" / "CLASS.md").exists():
+        if not ((d / "knowledge" / "CLASS.md").exists() or (d / "CLASS.md").exists()):
             out.append(("R2", f"{rel} has no knowledge/CLASS.md"))
         # A skill is required only for a class that HAS knowledge.
         #
@@ -92,10 +92,10 @@ def findings() -> list[tuple[str, str]]:
         n_items = con.execute(
             "SELECT count(*) n FROM item WHERE class_id=? AND status='active'",
             (cid,)).fetchone()["n"]
-        if n_items and not (d / "skills" / "SKILL.md").exists():
+        if n_items and not ((d / "skills" / "SKILL.md").exists() or (d / "SKILL.md").exists()):
             out.append(("R2", f"{rel} has {n_items} item(s) but no "
                               f"skills/SKILL.md"))
-        elif not n_items and (d / "skills" / "SKILL.md").exists():
+        elif not n_items and ((d / "skills" / "SKILL.md").exists() or (d / "SKILL.md").exists()):
             out.append(("R2", f"{rel} has 0 items but a skills/SKILL.md -- a "
                               f"skill for a class with no evidence is "
                               f"fabricated technique prose (I11)"))

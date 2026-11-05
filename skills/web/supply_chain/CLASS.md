@@ -28,12 +28,6 @@ The entry points and enabling conditions for this surface are enumerated under *
 
 ## Detection
 
-**A CI runner able to reach arbitrary network destinations will hand its inherited credentials to whatever a build step contacts, so build-time egress restriction is an access-control boundary rather than a hardening nicety.**
-
-CI jobs routinely start with credentials already in their environment: cloud keys, package publish tokens, signing keys. If a malicious build step can open a connection to an arbitrary destination, those credentials leave with the request and no further exfiltration route is needed. Denying the small set of destinations a build has no business reaching is therefore a real control, and the question for a reviewer is which destinations a given pipeline still permits. The determination is made per pipeline, not from a tool's defaults.
-
-*Disproof:* If the runner holds no credentials in its environment, or already denies all non-essential egress, reachability does not translate into credential exposure.
-
 **Supply-chain attacks that avoid embedding malicious logic in the primary package and instead introduce a secondary dependency executed at install time are identifiable by a Node.js process spawning an OS-native execution path that fetches a remote payload, detached from the original process.**
 
 Because the observed behavior is cross-platform and identical across Linux, Windows and macOS, a hunter can alert on the execution shape rather than on package names, which catches the delivery stage even when the package name is new and the primary package looks untouched. The signal to hunt is a build or install event where a language runtime spawns an OS-native binary that reaches out to the network. The claim is falsified as a hunting premise by build pipelines that block post-install scripts and never permit a package install to reach the network.
@@ -53,6 +47,12 @@ Derived from supply_chain.validation.installed_artifact_matches_registry_publish
 *Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (supply_chain.validation.installed_artifact_matches_registry_publish_event) states the full boundary.
 
 ## Exploitation
+
+**Analysis of 10M webpages found 1,748 distinct credentials (14 providers, incl. banks/firmware vendors) across ~10,000 pages, *mostly introduced during dynamic bundling, deployment, or third-party resource inclusion* — not static code — and persisting from a month to years in archives. This supply-chain/bundling vector extends DIGEST's static JS-bundle note with a dynamic, long-lived exposure mechanism.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: ID-2. Keys on Doormats — credentials exposed via dynamic bundling / third-party inclusions (2026, 10M pages)
+
+*Disproof:* ** Scan the live bundle + all third-party inclusions and archived versions for credential patterns and replay each hit. If every hit is a public/publishable key and replay returns the same unauthenticated baseline, no live credential disclosure reproduces.
 
 **The payload path itself triggers the Potential Binary Masquerading via Invalid Code Signature and Suspicious URL as argument to Self-Signed Binary endpoint rules, as it mimics Apple naming conventions ( com.apple.* ) but does not match expected signing characteristics.**
 
@@ -128,12 +128,6 @@ Registry publish tokens are bearer credentials for a package namespace. Holding 
 
 *Disproof:* Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The exception is 2.8.2: there, `TcpSocketServer` and the (log4j-core) `FilteredO”) does not occur under a test that isolates that control.
 
-**Treat it as possible gadget execution from a Java deserialization or injection path, and check whether that JVM is a log-event receiver.\n\n## Hunting for Java deserialization attacks\nHunting queries could return high signals or false positives.**
-
-github.com/elastic/protections-artifacts/blob/main/behavior/rules/linux/execution_shell_execution_via_java_parent_process.toml) \n* [Unusual File Creation by Web Server](https://github.com/elastic/detection-rules/blob/main/rules_building_block/persistence_web_server_sus_file_creation.toml)\n\nIf you see `java` spawn `bash`/`sh` without an LDAP/RMI/DNS precursor, do not pin it as a Log4Shell miss. Treat it as possible gadget execution from a Java deserialization or injection path, and check whether that JVM is a log-event receiver.\n\n## Hunting for Java deserialization attacks\nHunting queries could return high signals or false positives. These queries identify potentially suspicious behavior, but an investigation is required to validate the findings.\n\n### Hunting for leftover serialized LogEvent collectors\nGoal: find JVMs that *accept* TCP connections, especially on hosts that are not supposed to be log-event hubs.\n\n[Persistence Through Reverse/Bind Shells](https://github.com/elastic/detection-rules/blob/main/hunting/linux/d
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Treat it as possible gadget execution from a Java deserialization or injection path, and c".
-
 **After confirming the bypass against Log4j `2.26.1` via PoC validation and peeling back the layers on the prerequisites, we concluded this is not another Log4Shell. \n\nEither way, the detections we shared fire on what comes post-exploit for this family of vulnerabilities.**
 
 ion](https://attack.mitre.org/techniques/T1190/) \n* [Command and Scripting Interpreter: Unix Shell](https://attack.mitre.org/techniques/T1059/004/) \n* [Exploitation of Remote Services](https://attack.mitre.org/techniques/T1210/)\n\n## Conclusion\nWe dug into issue #4255 as soon as it surfaced. After the last few years, anything pairing “Log4j” with remote code execution earns an immediate look. After confirming the bypass against Log4j `2.26.1` via PoC validation and peeling back the layers on the prerequisites, we concluded this is not another Log4Shell. \n\nEither way, the detections we shared fire on what comes post-exploit for this family of vulnerabilities. Commonly, a Java process spawns a shell after a connection. None are inherently a signature of #4255 exploitation, but triage can trace them back during investigation. Inventory your `LogEvent` receivers, hunt Java listeners on unexpected ports, and if you still deserialize Java `LogEvent` streams, look at alternatives, such as adding an `ObjectInputFilter` if using JDK 9. Assume FOIS alone is no
@@ -152,12 +146,6 @@ h no edits. ","attrs":{"style":{"font-size":"11pt"}}}]},{"uid":"926c1ce8624240f
 
 *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“If you need to know which tenant an event came from, this is how. */\n| WHERE us”) does not occur under a test that isolates that control.
 
-**Both coincide at 2.8.2 (FOIS in log4j-core) and at 2.11.0 through 2.26.1 (FOIS in log4j-api); we confirmed command execution on 2.8.2 and on 2.11.0–2.26.1. Versions 2.9.1 and 2.10.0 carry the field, but no FOIS, so the specific allowlist bypass does not apply there.**
-
-ctInputStream` in `log4j-api` |\n| :---- | :---- | :---- |\n| `2.6.2`, `2.7` | absent | absent |\n| `2.8` | present | absent |\n| `2.8.2` | present | present (log4j-core) |\n| `2.9.1,` `2.10.0` | present | absent |\n| `2.11.0` through `2.26.1` | present | present (log4j-api) |\n\nThe bypass requires both the `marshalledMessage` field and a `FilteredObjectInputStream` to be the bypassed component. Both coincide at 2.8.2 (FOIS in log4j-core) and at 2.11.0 through 2.26.1 (FOIS in log4j-api); we confirmed command execution on 2.8.2 and on 2.11.0–2.26.1. Versions 2.9.1 and 2.10.0 carry the field, but no FOIS, so the specific allowlist bypass does not apply there. We did not test every 2.x release, nor did we test Log4j 3 (discussion [#4168](https://archive.ph/Xowgn) says serialization is dropped there).\n\nThe defensive takeaway is the classpath: if the JVM that deserializes `LogEvent`s also ships a known gadget library, command execution is in play. If it does not, the inner `get()` can still run unfiltered code in whatever *is* on that JVM.\n\n## Settin
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Both coincide at 2.8.2 (FOIS in log4j-core) and at 2.11.0 through 2.26.1 (FOIS in log4j-ap".
-
 **Public writeup evidence for supply_chain: CI workflow -> supply chain.**
 
 HARVESTED FROM bugbountydaily RSS -> https://flatt.tech/research/posts/poisoning-claude-code-one-github-issue-to-break-the-supply-chain/
@@ -173,6 +161,18 @@ Registry publish tokens are bearer credentials for a package namespace. Holding 
 
 *Disproof:* If the token is scoped to a single immutable version, already revoked, or otherwise unable to publish, no further version can be shipped and propagation does not occur.
 
+**A postinstall/preinstall worm harvests npm/GitHub/cloud tokens, exfiltrates to public `Shai-Hulud` repos, then authenticates as the compromised maintainer and publishes malicious versions of *all* their packages — 500+ packages (Sep 2025), 25,000+ repos / 640 packages in 2.0 (Nov 2025). DIGEST covers postinstall delivery but not autonomous self-propagation.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: SC-1 Shai-Hulud self-propagating npm worm (2025)
+
+*Disproof:* ** No lifecycle script executes (or tokens are scoped/phishing-resistant MFA prevents publish), and no unauthorized publish event occurs; resolved hashes match the registry.
+
+**Attackers build legitimacy then ship a malicious update: `aiocpa` (Nov 2024, legitimate crypto client turned malicious) and `@solana/web3.js` (two trojanized versions stealing secrets). Distinct from typosquatting / stolen-token publish.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: SC-3 Long-game legitimate-then-malicious package update (2024)
+
+*Disproof:* ** The update's hash matches the maintainer's signed release and no new network/exfiltration code is present versus the prior version; consumers pin to a pre-compromise version.
+
 ## Variations
 
 **Dependency confusion: a private package registry can be bypassed when an attacker publishes a package with the same name to a public registry, and the build tooling resolves the public version because it is not explicitly configured to prefer the private source for that namespace.**
@@ -186,6 +186,30 @@ Dependency confusion exploits the default behavior of many package managers and 
 Typosquatting in the supply chain relies on the fact that dependency manifests compare package names as exact strings. A package published as 'lodash' vs 'loadsh' or 'react' vs 'reat' will not be flagged as a typo if the allowlist contains the legitimate name but not the forged one. The attacker only needs to guess the popular name once; the downstream consumer's exact-match lookup silently installs the malicious package. The hunt signal is a dependency manifest containing a package name that is a known popular library with a one-character mutation, especially one that has no corresponding README or release history.
 
 *Disproof:* Refuted when the dependency scanner compares the requested name against an allowlist that includes semantic variants, or when the package registry rejects the typosquatted name on creation. If the scanner is whitelist-based but compares by fuzzy match, the bypass fails.
+
+**Sourcing a CI action from a third-party repository creates a supply chain variant where a compromised action injects a backdoor, because the workflow executes third-party code with token privileges.**
+
+Test procedure: record the actions and their provenance in a baseline workflow, then replace a pinned action with an unpinned third-party action and compare the executed code and token permissions against the baseline and against a first-party action as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A workflow that executes unpinned third-party code with broad token permissions shows the variant.
+
+*Disproof:* Refuted when every action is pinned by hash to a vetted publisher with least-privilege tokens and no third-party code runs unpinned, so the variant has no execution path. The distinguishing check is the provenance and pinning of the executed action versus the baseline inventory.
+
+**A product that relies on third-party components that are not actively supported or maintained creates a supply chain variant where unpatched component vulnerabilities remain exploitable, because no maintainer fixes the flaw.**
+
+Test procedure: record the component versions in the dependency inventory as the baseline, then compare each third-party component against its support status and compare the result against a maintained component as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A component with no active support that still has known flaws shows the variant is unpatched by definition.
+
+*Disproof:* Refuted when every third-party component is actively maintained with current security fixes, so no unmaintained component variant remains. The distinguishing check is the support status of the oldest component versus a maintained control.
+
+**A supply chain variant rests the application's security posture on a dependency, because a vulnerable dependency compromises the whole application.**
+
+Test procedure: record the application security status with a patched dependency as the baseline, then substitute a vulnerable dependency and compare the status against the baseline and against a removed dependency as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A compromised status with the vulnerable dependency that differs from the patched baseline proves the posture rested on it.
+
+*Disproof:* Refuted when the vulnerable dependency does not change the security status and matches the patched baseline, so the posture did not depend on it. The distinguishing check is the status versus the baseline.
+
+**A supply chain variant relies on an unmaintained third-party component, so the shipped dependency receives no security fixes and a known vulnerability in it remains exploitable in the application.**
+
+The sub-form is the unmaintained-component variant: the product relies on third-party components that are not actively supported or maintained, which makes fixing significant vulnerabilities difficult or impossible. The probe inventories the application's dependencies, compares each component's maintenance status with the vendor's support lifecycle, and verifies the variant when an unmaintained component with a known flaw is actually loaded by an endpoint. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so every loaded component is actively maintained and patched, so no unmaintained component is present in the running application.
 
 ## Technology / Framework Considerations
 
@@ -210,11 +234,29 @@ Not yet researched.
 The lookalike: a dependency scan returns a CVE for a package you depend on, the CVE text describes trojanized code injected into that library, and it is filed as a supply-chain compromise of your application. It is not. CWE-1104 is about relying on unmaintained components and the resulting difficulty of fixing significant bugs - that is a hygiene and patchability finding, not proof that anyone reached your build. The compromise class is separate and has a distinct observable event: the registry account or maintainer credential is used to publish a malicious version and consumers who install it receive the trojanized code. The axios operation ESET documented is exactly that - the lead maintainer's compromised credentials were used to publish malicious versions of a library with over 100 million weekly downloads, injecting trojanized code into affected systems before detection and removal. Note also that the rising count of registered vulnerabilities in third-party software is driven largely by AI-assisted discovery, which increases the number of CVEs without any increase in compromises. Discriminator: did the artifact your build resolved differ from the upstream published artifact? If the installed bytes match the published release and no unauthorized publish event exists on the package, you have a CVE to patch, not a compromise to report.
 
 *Disproof:* Refuted as a compromise claim when the version your build resolved matches the legitimate published release of the package, no unauthorized publish or account-takeover event exists on the registry, and the finding reduces to the CVE identifier in a scan report; refuted as unmaintained-component exposure only when the CVE's fixed version is already present in your lockfile.
+**Hypothesis:** A package name resolving from a public registry proves dependency confusion
+- Invalidated by: the public package was published after the internal project adopted a scoped name and no internal build consumed the public artifact, so no confusion reached the build
+- **Rejection rule:** a public name is not a confused build; require the internal build to actually consume the public artifact before reporting dependency confusion
+
+**Hypothesis:** A lockfile entry with no integrity hash proves dependency tampering
+- Invalidated by: the resolved bytes matched the registry hash and the publish event was from the maintainer account, so no tampering occurred
+- **Rejection rule:** a missing integrity field in a lockfile is hygiene, not compromise; require a byte mismatch or unauthorized publish before reporting supply-chain compromise
+
 **Hypothesis:** A CVE recorded against a third-party library in the dependency tree means the build was compromised by a supply-chain attack.
 - Invalidated by: The resolved artifact matched the registry-published hash and no unauthorized publish, yank, or token-scope event existed on the account; the CVE described a defect in the legitimate release, which is a patch, not a compromise.
 - **Rejection rule:** A CVE in a dependency scan is a patchability finding, not a supply-chain compromise. Compromise requires either a byte-level mismatch between the resolved artifact and the registry-published one, or an unauthorized publish event on the package account. Check both before filing.
 
+**Hypothesis:** A CVE recorded against a third-party library in your dependency tree is evidence of an unmaintained or vulnerable component, not of supply-chain compromise, because compromise requires the attacker to have published or substituted the artifact your build actually consumed.
+- Invalidated by: Refuted as a compromise claim when the version your build resolved matches the legitimate published release of the package, no unauthorized publish or account-takeover event exists on the registry, and the finding reduces to the CVE identifier in a scan report; refuted as unmaintained-component exposure only when the CVE's fixed version is already present in your lockfile.
+- **Rejection rule:** A CVE recorded against a third-party library in your dependency tree is evidence of an unmaintained or vulnerable component, not of supply-chain compromise, because compromise requires the attacker to have published or substituted the artifact your build actually consumed.
+
 ## Validation
+
+**A software supply chain that spans the entire SDLC with a wide range of components requires an SBOM inventory to prove no outdated dependency ships, because each component must be listed with its version before vulnerabilities can be checked.**
+
+Test procedure: record the component list for a build as the baseline, then compare the SBOM against the actual build artifacts and compare the result against a rebuild as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A component found in the artifact but missing from the SBOM shows the inventory is incomplete.
+
+*Disproof:* Refuted when the SBOM lists every component in the artifact with versions matching the build, so no outdated dependency can hide outside the inventory. The distinguishing check is the SBOM contents versus the artifact component list.
 
 **A supply-chain compromise is confirmed only by a mismatch between the artifact your build or runtime actually resolved and the artifact the upstream registry published for that version, corroborated by an unauthorized publish event on the package account.**
 
@@ -227,6 +269,12 @@ Two independent checks, because either alone produces false positives. Check one
 Two independent checks, because either alone produces false positives. Check one, the artifact comparison: for the exact version string your lockfile or deployed image resolved, compare the bytes or the lockfile integrity hash against the hash the registry publishes for that version, and record whether they match. A match means the bytes you ran are the bytes the maintainer published, which eliminates the injected-payload case entirely. Check two, the publish event: look for a publish, yank, or token-scope event on the package account that occurred outside the maintainer's normal release window, or a version whose publish timestamp falls inside an incident window. Both halves must be observable. When your hash matches and no anomalous publish exists, the finding is a CVE to patch, not a compromise to report.
 
 *Disproof:* Refuted when the integrity hash of the resolved artifact matches the registry-published hash for that exact version and no unauthorized publish, yank, or token-scope event exists on the package account. Absent either the byte mismatch or the publish-event evidence, the CVE in the scan report is a patchability finding, not a compromise.
+
+**A vulnerable dependency in the software supply chain is proven when a build consumes a component with a known vulnerability, because the shipped package inherits the component flaw.**
+
+Test procedure: record the dependency inventory for a clean build as the baseline, then introduce a known vulnerable package version and compare the build output and scanner findings against the baseline and against a patched version as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A build that succeeds with a known vulnerable package and scanner findings shows the dependency flaw shipped.
+
+*Disproof:* Refuted when a build that references a vulnerable package fails to include it or the scanner shows no vulnerability in the shipped artifact, so the dependency flaw did not ship. The distinguishing check is the scanner result for the vulnerable build versus the clean baseline.
 
 **A leaked credential in a build artifact is a compromise only when the string extracted from the artifact authenticates successfully against the service it names - a valid token response, not a plausible-looking placeholder that the registry rejects.**
 
@@ -262,16 +310,23 @@ Not yet researched.
 
 ## References
 
+- **ar5iv.labs.arxiv.org** (research)
+  - <https://ar5iv.labs.arxiv.org/html/2603.12498>
+- **blog.trailofbits.com** (research)
+  - <https://blog.trailofbits.com/2025/09/24/supply-chain-attacks-are-exploiting-our-assumptions/>
 - **cheatsheetseries.owasp.org** (writeup)
   - <https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/1104.html>
+  - <https://cwe.mitre.org/data/definitions/1357.html>
   - <https://cwe.mitre.org/data/definitions/494.html>
   - <https://cwe.mitre.org/data/definitions/506.html>
   - <https://cwe.mitre.org/data/definitions/798.html>
   - <https://cwe.mitre.org/data/definitions/829.html>
-- **docs.github.com** (writeup)
+- **docs.github.com** (docs)
   - <https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions>
 - **docs.npmjs.com** (writeup)
   - <https://docs.npmjs.com/cli/v11/using-npm/scripts>
@@ -286,12 +341,22 @@ Not yet researched.
 - **securelist.com** (research)
   - <https://securelist.com/tr/payload-ransomware-via-group-policy/121335/>
   - <https://securelist.com/vulnerabilities-and-exploits-in-q2-2026/121091/>
+- **slsa.dev** (docs)
+  - <https://slsa.dev/spec/v1.0/>
+  - <https://slsa.dev/spec/v1.2/threats>
 - **stepsecurity.io** (writeup)
   - <https://www.stepsecurity.io/blog/introducing-deny-list-egress-policies-for-harden-runner>
 - **unit42.paloaltonetworks.com** (research)
   - <https://unit42.paloaltonetworks.com/detecting-exposed-aws-iam-credentials/>
+  - <https://unit42.paloaltonetworks.com/npm-supply-chain-attack/>
 - **welivesecurity.com** (report)
   - <https://www.welivesecurity.com/en/eset-research/eset-apt-activity-report-q4-2025-q1-2026>
   - <https://www.welivesecurity.com/en/eset-research/eset-apt-activity-report-q4-2025-q1-2026/>
+- **www.cisa.gov** (research)
+  - <https://www.cisa.gov/news-events/alerts/2025/09/23/widespread-supply-chain-compromise-impacting-npm-ecosystem>
+- **www.nature.com** (research)
+  - <https://www.nature.com/articles/s41598-026-68075-8_reference.pdf?error=cookies_not_supported&code=c440f38e-f257-459c-9107-976f082dc415>
+- **www.reversinglabs.com** (research)
+  - <https://www.reversinglabs.com/blog/crypto-gets-a-target-on-its-back>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

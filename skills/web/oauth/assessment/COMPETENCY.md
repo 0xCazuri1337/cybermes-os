@@ -1,6 +1,6 @@
 # Methodology — OAuth 2.0 / OIDC Misconfiguration
 
-> Derived from 26 verified items. Regenerate with `python -m wks.methodgen --class oauth --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 37 verified items. Regenerate with `python -m wks.methodgen --class oauth --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
 
@@ -94,6 +94,20 @@ Register your own client, run a normal openid email authorization, then re-POST 
 - *Disproof:* Both exchanges return invalid_scope, or the issued token's scope claim equals exactly the consented scope.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/oauth)
 
+**The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post.**
+
+nitiated (such as clicking on a Login button) 
+ The browser client redirects to a /login route on the backend, or to the protected route depending on what the user did 
+ The backend constructs a request to the authorization server’s /authorize endpoint and redirects the browser client there 
+ The user is prompted to authenticate themselves using whatever method the authorization server presents 
+ The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post. The backend is able to retrieve those tokens by parsing the body data. 
+ 
+ At this point, the user is authenticated and the backend has the required tokens. A cookie can now be created to represent this state on the client. The client browser is then redirected to a route that serves the SPA and also receives the authentication cookie. 
+ From now on, this cookie is traded between the client and b
+
+- *Disproof:* Refuted when the authorization server returns tokens via query fragment or code exchange instead of POSTing a form body to the redirect URI. Settle it by intercepting the redirect response and inspecting Content-Type and body parsing; if no URL-encoded form post carries the tokens, this flow is not in use.
+- *Evidence:* high_confidence — [auth0.com](https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies); [capec.mitre.org](https://capec.mitre.org/data/definitions/61.html)
+
 **Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.**
 
 Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.
@@ -103,9 +117,69 @@ HackTricks reference: saml (https://kathan19.gitbook.io/howtohunt/saml/saml.md)
 - *Disproof:* An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/565.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/saml/saml.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc7636.html)
 
+**Modified/deleted request_uri achieves code issuance to attacker redirect.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: PAR / JAR authorization-request forgery & front-channel code leak (2024-2025)
+
+- *Disproof:* AS rejects unsigned/tampered request objects; PAR request_uri is single-use, short-lived, bound to session.
+- *Evidence:* high_confidence — [datatracker.ietf.org](https://datatracker.ietf.org/doc/rfc9700/); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9700.html)
+
+**For the application to work with authentication, express-openid-connect requires some environment variables to be present.**
+
+etects any file changes. 
+ ​ Explore the application 
+ With the application open at  http://localhost:3000 , click the  Call API  button. You should see a message displayed on the screen. 
+ 
+ Note that you were able to make the API call without being logged in. Let’s fix that by adding some middleware that requires the user to authenticate before the API call can be made. 
+ ​ Set up environment 
+ For the application to work with authentication, express-openid-connect requires some environment variables to be present. For this application, these variables can be specified in a .env file. Create a .env file in the root of the project directory and populate it with the following: 
+ .env ISSUER_BASE_URL = " " 
+ CLIENT_ID = " " 
+ BASE_URL = "http://localhost:3000" 
+ APP_SESSION_SECRET = " " 
+ 
+ ​ Set up app in Auth0 
+ 
+ 
+ Go to Dashboard > Applications > Applications and click Create Application . 
+ 
+ 
+ Name your
+
+- *Disproof:* Refuted when the application starts and serves authenticated routes with the environment variables unset or with a different configuration source. Settle it by removing ISSUER_BASE_URL, CLIENT_ID, BASE_URL and APP_SESSION_SECRET and restarting the app; if authentication still works and the API gate is enforced without them, the requirement does not hold.
+- *Evidence:* high_confidence — [auth0.com](https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies); [capec.mitre.org](https://capec.mitre.org/data/definitions/61.html)
+
+**Leaked token accepted at RS from any sender (no proof-of-possession) and refresh token replayable from foreign key.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Non-sender-constrained bearer tokens reused after theft (RFC 9700, Jan 2025 / BCP 240)
+
+- *Disproof:* RS requires DPoP/mTLS proof matching `cnf.jkt`/cert thumbprint; no-proof request → invalid_request.
+- *Evidence:* high_confidence — [datatracker.ietf.org](https://datatracker.ietf.org/doc/rfc9700/); [phasetwo.io](https://phasetwo.io/docs/security/oauth-security-bcp/)
+
+**Token exchanged for Agent/Service B is accepted as User A token at API B.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Token exchange delegation impersonation — RFC 8693 `act` claim confusion (2024-2025)
+
+- *Disproof:* Downstream checks `act` chain + audience; exchanged token scoped only to intended resource.
+- *Evidence:* high_confidence — [corsair.dev](https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems); [frontegg-7f203039.mintlify.app](https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security); [mnemoverse.com](https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**Reporting a missing mix-up defence on a single-issuer client is a false positive, because RFC 9700 states the defence is only required when the client interacts with two or more authorization servers.**
+
+Mix-up attacks need a client that federates. RFC 9700 conditions the requirement on that topology: when an OAuth client can only interact with one authorization server, a mix-up defence is not required; where a client interacts with two or more, clients MUST prevent mix-up attacks. This is a valuable fp_rule because the report is easy to write from a code read and impossible to demonstrate from HTTP behaviour alone - you would need to stand up a second authorization server and convince the client to route a response through it. When the topology does hold, the required defence is concrete: for each authorization request the client stores the issuer it sent the request to and binds that to the user agent, and on receipt of the response compares the received issuer identifier against the stored one, aborting on mismatch. That comparison is the observable - an authorization response carrying an iss different from the one the request went to, accepted without abort.
+
+- *Disproof:* The claim is false when the client does federate even if only one server is reachable during the test - a mobile or multi-tenant app with a configurable issuer list, an aggregator that brokers several identity providers, or a client whose issuer list is set from configuration the tester cannot see, all require the defence and can be misreported as single-issuer. It also fails as an assessment where the issuer identifier is unavailable: RFC 9700 contemplates that and points to alternative binding strategies, so the absence of an iss response parameter alone is not proof the client is unprotected. And a client that sends the issuer as an extra parameter and pins the response to it satisfies the requirement even without RFC 9207.
+- *Evidence:* high_confidence — [openid.net](https://openid.net/specs/openid-connect-core-1_0.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9700.txt)
+
+**Scope escalation is proven by replaying the upgraded token against a resource you were never granted, not by observing a wider scope string in the response.**
+
+After the upgraded exchange, call the resource server with the token and request a field behind the extra scope (e.g. GET /userinfo returns address/phone, or GET /api/v2/... returns data outside the consented scope). Also replay the same token against a second audience/API host - if a token minted for audience A is accepted by audience B, audience validation is missing and the finding is real.
+
+- *Disproof:* Every out-of-scope field and every secondary audience returns 403/invalid_scope, or the response scope equals the consented scope exactly.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/oauth)
 
 **A client that sends code_challenge proves nothing on its own: PKCE defeats code injection only if the authorization server enforced the challenge and the client supplied the matching code_verifier at the token endpoint.**
 

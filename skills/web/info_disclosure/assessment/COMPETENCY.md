@@ -1,6 +1,6 @@
 # Methodology — Information Disclosure
 
-> Derived from 13 verified items. Regenerate with `python -m wks.methodgen --class info_disclosure --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 36 verified items. Regenerate with `python -m wks.methodgen --class info_disclosure --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Error output, directory listings or metadata reveal more about the system than the caller should learn.
 
@@ -35,6 +35,13 @@ Datadog Security Research reported that resource-explorer-2:ListResources previo
 - *Disproof:* If the account already records resource-explorer-2 as a management event, or the calls originate from an ephemeral role session rather than a long-lived access key, then the enumeration leaves a log and the silence is genuine rather than structural.
 - *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/118.html); [securitylabs.datadoghq.com](https://securitylabs.datadoghq.com/articles/enumerating-aws-the-quiet-way-cloudtrail-free-discovery-with-resource-explorer/)
 
+**A bare Unix epoch timestamp in an otherwise generic response is an information disclosure only when it can be aggregated across responses to expose an exploitable pattern, making aggregation the deciding test rather than presence.**
+
+ZAP's timestamp-disclosure rule is classified Passive with CWE-497 and its summary is deliberately narrow: a timestamp was disclosed by the application or web server. The remediation guidance is the part worth internalising because it makes the signal conditional. Manually confirm that the timestamp data is not sensitive, and that the data cannot be aggregated to disclose exploitable patterns. That is the disproof test written by the tool authors. A single epoch value is near noise and says almost nothing about the system; the series carries the information. A build timestamp on every response across many hosts reveals a shared deploy window and therefore a fleet that restarts together. A timestamp inside a signed token or cache key reveals the secret rotation epoch. A timestamp differing per response by a fixed interval leaks the internal scheduler period. The hunting action is not to flag and move on: collect the timestamp across responses from the same host, plot the deltas, and escalate only when a repeating interval or cross-host shared window appears.
+
+- *Disproof:* If each response carries a timestamp derived only from the moment of the request, or no second timestamp from the same source exists to correlate against, then there is nothing to aggregate and the disclosure does not materialise.
+- *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/118.html); [zaproxy.org](https://www.zaproxy.org/docs/alerts/10096/)
+
 **Directory listings and crawler files expose hidden resources and structure.**
 
 Web servers configured to list directory contents, or that reveal crawler files such as robots.txt and sitemap.xml, disclose resource structure and the existence/location of sensitive files.
@@ -45,6 +52,13 @@ Web servers configured to list directory contents, or that reveal crawler files 
 ## 3. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
+
+**Exposed .git, .env and backup files, enabled directory listing, dangerous HTTP methods, and public cloud storage buckets give attackers direct reads and writes to secrets and application data.**
+
+Treat misconfiguration as a checklist of sub-classes rather than one bug. Defaults and weak configuration: default credentials on admin panels, databases, and devices, and sample or example applications left installed. Verbose errors and information disclosure: stack traces, framework debug pages such as the Flask interactive debugger and Django yellow error page, ASP.NET detailed errors, internal file paths and hostnames in error text, and Server or X-Powered-By version banners. Directory listing and exposed files: autoindex left on, and individually reachable files that should not be public such as .git/, .env, .bak and editor backups like config.php~, .DS_Store, Spring Boot /actuator and /debug endpoints, Swagger or OpenAPI docs, and phpinfo pages. Missing or weak security headers are a defence-in-depth gap rather than a standalone bug. Permissive CORS, dangerous HTTP methods such as TRACE, PUT, DELETE and OPTIONS where not needed, overly permissive file permissions, and public object-storage buckets round out the class. Public buckets are where the class turns critical, because the secrets usually authenticate to systems well beyond the web application.
+
+- *Disproof:* The exposure depends entirely on the actual ACL state: a bucket or file path with explicit deny settings, signed URLs, and anonymous read disabled does not allow anonymous reads or writes, and a server without autoindex and with restricted static-file serving is not vulnerable to directory listing. A finding must state what specific misconfiguration exposes which data, not merely name the class.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/16.html); [github.com](https://github.com/harshdhamaniya/web-application-security/blob/main/24-misconfiguration/README.md); [top10.owasp.org](https://top10.owasp.org/2021/A05_2021-Security_Misconfiguration/index.html)
 
 **Any application on an EC2 instance can read instance metadata including IAM role credentials from the link-local address 169.254.169.254, and EKS pods by default can reach the worker node's metadata the same way.**
 
@@ -64,6 +78,131 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 - *Disproof:* Refuted when the shipped bundle contains no internal hostname, key, or credential and every reference is a public endpoint already visible in the HTML.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/200.html); [portswigger.net](https://portswigger.net/web-security/information-disclosure); [raw.githubusercontent.com](https://raw.githubusercontent.com/Esther7171/HackTheBox-Writeups-Walkthroughs/main/Write-ups/Academy/01.%20Pre-Engagement/07.%20JavaScript%20Deobfuscation/JavaScript%20Deobfuscation.md)
 
+**Notice how this code also contains an error message information leak ( CWE-209 ) if the user parameter does not produce a file that exists: the full pathname is provided.**
+
+(result) 
+ 
+ 
+  
+ 
+ 
+ 
+ 
+ 
+ /users/cwe/profiles/../../../etc/passwd 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ When the file is opened, the operating system resolves the "../" during path canonicalization and actually accesses this file: 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ (result) 
+ 
+ 
+  
+ 
+ 
+ 
+ 
+ 
+ /etc/passwd 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ As a result, the attacker could read the entire text of the password file. 
+ 
+ 
+ 
+ 
+ Notice how this code also contains an error message information leak ( CWE-209 ) if the user parameter does not produce a file that exists: the full pathname is provided. Because of the lack of output encoding of the file that is retrieved, there might also be a cross-site scripting problem ( CWE-79 ) if profile contains any HTML, but other code would need to be examined. 
+ 
+ 
+ 
+ 
+ 
+ 
+ Example 2 
+ 
+ 
+ In the example below, the path to a dictionary file is read from a system property and used to initialize a File object. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ (bad code) 
+ 
+ 
+ Examp
+
+- *Disproof:* Refuted when submitting a nonexistent file parameter returns a generic error without the full pathname, or when the error does not disclose the resolved path. Settle it by requesting a file that does not exist and inspecting the error response; if the full pathname is absent, the information leak does not occur.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/22.html); [owasp.org](https://owasp.org/www-community/attacks/Path_Traversal)
+
+**It does not indicate successful exploitation on patched devices.**
+
+dating and patching will not remove access for attackers that have already established persistence within a compromise the network. 
+ As of Sept. 27, 2026, Palo Alto Networks Cortex Xpanse has identified the presence of 50,277 exposed instances potentially vulnerable to these CVEs based on our telemetry. 
+ Unit 42 Managed Threat Hunting Queries 
+ This query looks for CVE-2026-88771 log poisoning. It does not indicate successful exploitation on patched devices. Unpatched devices will lead to execution if this log poisoning is present on a system. 
+
+ 
+ 
+ 
+ 
+ 
+ 
+dataset = citrix_adc_raw 
+ 
+| filter _raw_log contains "pitboss" 
+ 
+| alter log_type = arrayindex(regextract(_raw_log, " ]+>(?:[A-Za-z]{3}[ ]+[0-9]{1,2}[ ]+|[ ]+[0-9]{2}/[0-9]{2}/[0-9]{4}:)[0-9]{2}:[0-9]{2}:[0-9]{2}.+default ([\w]+)"), 0), 
+ 
+log_sub_type = arrayindex(regextract(_raw_log, " ]+>(?:
+
+- *Disproof:* Refuted when a patched host that was successfully exploited produces the query hit while a patched host with no exploitation does not, showing the query does distinguish exploitation and does indicate it on patched devices. Settle it by comparing query results across both patched cases and checking host telemetry; if the hit tracks exploitation rather than patch level, the claim fails.
+- *Evidence:* high_confidence — [blog.trailofbits.com](https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/); [helpnetsecurity.com](https://www.helpnetsecurity.com/2024/02/29/bobthesmuggler-open-source-tool-undetectable-payload-delivery/); [unit42.paloaltonetworks.com](https://unit42.paloaltonetworks.com/netscaler-zero-days-exploited/)
+
+**Internet-wide measurement found 320,102 public LLM services; >40% on plain HTTP, >210,000 without valid TLS, Ollama answering >35% of unauthenticated requests with ~15% leaking model/system info via `/show` (model metadata) and `/history` (prior inference/fine-tuning traces), plus system-prompt extraction from custom GPTs. A new disclosure surface (AI endpoints) entirely absent from DIGEST's IMDS/error/version set.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: ID-1. Public LLM endpoint disclosure — model/system info, /show, /history, plain-HTTP (2025 measurement)
+
+- *Disproof:* ** Probe the endpoint unauthenticated: `GET /show`, `/history`, system-prompt extraction, and check scheme/TLS. If all return 401/403 or public-only metadata with no system prompt, history, or keys, the LLM disclosure does not reproduce on that deployment.
+- *Evidence:* high_confidence — [arxiv.org](https://arxiv.org/html/2505.02502); [www.scworld.com](https://www.scworld.com/feature/leaky-chatbots-understanding-sensitive-information-disclosure-in-ai)
+
+**LLM "share" features marked discoverable caused >143,000 conversations (ChatGPT, Claude, Copilot, Qwen, Mistral, Grok) containing API keys, JWT secrets, PII and business strategy to be indexed by search engines and permanently archived; separately, Truffle Security (Feb 2025) found >12,000 live keys in open-source LLM training datasets (Common Crawl), and healthcare LLM repos showed a 3.4× YoY rise (0.203%→0.698%) in exposed keys 2024→2025. Search/archive/training-data persistence is not in DIGEST.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: ID-3. Discoverable share-link / training-data disclosure — 143k LLM conversations indexed & archived (2024-2025)
+
+- *Disproof:* ** Search engines/archives for the share URLs and scan the training/repo corpus for the alleged keys, then replay. If no indexed/archived copy exists or every key is revoked/inactive (replay = unauthenticated baseline), the disclosure does not reproduce for that corpus.
+- *Evidence:* high_confidence — [airisk.mit.edu](https://airisk.mit.edu/ai-incidents/1186-reported-public-exposure-of-over-100-000-llm); [www.nature.com](https://www.nature.com/articles/s41598-026-68075-8_reference.pdf?error=cookies_not_supported&code=c440f38e-f257-459c-9107-976f082dc415); [www.scworld.com](https://www.scworld.com/feature/leaky-chatbots-understanding-sensitive-information-disclosure-in-ai)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
@@ -74,6 +213,20 @@ CAPEC frames the underlying condition: by exploiting weaknesses in the design or
 
 - *Disproof:* If the unauthenticated and authenticated responses are byte-identical, or the only difference is a session cookie or CSRF token carrying no server-side data, then no information crossed the authorisation boundary and there is no disclosure to validate.
 - *Evidence:* high_confidence — [checkmarx.com](https://checkmarx.com/blog/api-security-exposed-api-endpoint-leaks-over-11-million-telco-customers-data/); [securitylabs.datadoghq.com](https://securitylabs.datadoghq.com/cloud-security-atlas/vulnerabilities/s3-bucket-public-acl/)
+
+**An application that returns distinct responses for different error states confirms information disclosure through observable discrepancy, even when no sensitive field is printed.**
+
+Capture a baseline response for a valid request, then replay the identical request with each error state varied one at a time (unknown identifier, invalid format, wrong type) and compare status code, body length, and timing. If two error states produce systematically different responses, the attacker gains an enumeration oracle. Verify the oracle is end-to-end (reproducible across ten replays) before reporting, and confirm it survives session-expiry and cache-busting headers.
+
+- *Disproof:* Not a finding if every error state returns the same byte-identical generic response from the same endpoint, or if the only difference is a per-request nonce or trace id that does not correlate with the probed state.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/information-disclosure)
+
+**A low-entropy disclosure such as a timestamp, build identifier or repeated internal hostname is promoted from finding to vulnerability only when values collected across multiple responses or hosts aggregate into a pattern that narrows an attacker's search space.**
+
+The aggregation requirement is stated by the tool authors themselves. ZAP's remediation guidance for its timestamp-disclosure rule says to manually confirm that the timestamp data is not sensitive, and that the data cannot be aggregated to disclose exploitable patterns. Both clauses matter. The first asks whether the individual value is itself sensitive, which for an epoch timestamp is usually no. The second asks whether the sequence is, which is sometimes decisively yes. Aggregation succeeds when a value is drawn from a small space. Build timestamps let an attacker restrict candidate advisories to versions released before the build date. A repeated internal hostname or staging subdomain turns guessing into a lookup against a candidate list. A monotonically increasing identifier discloses the record count of a table, which directly answers a question the caller had no right to ask. A constant delta between successive values leaks the internal scheduler or batching period. The validation procedure is to sample the same field from many responses and hosts, then ask two questions: is the value space small, and is the pattern stable across samples. Only when both are true does the item clear the bar, and the write-up should carry the collected series as evidence rather than the single instance that triggered it.
+
+- *Disproof:* If each collected value is unique per request and no cross-response or cross-host relationship exists, then no aggregation is possible and the disclosure remains noise regardless of how many instances were sampled.
+- *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/118.html); [zaproxy.org](https://www.zaproxy.org/docs/alerts/10096/)
 
 ## 5. False-positive rejection
 
@@ -86,9 +239,23 @@ Datadog Security Research observed a sustained pattern of this and wrote the dis
 - *Disproof:* If the activity is shown to have successfully cloned private repositories or used a compromised token to read non-public objects, then it crossed the design boundary and the finding is a real disclosure rather than a false positive.
 - *Evidence:* high_confidence — [checkmarx.com](https://checkmarx.com/blog/move-over-verbose-error-messages-graphql-apis-are-here/); [securitylabs.datadoghq.com](https://securitylabs.datadoghq.com/articles/coordinated-github-api-enumeration/)
 
+**A full product and version banner in a response header is an information-disclosure finding of low severity, not an exploit, because the header alone confers no capability unless a specific matching vulnerability is shown to be reachable.**
+
+Mechanism: A full product and version banner in a response header is an information-disclosure finding of low severity, not an exploit, because the header alone confers no capability unless a specific matching vulnerability is shown to be reachable. How to apply it in the field: treat this as the fp_rule it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable. Boundary of the rule: It escalates when the disclosed version identifies a component with a demonstrated, reachable, unpatched vulnerability on the same host, which turns the banner into a targeting aid rather than the finding itself; it stays informational when no such path is demonstrated and the only effect is that an attacker learns what they are facing.
+
+- *Disproof:* It escalates when the disclosed version identifies a component with a demonstrated, reachable, unpatched vulnerability on the same host, which turns the banner into a targeting aid rather than the finding itself; it stays informational when no such path is demonstrated and the only effect is that an attacker learns what they are facing.
+- *Evidence:* high_confidence — [docs.docker.com](https://docs.docker.com/engine/security/); [httpd.apache.org](https://httpd.apache.org/docs/2.4/mod/core.html)
+
 ## 6. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
+
+**Developer comments left in production markup bypass the sensitive-data policy, because a comment mentioning an internal endpoint or secret makes the value reachable to any client.**
+
+Retrieve each production page as an unauthenticated client and compare the rendered DOM against the raw response bytes; search the raw payload for comment syntax, TODO markers, and internal hostnames. If a comment names an internal API, a test credential, or a staging host, verify it by replaying that endpoint with the disclosed parameter and observing a differential response. Hash the proof by recording the exact comment text and the endpoint that answered.
+
+- *Disproof:* Not a finding if the comment contains only generic author credits with no endpoints, credentials, or internal hostnames, and the commented-out route returns 404 to every caller.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/200.html); [portswigger.net](https://portswigger.net/web-security/information-disclosure)
 
 **An attacker bypasses attribution of cloud enumeration by querying a service-linked-role-backed resource index rather than calling resource APIs directly, because the resulting requests are logged against the AWS service role and not against the compromised identity.**
 
@@ -112,6 +279,22 @@ Claroty's Team82 data centre research quantifies the chain rather than asserting
 
 - *Disproof:* If the disclosed inventory cannot be reached from the adversary's compromised asset, or the OT segment is segmented such that no path exists from IT to the affected devices, then the disclosure informs attack planning without enabling physical impact.
 - *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/158.html); [claroty.com](https://www.claroty.com/blog/data-center-exposures-and-the-pathways-putting-data-center-assets-at-risk)
+
+**An endpoint surfaced by web page source review is a triage lead whose severity depends on what that endpoint exposes, ranging from an authentication bypass to a sensitive information leak.**
+
+An endpoint surfaced by web page source review is a triage lead whose severity depends on what that endpoint exposes, ranging from an authentication bypass to a sensitive information leak.
+
+HackTricks reference: codereviewtips (https://kathan19.gitbook.io/howtohunt/web-page-source-code-review/codereviewtips.md)
+
+- *Disproof:* The endpoint turns out to be unreachable or fully authorized and exposes neither sensitive data nor an authentication decision.
+- *Evidence:* high_confidence — [capec.mitre.org](https://capec.mitre.org/data/definitions/118.html); [checkmarx.com](https://checkmarx.com/blog/ericsson-sensitive-data-exposure-via-trace-axd/); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/web-page-source-code-review/codereviewtips.md)
+
+**Source code disclosure via backup files, temp files, and .git metadata**
+
+Temporary backup files (e.g., .bak, ~ suffix), source files placed under web roots, and exposed .git directories let attackers download application source, including hard-coded credentials and internal paths.
+
+- *Disproof:* Refuted if the exposure vector is removed: generic error responses, disabled directory listing, non-URL session exchange, allowlisted Host for password resets, excluded backup/.git files, no hardcoded secrets, sanitized version banners and patched frameworks.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/552.html); [portswigger.net](https://portswigger.net/web-security/information-disclosure)
 
 ## Coverage gap
 

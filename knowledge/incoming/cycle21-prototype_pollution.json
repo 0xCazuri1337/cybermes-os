@@ -1,0 +1,168 @@
+{
+ "class_id": "prototype_pollution",
+ "items": [
+  {
+   "item_key": "prototype_pollution.002",
+   "kind": "technique",
+   "claim": "Prototype pollution sources include the URL query string and fragment (hash) via keys such as __proto__[prop] or __proto__.prop, JSON input parsed by JSON.parse (whose keys are arbitrary strings), and web messages; any of these can write to a prototype when merged recursively.",
+   "body": "Locating the source is the first step in any prototype-pollution test. In client-side apps, testers inject an arbitrary property via the query string, URL fragment, and any JSON input, then inspect Object.prototype in the browser console: Object.prototype.foo returning 'bar' confirms pollution. URL vectors such as ?__proto__[evilProperty]=payload rely on a URL parser handing the key to a merge routine that treats __proto__ as a prototype accessor; JSON vectors rely on JSON.parse producing an object with a literal '__proto__' key that a deep merge then resolves to the prototype. Web messages (postMessage) are also a documented source when the received message is merged into shared objects. The pollution persists because the target object shares the global prototype with all other objects in the same realm.",
+   "disproof": "The claim is false if the merge never uses controller-supplied keys, if keys are strictly allowlisted, if the merge targets an Object.create(null) object, or if the merge validates that '__proto__' and 'constructor' resolve to the object itself rather than the prototype.",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "Prototype pollution is a vulnerability where an attacker can add or modify properties on an object's prototype."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "In a prototype pollution attack, the attacker changes a built-in prototype such as Object.prototype, causing all derived objects to have an extra property, including objects that the attacker doesn't have direct access to."
+    },
+    {
+     "url": "https://portswigger.net/web-security/prototype-pollution",
+     "source_type": "docs",
+     "host": "portswigger.net",
+     "quote": "Prototype pollution vulnerabilities typically arise when a JavaScript function recursively merges an object containing user-controllable properties into an existing object, without first sanitizing the keys."
+    }
+   ]
+  },
+  {
+   "item_key": "prototype_pollution.003",
+   "kind": "bypass",
+   "claim": "If an application strips the literal '__proto__' key from input, the '__proto__' accessor can be avoided entirely by using 'constructor.prototype': for any object created by a constructor, myObject.constructor.prototype resolves to the same prototype as myObject.__proto__, so keys 'constructor' and 'prototype' provide an alternative route to pollute Object.prototype (or String.prototype/Array.prototype).",
+   "body": "Every JavaScript object has a constructor property referencing the constructor function that created it, unless its prototype is set to null. Because functions are objects too, each constructor has a prototype property pointing to the prototype assigned to objects created by that constructor; therefore myObject.constructor.prototype is equivalent to myObject.__proto__. If the merge sanitizes only the '__proto__' string, input such as {'constructor': {'prototype': {'isAdmin': true}}} still reaches Object.prototype (for plain objects, constructor === Object). The same technique applies to String.prototype and Array.prototype via their constructors. This is the canonical bypass for __proto__-denylist defenses and is why mitigations must block any key that resolves to the prototype, not just the '__proto__' string.",
+   "disproof": "The claim is false if the merge validates that the constructor key equals the object's own constructor, if the target has no constructor (Object.create(null)), or if prototypes are frozen after initialization.",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "Prototype pollution is a vulnerability where an attacker can add or modify properties on an object's prototype."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "In a prototype pollution attack, the attacker changes a built-in prototype such as Object.prototype, causing all derived objects to have an extra property, including objects that the attacker doesn't have direct access to."
+    },
+    {
+     "url": "https://portswigger.net/web-security/prototype-pollution",
+     "source_type": "docs",
+     "host": "portswigger.net",
+     "quote": "Prototype pollution vulnerabilities typically arise when a JavaScript function recursively merges an object containing user-controllable properties into an existing object, without first sanitizing the keys."
+    }
+   ]
+  },
+  {
+   "item_key": "prototype_pollution.004",
+   "kind": "bypass",
+   "claim": "A sanitizer that removes only the first occurrence of the literal '__proto__' substring is bypassable: a key such as '__pro__proto__to__' survives a single strip and resolves to '__proto__' when the merge follows the dotted name, polluting the prototype.",
+   "body": "Defenses often implement a simple denylist: replace('__proto__','') once on the input key. Consider the URL vulnerable-website.com/?__pro__proto__to__.gadget=payload. After one strip the key becomes '__proto__.gadget=payload', which is a potentially valid prototype-pollution source: the URL parser yields the key '__proto__' (via the dotted name) and the merge assigns onto the prototype. The correct defense is a recursive sanitize loop (replace repeatedly until the token is gone) or a schema-based allowlist, plus Object.create(null) targets.",
+   "disproof": "The claim is false if the sanitizer loops until all '__proto__' substrings are removed, or if the merge library ignores keys that contain '__proto__' as a substring.",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "Prototype pollution is a vulnerability where an attacker can add or modify properties on an object's prototype."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "In a prototype pollution attack, the attacker changes a built-in prototype such as Object.prototype, causing all derived objects to have an extra property, including objects that the attacker doesn't have direct access to."
+    },
+    {
+     "url": "https://portswigger.net/web-security/prototype-pollution",
+     "source_type": "docs",
+     "host": "portswigger.net",
+     "quote": "Prototype pollution vulnerabilities typically arise when a JavaScript function recursively merges an object containing user-controllable properties into an existing object, without first sanitizing the keys."
+    }
+   ]
+  },
+  {
+   "item_key": "prototype_pollution.005",
+   "kind": "evidence",
+   "claim": "Prototype pollution causes denial of service and can break authentication or authorization checks: overriding pre-defined prototype attributes such as hasOwnProperty, toString, or valueOf can break code that depends on them, and overriding an attribute with an incompatible type can crash the application.",
+   "body": "Per CWE-1321, an attacker can inject attributes that are used in other components by adding or modifying attributes of an object prototype; this creates attributes that exist on every object, or replaces critical attributes with malicious ones. Code that checks 'if (user.hasOwnProperty('role'))' or expects Object.prototype.toString to be the default function will behave differently once the prototype is polluted, enabling both availability and confidentiality impacts. An attacker can also override existing attributes with ones of incompatible type, which may lead to a crash (DoS: crash, exit, or restart). The consequences are context-dependent: pollution is frequently unexploitable alone and becomes critical when chained with sinks/gadgets.",
+   "disproof": "The claim is false if the application never reads pre-defined prototype attributes in security-sensitive paths, if all objects are created with Object.create(null), or if prototypes are frozen.",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "Prototype pollution is a vulnerability where an attacker can add or modify properties on an object's prototype."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "In a prototype pollution attack, the attacker changes a built-in prototype such as Object.prototype, causing all derived objects to have an extra property, including objects that the attacker doesn't have direct access to."
+    },
+    {
+     "url": "https://portswigger.net/web-security/prototype-pollution",
+     "source_type": "docs",
+     "host": "portswigger.net",
+     "quote": "Prototype pollution vulnerabilities typically arise when a JavaScript function recursively merges an object containing user-controllable properties into an existing object, without first sanitizing the keys."
+    }
+   ]
+  },
+  {
+   "item_key": "prototype_pollution.evidence.if_the_attacker_changes_the_value_of_node_op",
+   "kind": "evidence",
+   "claim": "A convincing observation for this class is: The whole list of arguments is reflected in the file /proc/self/cmdline so the first element will be at the beginning.",
+   "body": "Derived from prototype_pollution.auto.t.228bc545, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.",
+   "disproof": "Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (prototype_pollution.auto.t.228bc545) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "Prototype pollution is a vulnerability where an attacker can add or modify properties on an object's prototype."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "In a prototype pollution attack, the attacker changes a built-in prototype such as Object.prototype, causing all derived objects to have an extra property, including objects that the attacker doesn't have direct access to."
+    },
+    {
+     "url": "https://portswigger.net/web-security/prototype-pollution",
+     "source_type": "docs",
+     "host": "portswigger.net",
+     "quote": "Prototype pollution vulnerabilities typically arise when a JavaScript function recursively merges an object containing user-controllable properties into an existing object, without first sanitizing the keys."
+    }
+   ]
+  },
+  {
+   "item_key": "prototype_pollution.evidence.this_can_be_bypassed_with_the_shell_option_o",
+   "kind": "evidence",
+   "claim": "A convincing observation for this class is: arguments is reflected in the file /proc/self/cmdline so the first element will be at the beginning.",
+   "body": "Derived from prototype_pollution.auto.t.b79a541e, which states the boundary for this class. The observation above is what a report must contain to be believed: an artifact the reviewer can re-check, not a claim the hunter asserts. A finding without it is an assertion.",
+   "disproof": "Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (prototype_pollution.auto.t.b79a541e) states the full boundary.",
+   "sources": [
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "Prototype pollution is a vulnerability where an attacker can add or modify properties on an object's prototype."
+    },
+    {
+     "url": "https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution",
+     "source_type": "docs",
+     "host": "developer.mozilla.org",
+     "quote": "In a prototype pollution attack, the attacker changes a built-in prototype such as Object.prototype, causing all derived objects to have an extra property, including objects that the attacker doesn't have direct access to."
+    },
+    {
+     "url": "https://portswigger.net/web-security/prototype-pollution",
+     "source_type": "docs",
+     "host": "portswigger.net",
+     "quote": "Prototype pollution vulnerabilities typically arise when a JavaScript function recursively merges an object containing user-controllable properties into an existing object, without first sanitizing the keys."
+    }
+   ]
+  }
+ ]
+}
+// COMPLETE 6

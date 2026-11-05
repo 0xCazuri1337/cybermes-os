@@ -1,6 +1,6 @@
 # Methodology — SQL Injection
 
-> Derived from 34 verified items. Regenerate with `python -m wks.methodgen --class sqli --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 53 verified items. Regenerate with `python -m wks.methodgen --class sqli --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Attacker-controlled input is concatenated into a SQL statement, so the query structure becomes attacker-controlled.
 
@@ -55,6 +55,20 @@ Send a lone quote or semicolon to each field and note errors. Then send a condit
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
 
+**A boolean-based blind SQL injection is confirmed when the application's response changes based on a injected condition that is true versus one that is false, with no error or data returned.**
+
+Boolean-based blind SQLi is used when the injected query does not return data to the page, so the tester must infer truth by observing observable differences between a true and a false condition. The classic probe is ' AND 1=1 -- (truth) versus ' AND 1=2 -- (false): if the page renders identically in both but differs from a baseline with no payload, the value reaches a SQL-executing construct. Time-based probes using SLEEP() build the same differential without any output. The differential must be isolated - change exactly one variable at a time, hold all others constant, and compare against a no-payload baseline - otherwise a slow endpoint, cache warming, or a changed sort order can masquerade as a boolean result.
+
+- *Disproof:* The claim is false when the same request produces no behavioural change when the query is rewritten so the value is bound rather than concatenated, because then the condition was never evaluated by the database. It also fails if the observed difference is reproducible with the payload removed or with a syntactically identical but semantically neutral value, which points at response timing, caching, or application logic rather than injection.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/89.html); [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection/blind)
+
+**A time-based blind SQL injection is confirmed when the response delay produced by injecting a SLEEP() predicate is measurable and reproducible, and stops when the condition is made false or when the value is bound.**
+
+Time-based blind SQLi is used when the injected query produces no output to the page. The tester injects a predicate that makes the database pause, for example ' AND IF(1=1, SLEEP(5), 0) -- (delay) versus ' AND IF(1=2, SLEEP(5), 0) -- (no delay). A measurable, reproducible delta against a no-payload baseline confirms the value is executing in a SQL context. The same technique works across databases that support timing primitives (SLEEP on MySQL, pg_sleep on PostgreSQL, WAITFOR on SQL Server). Confirmation requires the delay to track the truth value of the injected condition, and the probe must be isolated to one variable at a time so that endpoint latency is not mistaken for injection.
+
+- *Disproof:* The claim is false when the observed delay is identical regardless of the condition, which means the database never evaluated the predicate, or when the delay is caused by the endpoint's own behaviour (slow query, saturation, upstream dependency) rather than by the injected predicate. It also fails when the payload is bound, since the function then receives a literal string and never sleeps.
+- *Evidence:* high_confidence — [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection)
+
 **A UNION-based SQL injection is confirmed by matching the result-set column count through successively longer runs of NULL placeholders, and NULL is used as the filler because it type-checks in any column position and so maximises the chance the payload succeeds.**
 
 A UNION-based SQL injection is confirmed by matching the result-set column count through successively longer runs of NULL placeholders, and NULL is used as the filler because it type-checks in any column position and so maximises the chance the payload succeeds.
@@ -63,6 +77,13 @@ HackTricks reference: sql injection (https://kathan19.gitbook.io/howtohunt/sqli/
 
 - *Disproof:* If no NULL-counted payload ever produces the extra result set or alters the response, the column count was never matched and the UNION injection is not demonstrated.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/89.html); [docs.djangoproject.com](https://docs.djangoproject.com/en/5.0/topics/db/sql/); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/sqli/sql_injection.md)
+
+**Where one server-side script dispatches on the presence of a parameter, deleting the parameter name selects a different branch, so an attacker reaches code paths the UI never exposes.**
+
+PortSwigger names the mistaken assumption and the reachability consequence. One misconception is that users will always supply values for mandatory input fields; browsers may prevent ordinary users from submitting a form without a required input, but attackers can tamper with parameters in transit, and this even extends to removing parameters entirely. This is a particular issue in cases where multiple functions are implemented within the same server-side script, in which case the presence or absence of a particular parameter may determine which code is executed; removing parameter values may allow an attacker to access code paths that are supposed to be out of reach. The test procedure matters because the two deletions behave differently: remove one parameter at a time so all relevant code paths are reached, and try deleting the name of the parameter as well as the value, because the server will typically handle both cases differently. Follow multi-stage processes to completion, because tampering with a parameter in one step may have an effect on another step further along in the workflow. Include cookies in the sweep.
+
+- *Disproof:* Every branch is selected by an explicit, validated parameter value rather than by parameter presence, and omitting a mandatory field is rejected with a validation error before any state is read or written.
+- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/logic-flaws/examples); [wstg.owasp.org](https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/02-Test_Ability_to_Forge_Requests)
 
 **Blind boolean injection extracts arbitrary values one character at a time by making the app's visible behaviour depend on a single condition.**
 
@@ -91,6 +112,13 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 - *Disproof:* Refuted when the application returns an identical response for true and false conditions, which indicates the value is escaped, parameterised, or never reaches a SQL parser.
 - *Evidence:* high_confidence — [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection); [raw.githubusercontent.com](https://raw.githubusercontent.com/Esther7171/HackTheBox-Writeups-Walkthroughs/main/Write-ups/Academy/05.%20Web%20Exploitation/25.%20SQL%20Injection%20Fundamentals/SQL%20Injection%20Fundamentals.md)
 
+**When a SQLi sink consumes an XML body, encoding SQL metacharacters as XML entities (dec_entities/hex_entities) evades a WAF that pattern-matches the raw body but not the parser-decoded value, while the application still executes the decoded SQL.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 1.1 XML-entity encoding bypasses a WAF that inspects the raw request body
+
+- *Disproof:* ** If the same XML-entity-encoded payload and its plain-text twin are both blocked, or the encoded form returns a parse error / literal-match control identical to baseline, the WAF normalises XML entities before inspection and the bypass does not exist on that target.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/sql-injection)
+
 **A UNION-based SQL injection is confirmed by matching the number of columns in the injected result set against the original query using successive NULL placeholders, then selecting data from other tables.**
 
 UNION-based injection requires the injected SELECT to produce the same number of columns as the original query, so the tester probes column counts with ' UNION SELECT NULL --, then ' UNION SELECT NULL, NULL --, and so on, until the response changes. NULL is the preferred filler because it type-checks in any column position and therefore maximises the chance the payload is accepted. Once the column count is matched, the attacker substitutes with useful values: database version, current user, and table and column names drawn from information_schema or equivalent metadata tables, ending with full data extraction of the target schema.
@@ -111,6 +139,13 @@ Error-based injection relies on the database's own error reporting to disclose d
 
 - *Disproof:* The claim is false when the error message only reports a syntax or constraint violation with no embedded target value, or when the same error appears before any injection is attempted, which means the message is a framework default rather than a data channel. If the value only ever appears in the application's own echoed input and never in a database error, the finding is verbose errors, not error-based injection.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/sql-injection/blind)
+
+**Before UNION/blind extraction, querying DBMS-specific version/metadata syntax (e.g. Oracle `SELECT * FROM v$version`, MySQL `@@version`, MSSQL `@@VERSION`) both fingerprints the database type and selects the correct extraction dialect, so a method that works proves the DBMS.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: 1.3 Database fingerprinting via version-query syntax precedes exploitation and is DBMS-specific
+
+- *Disproof:* ** If a version-query payload returns the same error or empty result as a nonsense-table control while a generic boolean probe already confirms injection, the fingerprinting syntax added no information and the DBMS inference is unsupported.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/sql-injection/cheat-sheet)
 
 **Inside an injected MS Access query, TOP and LAST act as row selectors, so the tester can cap or reverse the result set and page out a table's records instead of dumping it whole.**
 
@@ -337,6 +372,64 @@ ileges or Assume Identity; Bypass Protection Mechanism
 - *Disproof:* Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“If authorization information is held in a SQL database, it may be possible to ch”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/89.html); [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection)
 
+**Indeed, depending on the implementation, the processing time can be significantly different according to the case (success vs failure) allowing an attacker to mount a time-based attack (delta of some seconds for example).**
+
+nsideration, and the same approach of a generic error message can be applied regarding the case in which the user exists. 
+ The objective is to prevent the creation of a discrepancy factor , allowing an attacker to mount a user enumeration action against the application. 
+ It is interesting to note that the business logic itself can bring a discrepancy factor related to the processing time taken. Indeed, depending on the implementation, the processing time can be significantly different according to the case (success vs failure) allowing an attacker to mount a time-based attack (delta of some seconds for example). 
+ Example using pseudo-code for a login feature: 
+ 
+ First implementation using the "quick exit" approach 
+ 
+ IF USER_EXISTS(username) THEN
+ password_hash=HASH(password)
+ IS_VALID=LOOKUP_CREDENTIALS_IN_STORE(username, password_hash)
+ IF NOT IS_VALID THEN
+ RETURN Error("Invalid Username or Password!")
+ ENDIF
+ELSE
+ RETURN Error("Invalid Username or Password!")
+ENDIF
+ 
+ It can be clearly seen that i
+
+- *Disproof:* Refuted when success and failure paths take the same time within measurement noise so no time delta distinguishes them. Settle it by timing repeated valid and invalid requests and comparing distributions; if the processing times overlap and no consistent delta of seconds appears, the timing oracle is absent.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [microsoft.com](https://www.microsoft.com/en-us/security/blog/2026/09/02/impersonating-it-support-threat-actors-turn-remote-session-into-enterprise-wide-access/)
+
+**While this code is careful to avoid SQL Injection, the function does not confirm the user sending the query is authorized to do so.**
+
+obalDbHandle) or die("Could not open Database".$dbName); 
+ //Use a prepared statement to avoid CWE-89 
+ $preparedStatement = $globalDbHandle->prepare('SELECT * FROM employees WHERE name = :name'); $preparedStatement->execute(array(':name' => $name)); return $preparedStatement->fetchAll(); } 
+ /.../ 
+ 
+ $employeeRecord = runEmployeeQuery('EmployeeDB',$_GET['EmployeeName']); 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ While this code is careful to avoid SQL Injection, the function does not confirm the user sending the query is authorized to do so. An attacker may be able to obtain sensitive employee information from the database. 
+ 
+ 
+ 
+ 
+ 
+ 
+ Example 2 
+ 
+ 
+ The following program could be part of a bulletin board system that allows users to send private messages to each other. This program intends to authenticate the user before deciding whether a private message should be displayed. Assume that LookupMessageObject() ensures that the $id
+
+- *Disproof:* Refuted when the function checks the calling user's identity against the requested employee record before returning it, or when an unauthorized caller receives an empty or denied result. Settle it by calling the function as a different authenticated user for the same EmployeeName and comparing the result; if the record is withheld, the missing-authorization flaw is not present.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/862.html); [portswigger.net](https://portswigger.net/web-security/access-control)
+
 **On MSSQL a single injected UNION SELECT over information_schema.columns hands back the schema, table and column names of the current database at once, and on error-based vectors every selected expression has to carry an alias or the query will not come back.**
 
 On MSSQL a single injected UNION SELECT over information_schema.columns hands back the schema, table and column names of the current database at once, and on error-based vectors every selected expression has to carry an alias or the query will not come back.
@@ -349,6 +442,13 @@ HackTricks reference: MSSQL Injection (pentesting-web/sql-injection/mssql-inject
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**A SQLi finding is only validated when one variable changes and the response difference is reproducible and explainable by query logic.**
+
+For each candidate field, replay the true/false pair three times with all other parameters identical and diff status code, headers and body. Then confirm the difference is attributable to SQL by making it depend on a known condition (e.g. flipping a comparison reverses the outcome). Record raw request/response pairs as the validation artifact.
+
+- *Disproof:* If the difference is non-deterministic, cache- or session-driven, or does not reverse when the condition is inverted, it is not a validated SQLi.
+- *Evidence:* high_confidence — [owasp.org](https://owasp.org/www-project-web-security-testing-guide/stable/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection.html); [portswigger.net](https://portswigger.net/web-security/sql-injection); [raw.githubusercontent.com](https://raw.githubusercontent.com/OWASP/wstg/v4.2/document/4-Web_Application_Security_Testing/07-Input_Validation_Testing/05-Testing_for_SQL_Injection.md)
 
 **A boolean or time differential found while several parameters are being varied at once is not attributable to any of them, so the finding is only valid once the same differential reproduces with exactly one variable changed.**
 
@@ -364,6 +464,13 @@ Full-text search changes the payload vocabulary entirely, and testers who carry 
 - *Disproof:* The claim is false when the value is quoted or escaped before reaching the operator's parser - a driver or API that treats the operand as an opaque string and escapes the operator's metacharacters removes the grammar surface entirely, in which case the standard payload is again the right one. It is also false as a claim of vulnerability: the mere existence of a rich query language in a search box is not a finding, and FTS5's own syntax is deliberately non-SQL, so a payload that changes match results is a search-behaviour quirk rather than SQL injection. The finding needs the grammar surface to reach a SQL-executing construct - for example an FTS expression that a trigger, a view, or an auxiliary function expands into further SQL - and that chain has to be demonstrated.
 - *Evidence:* high_confidence — [postgresql.org](https://www.postgresql.org/docs/current/sql-syntax-lexical.html); [sqlite.org](https://sqlite.org/fts5.html)
 
+**A second-order SQL injection is confirmed when attacker-controlled data is safely stored after one query and later reaches a second, differently-constructed query where it is concatenated unescaped, producing an injection only on the second access.**
+
+Second-order injection is the hardest to catch because the injection does not fire on the input request. An attacker submits a value that is stored verbatim - for example in a registration or comment field that passes a binding at insert time - then triggers a later request that embeds that same value into a second query built by string concatenation, so the stored text executes. The distinguishing test is to capture the stored value at the point it is inserted, then replay it through the second query in isolation: if the payload executes on replay but was inert in the insert, the finding is a second-order injection. The finding is only valid if the same value reproduces in a fresh session, because database caching, NULL handling, and framework quoting can silently neutralise the first transmission.
+
+- *Disproof:* The claim is false when the second query also binds the value or applies escaping at the point of use, because then the stored data never becomes statement text. It is also false when the stored value is not actually read by the second query, or when any transformation (escaping, type casting, query rewriting) applied to the value at read time neutralises the payload.
+- *Evidence:* high_confidence — [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection)
+
 **A verbose database error that echoes the constructed query turns blind injection visible and independently confirms the injection point's context.**
 
 Inject a single quote and inspect status, body, and any JS/HTML comment for driver error text. If the response quotes your input inside a reconstructed statement, note whether the context is quoted or unquoted, then craft a payload that returns data directly through the error channel (e.g. CAST-based conversion errors). Treat absence of such leakage as a signal to use blind techniques.
@@ -375,12 +482,26 @@ Inject a single quote and inspect status, body, and any JS/HTML comment for driv
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
+**A request that returns a database error echoing the caller's own input, on a code path that passes that input as a bound parameter, is a verbose-error disclosure and not SQL injection - the value never entered the statement text.**
+
+Django's rule for its own escape hatch is the reference: every time you use raw SQL you should properly escape any parameters that the user can control by using params, in order to protect against SQL injection attacks. Parameterisation works by separating statement text from values - SQLite's documentation of the mechanism is that a variable or parameter token specifies a placeholder in the expression for a value that is filled in at runtime through the bind interface. So when you see your payload come back inside a database error, the question is not 'did my quote break out' but 'did my bytes become part of the statement'. If the driver bound the value, the quote is inert data, the error is about a type or constraint rather than a syntax error at your quote position, and the finding is verbose errors. The field tell is the error class: a syntax error adjacent to your injected token means the token was concatenated; a constraint or type error mentioning the whole value means it was bound and echoed.
+
+- *Disproof:* The claim is false when the same request also produces a behaviour change with the quote removed - a boolean differential, a time delta, or an OAST callback - because then the value is reaching the statement text by some other route even if this particular call site is parameterised. Parameterisation is per call site, and applications routinely have a safe read path and an unsafe report, export, or search path on the same endpoint. It is also false when the framework's own string escaping is being relied on rather than binding: a helper that quotes and doubles the value correctly still yields a value that will break the moment a second, unescaped layer concatenates it, so the presence of quotes in the output is not evidence of safety at the statement level.
+- *Evidence:* high_confidence — [docs.djangoproject.com](https://docs.djangoproject.com/en/5.0/topics/db/sql/); [portswigger.net](https://portswigger.net/web-security/sql-injection); [sqlite.org](https://sqlite.org/lang_expr.html)
+
 **Under a properly parameterized ORM/HQL query, quote and comment payloads are matched as literal data, so their failure to inject is a true negative, not a missed bug.**
 
 Confirm the endpoint routes through the ORM's bound-parameter API rather than concatenated HQL or native SQL. If so, payloads like tom' or '1'='1 are searched for verbatim and produce zero rows or a type error - expected behaviour. Only reclassify as a finding when the ORM layer itself is version-vulnerable or the developer bypassed binding with string concatenation.
 
 - *Disproof:* If the ORM library has a known injection CVE for the deployed version, or raw concatenated queries appear in the code path, the negative result is invalid.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/89.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/OWASP/wstg/master/document/4-Web_Application_Security_Testing/07-Injection/05.7-ORM_Injection.md)
+
+**A 500 or generic error page triggered by malformed input alone is not SQLi evidence; many apps error identically for any invalid value.**
+
+Do not file a finding because a quote or a stray character returned 500. Establish a baseline with clearly invalid input such as a string where a number is expected, and check whether that also 500s. Only when a structurally valid injected condition changes behaviour while ordinary invalid input does not should the endpoint be treated as injectable.
+
+- *Disproof:* If plain type-mismatch input produces the identical 500 response with no SQL-specific text, the 500 is an input-validation artefact, not SQLi.
+- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/sql-injection); [raw.githubusercontent.com](https://raw.githubusercontent.com/OWASP/wstg/master/document/4-Web_Application_Security_Testing/07-Injection/05-SQL_Injection.md)
 
 **A dollar-quoted string in PostgreSQL is a closed literal that ignores backslashes and dollar signs, so a payload containing $tag$ delimiters only becomes dangerous if the attacker can supply the tag the application's own quoting chose.**
 
@@ -392,6 +513,20 @@ PostgreSQL offers a second string form that defeats most of the payloads testers
 ## 6. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
+
+**WAFs that normalize, case-filter or over-clean requests can be bypassed by comment-splitting, mixed case, encoding and parameter pollution.**
+
+When a clean payload is blocked but the endpoint is otherwise injectable, try un/**/ion se/**/lect, UnIoN SeLeCt, inline MySQL comments /*!50000UNION*/, percent-encoding of keywords, XML entity escapes, and splitting the payload across duplicated or separate parameters. Compare which variant reaches the DB by observing boolean differential behaviour rather than the WAF's verdict.
+
+- *Disproof:* If every encoded, case-varied and split variant is rejected identically and no differential response appears, the block is likely enforced downstream of the WAF, not by it.
+- *Evidence:* high_confidence — [community.owasp.org](https://community.owasp.org/attacks/SQL_Injection_Bypassing_WAF); [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection)
+
+**A SQL injection in an authentication query can bypass login entirely, including two-factor authentication, by changing the logic so a true condition is always returned.**
+
+Authentication bypass via SQLi is the classic 'always true' login. When a login query concatenates the submitted username and password into a WHERE clause, an input such as admin' -- in the username field can comment out the password check and return a row, so the application treats the request as authenticated. The same shape defeats two-factor authentication when the second factor is validated in a second query or the same query that is already injectable. The finding is strongest when the application sets a session or returns an authenticated view without any password verification, and it is often combined with a UNION or error-based probe to extract a valid username when the field only reveals whether the query succeeded.
+
+- *Disproof:* The claim is refuted when the application re-queries the database with the username and password as distinct bound parameters, or when a second, independent verification step (password hash comparison, TOTP check) is performed outside the injectable statement. A login that returns the raw SQL error instead of an authenticated page does not demonstrate bypass.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/89.html); [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection/blind)
 
 **HTTP parameter pollution lets an attacker bypass a web application firewall or input filter by encoding separators or distributing the injection across multiple parameters, so the same value never reaches the filter.**
 

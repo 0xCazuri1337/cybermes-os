@@ -1,6 +1,6 @@
 # Methodology — Race Conditions / TOCTOU
 
-> Derived from 23 verified items. Regenerate with `python -m wks.methodgen --class race --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 32 verified items. Regenerate with `python -m wks.methodgen --class race --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Server-side state is read and acted upon non-atomically, so concurrent requests observe a check result that another request has already invalidated.
 
@@ -60,6 +60,13 @@ TOCTOU is the shape most worth hunting because it survives the fixes that close 
 - *Disproof:* Refuted when the act re-reads and re-validates rather than using the earlier value, so a change between check and act causes refusal instead of success; when the pair is genuinely atomic at the storage layer, as a compare-and-swap or a conditional write; when the resource being acted on is not attacker-influenceable between the two operations.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
+**** A payment / refund endpoint that stores the `Idempotency-Key` result but does not bind it to the request body hash lets a retry with the same key and a different amount/endpoint replay overwrite or double-charge instead of returning the original cached result or a 409.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: R1 — Idempotency-Key not bound to request body (key reuse with different payload double-executes)
+
+- *Disproof:* ** If the same key with a different body always yields 409 (or the original cached result with no second ledger entry), and concurrent same-key calls produce exactly one committed debit, there is no idempotency-key binding gap.
+- *Evidence:* high_confidence — [aniljaiswal.com](https://aniljaiswal.com/blog/idempotency-keys-payment-apis); [coreinnovate.co](https://coreinnovate.co/blog/building-idempotent-payment-apis); [factlen.com](https://factlen.com/news/how-client-generated-idempotency-keys-and-atomic-locks-prevent-duplicate-api-deb-36899-def33bcb)
+
 **Fire a fixed 20-30 request parallel burst on one gate rather than a naive two-request race, to absorb server-side jitter.**
 
 Burp Repeater: 20 tabs of the same request, Send group in parallel. HTTP/1 uses last-byte synchronisation; HTTP/2 uses the single-packet attack. Turbo Intruder: engine=Engine.BURP2, concurrentConnections=1, queue 20 copies with gate='1', then engine.openGate('1'). The window is often milliseconds and unpredictable, so the big burst is for discovery; two requests usually suffice to prove impact.
@@ -74,19 +81,19 @@ The window is often milliseconds and unpredictable, so the big burst is for disc
 - *Disproof:* If 20 parallel calls return the same outcome count as one sequential call, the requests never overlapped and the window was missed.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/362.html); [portswigger.net](https://portswigger.net/web-security/logic-flaws)
 
+**** A single-use code / referral endpoint behind GraphQL that batches N operations per HTTP request checks “already used” per operation within the same request but commits only at end-of-request, so N aliased operations inside one batch all pass the check and commit multiple redemptions.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: R3 — GraphQL-batch race on single-use codes (multi-operation single-request bypass of per-request atomicity)
+
+- *Disproof:* ** If a batch of N fields redeeming the same code results in exactly one success and N-1 “already used” errors (verified by a follow-up account read), there is no batch race.
+- *Evidence:* high_confidence — [github.com](https://github.com/ethicalrohitt/hackerone-reports/blob/main/TOPRACECONDITION.md); [www.assumed-breach.com](https://www.assumed-breach.com/blog/graphql-authz); [zeriflow.com](https://zeriflow.com/blog/race-condition-web-security-guide)
+
 **Two concurrent read-modify-writes on a balance or quantity field let one thread's write silently clobber the other's, producing last-writer-wins drift.**
 
 POST /api/wallet/transfer and POST /api/account/balance both read balance then write balance-amount with no row lock. Fire 20 concurrent transfers of 10 from a 100 balance: the balance check passes 10 times, each write is balance = <stale read> - 10, and the final balance reflects only the last thread's subtraction. Audit this wherever a numeric field is read in one statement and written in another - balance, stock, seats_left, quota, credit.
 
 - *Disproof:* If 10 concurrent 10-unit debits from 100 leave exactly 0, the debit is atomic (single UPDATE ... SET x = x - 10 WHERE x >= 10) and no lost update occurred.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
-
-**A race is exploitable only where state is checked, acted on, then persisted in a separate step, and the limit is app logic rather than a DB constraint.**
-
-The precondition that makes a race a race: the server passes through a sub-state where the code still looks unused - a promo unused, a coupon unexpired, a token unconsumed. Same shape for gift cards, CAPTCHA solutions, brute-force counters, stock and reservation slots, and any POST /api/queue|exports|payouts with no server-enforced idempotency token. If check and write run in one transaction or a UNIQUE index on redemptions rejects the second insert, there is no sub-state and no window.
-
-- *Disproof:* If check and write run in one transaction or a UNIQUE index on redemptions rejects the second insert, there is no sub-state and no window.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
 **A race condition (CWE-362) is a code sequence requiring temporary exclusive access to a shared resource while a timing window exists in which another concurrent code sequence can modify it.**
 
@@ -98,6 +105,13 @@ CWE-362 defines the general defect: a concurrent code sequence requires temporar
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
+
+**A race condition validation is proven when multiple threads interact with the same data at the same time and cause unintended behavior, because the collision happens inside the race window.**
+
+Test procedure: record the data result for a single-threaded operation as the baseline, then run concurrent operations on the same data and compare the result against the baseline and against a locked operation as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Unintended data results from concurrent operations that differ from the baseline prove the thread collision.
+
+- *Disproof:* Refuted when concurrent operations return the same result as the single-threaded baseline and match the locked control, so no race occurred. The distinguishing check is the concurrent result versus the baseline.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/366.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
 **Prove the race by breaking an invariant single-threaded use cannot reach: negative balance, two votes from one account, more items shipped than paid for.**
 
@@ -113,12 +127,18 @@ Record GET /api/cart first (uses_remaining=0). Fire 20 parallel POST /api/redeem
 - *Disproof:* If the counter incremented once per success (20 increments for 20 successes), the limit was enforced atomically and no race occurred.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
-## False-positive rejection
+## 5. False-positive rejection
 
-_No verified fp_rule items yet._ Derived from evidence only, so this section is empty rather than plausible.
+_The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
+**Reject the finding if your requests were serialised by tooling or if you measured a CDN/cache instead of the application.**
 
-## 5. Known bypasses
+Check two killers: your HTTP/1.1 client reused one keep-alive socket or the proxy capped concurrency, so nothing overlapped (parallel latency should be near sequential, not N times slower). Second, you hit an edge cache, not the origin - API8:2023 notes discrepancies across the server chain cause desync. Put a unique nonce in each request and confirm all 20 appear in responses from the same origin with distinct upstream timings.
+
+- *Disproof:* If per-request nonces all come back from the origin with distinct timings, the requests did overlap in the app and the cache theory is dead.
+- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/)
+
+## 6. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
 
@@ -143,7 +163,7 @@ Two bypass shapes. (1) Order of operations: the handler validates the invite/res
 - *Disproof:* If the second request with the identical key returns the original stored response and only one token.used_at row exists, consumption was atomic and the key is enforced per operation.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
-## 6. Chaining
+## 7. Chaining
 
 _How this class escalates when combined with others. Each step is anchored to a promoted item._
 
@@ -161,7 +181,7 @@ Prove the primitive alone first (one promo used 10 times), then quantify the pay
 - *Disproof:* If the 20 raced checkouts all charged the undiscounted total and the promo ledger shows a single redemption, the race produced no financial gain and the chain does not hold.
 - *Evidence:* high_confidence — [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
-## 7. Impact
+## 8. Impact
 
 _What is actually demonstrable, and what to stop claiming._
 
@@ -171,11 +191,6 @@ Grade by the gated resource: balance/transfer = direct financial loss; stock or 
 
 - *Disproof:* If the raced action caused no money, stock or control bypass and downstream records match normal single-use behaviour, the demonstrated impact is negligible.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/)
-
-## Coverage gap
-
-These stages have no verified evidence and are therefore absent above: False-positive rejection.
-A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---
 

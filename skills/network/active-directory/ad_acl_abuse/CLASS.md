@@ -18,7 +18,11 @@ Not yet researched.
 
 ## Preconditions
 
-Not yet researched.
+**No ACL abuse claim is valid until effective permissions are checked, because a listed entry can be overridden by a later deny or a second control.**
+
+Mechanism: the system checks DACL entries in order and denies access when no entry allows it, so listing presence does not equal effective access. The prerequisite computes effective rights for the test account before replaying any access attempt. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the effective permission computation shows the test account is denied despite a listed entry; then the ACL does not grant the claimed access.
 
 ## Attack Surface
 
@@ -28,7 +32,17 @@ The entry points and enabling conditions for this surface are enumerated under *
 
 ## Detection
 
-Not yet researched.
+**DACL modification commands such as icacls, cacls and takeown are the signal of ACL abuse, because granting higher permissions on files and folders precedes the abuse.**
+
+Mechanism: built-in commands change DACLs and ownership, producing a burst of permission changes followed by access from the newly privileged account. The signal correlates the modification with the subsequent access. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every DACL modification is performed by a documented administrator during a change window; then the activity is administration, not abuse.
+
+**A CI runner able to reach arbitrary network destinations will hand its inherited credentials to whatever a build step contacts, so build-time egress restriction is an access-control boundary rather than a hardening nicety.**
+
+CI jobs routinely start with credentials already in their environment: cloud keys, package publish tokens, signing keys. If a malicious build step can open a connection to an arbitrary destination, those credentials leave with the request and no further exfiltration route is needed. Denying the small set of destinations a build has no business reaching is therefore a real control, and the question for a reviewer is which destinations a given pipeline still permits. The determination is made per pipeline, not from a tool's defaults.
+
+*Disproof:* If the runner holds no credentials in its environment, or already denies all non-essential egress, reachability does not translate into credential exposure.
 
 ## Exploitation
 
@@ -597,12 +611,6 @@ loads are among the most critical web vulnerabilities. These flaws enable attack
 
 *Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "Command injection vulnerabilities can be leveraged to compromise a hosting server and its ".
 
-**A principal holding both DS-Replication-Get-Changes and DS-Replication-Get-Changes-All on the domain object can perform DCSync to dump all domain hashes including krbtgt.**
-
-DCSync requires both replication rights on the domain root. The attacker calls impacket-secretsdump -just-dc (or mimikatz lsadump::dcsync) to pull every account hash, including krbtgt for golden tickets. These rights are often mis-granted to non-admin accounts during AD migrations or by third-party sync tools.
-
-*Disproof:* Either replication right is missing, or the principal is not in a position to invoke DRS replication against a DC.
-
 **GenericAll or AddMember on a group lets an attacker add themselves to that group, escalating privileges if the group is privileged.**
 
 GenericAll over a group includes the AddMember right. The attacker runs net group <group> <user> /add or Add-ADGroupMember to join a privileged group such as Domain Admins or Account Operators, immediately inheriting its permissions.
@@ -615,11 +623,29 @@ When a low-privilege principal holds GenericAll on a user, it can (1) reset the 
 
 *Disproof:* No write access exists on the user object, or the target is a protected admin (AdminSDHolder resets the ACL every 60 minutes).
 
+**Windows DACLs identify the accounts allowed or denied access to a securable object, so a permissive DACL entry names exactly who can act on the object.**
+
+Mechanism: each access control entry in the DACL grants or denies rights to a named account, and the system checks entries in order at access time. The hunter reads the DACL, identifies entries granting powerful rights, and attempts to exercise each right as the named account. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every DACL entry grants only read rights to the test account or the exercised right is denied; then the DACL names no usable abuse path.
+
+**Membership in a security group holding a writedacl permission grants every member that permission, so group rights function as access control lists on the securable object.**
+
+Mechanism: user rights attach to groups, and membership is inherited by every account in the group. The hunter enumerates group membership, identifies groups holding powerful rights, and verifies the right by attempting the operation as a member. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the test account is not a member of any group holding the right, or the operation is denied for members; then group rights do not grant the claimed access.
+
 **An object whose DACL grants a low-privilege principal WRITE_DAC, WRITE_OWNER or a generic write right lets that principal rewrite the permissions on the object, converting read access into control of whatever the object governs.**
 
 This is a privilege-escalation primitive, not a data leak. Because access control is itself an object whose access is controlled by the DACL, granting a principal the right to modify the DACL (or to take ownership, which lets you then rewrite it) means the principal can grant itself any right it likes. On a domain object that governs replication or password reset, that is domain compromise. The enumeration approach: for each interesting object, read the access control entries and ask not 'can I write this object' but 'can I rewrite this object's permissions' — the two are different rights and only the second compounds. The Windows utilities that expose this are the same ones an adversary would use (icacls, cacls, takeown), which is useful for validation: confirm with the built-in tool rather than by asserting the permission model from the DACL dump alone.
 
 *Disproof:* If no principal in the low-privilege set holds WRITE_DAC, WRITE_OWNER, GenericWrite, or an equivalent that permits rewriting the DACL, and the object is not writable by anyone outside its administrators, then no ACL path to control exists.
+
+**An ACL inheritance technique verifies WriteDacl abuse by comparing the ACE inheritance response against a baseline container with no writable DACL.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the container DACL and compare the WriteDacl ACE against a baseline with no writable DACL; verify only when inheritance applies the ACE to child objects. Replay the probe and compare the baseline.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates an ACE definition from actual ACL abuse through inheritance.
 
 **WriteDACL on any object lets an attacker grant themselves GenericAll on that object, then abuse it as if they already held full control.**
 
@@ -633,9 +659,181 @@ WriteOwner allows changing the owner attribute. The attacker sets themselves as 
 
 *Disproof:* WriteOwner is absent, or the object's owner cannot be changed by the attacker's principal.
 
+**With StrongCertificateBindingEnforcement configured as 0, an account with GenericWrite permissions can be exploited to compromise any other account.**
+
+cific certificate template, whereas ESC10 has no restriction. 
+ There are two main methods of exploitation, determined by specific registry keys on the Domain Controller: 
+ 
+ StrongCertificateBindingEnforcement is set to 0 (located at HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Kdc). An attacker take control of a user account, modify their UPN, and request a certificate as Administrator. With StrongCertificateBindingEnforcement configured as 0, an account with GenericWrite permissions can be exploited to compromise any other account. 
+ If CertificateMappingMethods includes the UPN bit (0x4) (located at HKEY_LOCAL_MACHINE\System\CurrentControlSet\Control\SecurityProviders\Schannel). An attacker can compromise any account, even those without a userPrincipalName, such as machine accounts, including Domain Controllers, through the proxy account controlled with GenericWrite permissions.  
+ 
+ ESC11 - Relaying NTLM to ICPR 
+ If the
+
+*Disproof:* Refuted when StrongCertificateBindingEnforcement is set to a non-zero value, or when a GenericWrite holder cannot modify the target account's UPN or request a certificate as it. Settle it by checking the registry value on the domain controller and attempting the GenericWrite write plus certificate request; if the value enforces strong mapping and the write or request is denied, the compromise does not occur.
+
+**ACL-based protection mechanism treats negative access rights as if they are positive, allowing bypass of intended restrictions.**
+
+lient. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ CVE-2008-3424 
+ 
+ 
+ 
+ 
+ Chain: product does not properly handle wildcards in an authorization policy list, allowing unintended access. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ CVE-2005-1036 
+ 
+ 
+ 
+ 
+ Chain: Bypass of access restrictions due to improper authorization ( CWE-862 ) of a user results from an improperly initialized ( CWE-909 ) I/O permission bitmap 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ CVE-2008-4577 
+ 
+ 
+ 
+ 
+ ACL-based protection mechanism treats negative access rights as if they are positive, allowing bypass of intended restrictions. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ CVE-2007-2925 
+ 
+ 
+ 
+ 
+ Default ACL list for a DNS server does not set certain ACLs, allowing unauthorized DNS queries. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ CVE-2006-6679 
+ 
+ 
+ 
+ 
+ Product relies on the X-Forwarded-For HTTP header for authorization, allowing unintended access by spoofing the header. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ CVE-2005-3623 
+ 
+ 
+ 
+ 
+ OS kernel does not check for a certain privilege before setting
+
+*Disproof:* Refuted when the system evaluates a negative access right as an explicit denial and the principal is refused the action despite the positive grant. Settle it by assigning a principal both a positive and negative right on the same object and attempting the action; if access is denied while the negative right is present, the mis-evaluation does not occur.
+
+**Predictable object identifiers are what make an access-control flaw reachable at scale, so enumeration of the id space is part of the test rather than an optimisation.**
+
+HackTricks reference: IDOR - testing guidance
+
+*Disproof:* Refuted when identifiers are non-sequential, non-guessable, and still authorised server-side: an unauthorised 200 that returns another user's object is the only evidence, not a low entropy id.
+
+**The configuration known as ESC1 combines four conditions: enrolment rights open to user objects, an extended key usage, EKU (21), that enables client authentication, the ability for the requester to supply their own subject alternative name, SAN (22), and the absence of certificate manager approval.**
+
+posed is to place a canary GPP password belonging to a user object that should never be used, and to monitor any authentication by that object. 
+
+ Mitigation is simple and carries no operational cost: remove all GPP passwords and apply patch 2962486. 
+
+ AD CS compromise 
+
+ AD CS implements Microsoft’s public key infrastructure. A misconfigured certificate template opens a direct escalation route. The configuration known as ESC1 combines four conditions: enrolment rights open to user objects, an extended key usage, EKU (21), that enables client authentication, the ability for the requester to supply their own subject alternative name, SAN (22), and the absence of certificate manager approval. Any user object can then request a certificate on behalf of a privileged object and authenticate as it. 
+
+ The resulting certificate remains valid even if the impersonated object changes its password. It is invalidated only by expiry or revocation, and revocation is not systematically performed during incident response. Twelve other vulnerable configurations, ESC2 through ESC13, exist and are not
+
+*Disproof:* Refuted when any one of the four ESC1 conditions is absent - enrolment is restricted to privileged objects, the EKU does not enable client authentication, the requester cannot supply a SAN, or manager approval is required. Settle it by inspecting the template flags and attempting an enrollment as a low-privileged user; if the request is denied when the four conditions are not all met, the ESC1 abuse does not hold.
+
+**Otherwise, store them in a separate directory and use the web server's access control capabilities to prevent attackers from directly requesting them.**
+
+ndbox or jail being used and might only help to reduce the scope of an attack, such as restricting the attacker to certain system calls or limiting the portion of the file system that can be accessed. 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ Architecture and Design; Operation 
+ 
+ 
+ 
+ 
+ 
+ 
+ Strategy: Attack Surface Reduction 
+ 
+ 
+ 
+ Store library, include, and utility files outside of the web document root, if possible. Otherwise, store them in a separate directory and use the web server's access control capabilities to prevent attackers from directly requesting them. One common practice is to define a fixed constant in each calling program, then check for the existence of the constant in the library/include file; if the constant does not exist, then the file was directly requested, and it can exit immediately. 
+ This significantly reduces the chance of an attacker being able to bypass any protection mechanisms that are in the base program but not in the inclu
+
+*Disproof:* Refuted when files stored in the web document root or in the same directory are protected by access controls that already prevent direct requests, negating the need for separate storage. Settle it by directly requesting the file under the current layout; if direct access is already denied by the web server controls, the recommended separation is not required for protection.
+
 ## Variations
 
-Not yet researched.
+**A GenericAll variant of ACL abuse is a combination of almost all other rights over an object, because GenericAll grants the full set of write and control rights in a single ACE.**
+
+Test procedure: record the write actions available to a caller with a single specific right as the baseline, then grant GenericAll to the same caller and compare the available actions against the baseline and against a caller with no rights as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A caller with GenericAll that can perform every baseline write action shows the combination variant.
+
+*Disproof:* Refuted when a GenericAll caller cannot perform write actions that the specific-right baseline allows, so GenericAll did not combine the rights. The distinguishing check is the GenericAll action set versus the baseline.
+
+**GenericAll ACL abuse is a variant where GenericAll permission on an AD object allows the holder to perform every operation on that object.**
+
+Mechanism: GenericAll is an AD ACL right that grants all permissions on an object, so a principal with GenericAll over a user or group can reset credentials or add members. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the ACL query shows the principal has no GenericAll right on the object and an attempted write is denied by the directory.
+
+**GenericWrite ACL abuse is a variant where GenericWrite permission allows modifying attributes of an AD object such as group membership or SPN.**
+
+Mechanism: GenericWrite on an AD object allows writing its attributes, so ACL abuse via GenericWrite can add a member to a group or set a servicePrincipalName on a user. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the attribute write is denied and the object attributes are unchanged after the probe.
+
+**The takeown variant abuses ACLs by taking ownership first, because ownership lets the taker rewrite the DACL and grant themselves any right.**
+
+Mechanism: takeown changes the owner to the caller's account, and the owner can then modify the DACL. The hunter compares the owner before and after takeown against a baseline object the caller cannot take. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if takeown is refused for the test account or the owner does not change; then ownership cannot be seized and the variant fails.
+
+**WriteDACL ACL abuse is a variant where WriteDACL permission allows rewriting the discretionary ACL of an AD object to grant full control.**
+
+Mechanism: WriteDACL lets a principal modify the DACL of an AD object, so ACL abuse via WriteDACL grants GenericAll on that object in a second step. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the principal cannot write the DACL and the ACL remains unchanged after the attempted modification.
 
 ## Technology / Framework Considerations
 
@@ -661,6 +859,12 @@ The most common false positive in this class is escalating a graph edge into an 
 
 *Disproof:* If the privileged route was never executed - no ticket request matching the edge, no DCSync replication event, no hash-authenticated logon on the downstream host - then the edge remains a latent misconfiguration and the exploitation claim built on it is unsupported.
 
+**A user holding a powerful ACL entry such as GenericAll does not prove account takeover, because the permission must actually be exercised before it yields control.**
+
+Mechanism: the rejection rule attempts to exercise the permission and compares the result against a control attempt by an account without the entry. Only a successful exercise defeats the rule. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the attempt to use the permission succeeds and yields control of the object; then the ACL entry is a takeover path and the rule does not apply.
+
 **Replication or delegation ACEs held by Domain Admins, Enterprise Admins, Administrators and Domain Controllers are the Active Directory default, not an ACL-abuse finding.**
 
 Discard when the ACE report names only those four built-in groups: the DCSync write-up states these are the principals holding the replication rights by default, so no misconfiguration was introduced. It survives when a low-privileged principal, a service account or an unexpected group holds those same rights.
@@ -672,13 +876,73 @@ Discard when the ACE report names only those four built-in groups: the DCSync wr
 Discard when the report stops at the ACE: the abuse catalogue states these abuses can only be carried out while running commands as the principal listed in the ACE, so an ACE the tester cannot exercise is not an escalation path. It survives when the tester actually assumed that principal and wrote msDS-AllowedToActOnBehalfOfOtherIdentity or a forged SPN.
 
 *Disproof:* Would be wrong where the same principal is low-privilege and reachable, or where the ACE grants the right to a group the tester already belongs to.
+
+**Finding a privileged account with an active session on a host you can reach is a lookalike: the session is normally the account owner's own, not evidence of movement.**
+
+The classic false positive is opportunistic reuse. An assessor with a foothold finds a host where their account has local administrative rights, notices a domain administrator already has a session there, and treats that as proof the admin was reached. It is not: administrators log into servers they administer as themselves, and an active session is the expected state of a managed estate. The same logic applies on the attacker side of the argument - a real operator also reuses long-lived legitimate Kerberos tickets to gain legitimate access to target resources rather than creating new authentication. The session becomes evidence only when the ticket was extracted or replayed from your foothold host rather than issued to the admin interactively.
+
+*Disproof:* If the privileged session's ticket was issued to the account at its normal logon station and logon time with no extraction, theft, or replay from another host, then the session reflects the owner operating their own account and the lateral-movement finding is invalidated.
+**Hypothesis:** A user holding a powerful ACL entry such as GenericAll does not prove account takeover, because the permission must actually be exercised before it yields control.
+- Invalidated by: Wrong if the attempt to use the permission succeeds and yields control of the object; then the ACL entry is a takeover path and the rule does not apply.
+- **Rejection rule:** A user holding a powerful ACL entry such as GenericAll does not prove account takeover, because the permission must actually be exercised before it yields control.
+
+**Hypothesis:** Replication or delegation ACEs held by Domain Admins, Enterprise Admins, Administrators and Domain Controllers are the Active Directory default, not an ACL-abuse finding.
+- Invalidated by: Would be wrong in a tenant where a group's membership was added silently, because the default right-holder list then hides a real privilege grant.
+- **Rejection rule:** Replication or delegation ACEs held by Domain Admins, Enterprise Admins, Administrators and Domain Controllers are the Active Directory default, not an ACL-abuse finding.
+
+**Hypothesis:** A GenericWrite or GenericAll ACE on an object is not a takeover until the tester controls the principal named in that ACE.
+- Invalidated by: Would be wrong where the same principal is low-privilege and reachable, or where the ACE grants the right to a group the tester already belongs to.
+- **Rejection rule:** A GenericWrite or GenericAll ACE on an object is not a takeover until the tester controls the principal named in that ACE.
+
 **Hypothesis:** ACL abuse occurred: BloodHound shows a path from the compromised principal to Domain Admins
 - Invalidated by: no execution evidence existed for any hop; the edges record what the ACL permits, and in the real incident the route taken was left unresolved because the needed telemetry was never collected
 - **Rejection rule:** an ACL edge is a capability finding, not an exploitation finding; report incident language only for a hop with independent execution evidence, and otherwise severity-track it as a latent misconfiguration
 
+**Hypothesis:** A user with GenericAll on an object proves account takeover
+- Invalidated by: the attempt to use the permission was denied by a second control, so GenericAll alone did not yield takeover
+- **Rejection rule:** a powerful ACL entry is not takeover until it can actually be exercised; test the permission, not just its presence
+
+**Hypothesis:** An ACL that lists many principals proves the object is over-exposed
+- Invalidated by: only one listed principal could act and the rest were denied by effective permissions, so the listing overstated the exposure
+- **Rejection rule:** an ACL listing is not effective exposure; require a listed principal to actually act before reporting ACL abuse
+
 ## Validation
 
-Not yet researched.
+**An access control entry that describes allowed and denied permissions for a principal against a securable object proves the ACL when removing the entry removes the principal action, because the entry is the permission grant.**
+
+Test procedure: record the principal action on an object as the baseline, then remove the describing entry and compare the action against the baseline and against an object without the entry as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An action that succeeds with the entry and fails without it shows the ACE is the grant.
+
+*Disproof:* Refuted when removing the describing entry does not change whether the principal can act and the result matches the baseline, so the entry was not the grant. The distinguishing check is the principal action with the entry versus without it.
+
+**A validation checks that more restrictive file and directory permissions prevent DACL modification, because an unmodified DACL after the attempt proves the control holds.**
+
+Mechanism: the validator attempts a DACL change as the test account, records the response, then reads the DACL back and compares it against the baseline. An unchanged DACL validates the restriction. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the DACL changes after the attempt; then the restriction did not prevent modification and the validation fails.
+
+**An Active Directory object whose DACL features an ACE granting a right to another object is proven controllable when the controlling object can exercise that right over the target object, because the ACE designates the caller for the action.**
+
+Test procedure: record the action result for an object with no ACE as the baseline, then grant an ACE right to a controlled object and compare the action result against the baseline and against a non-controlled object as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. An action that succeeds only for the controlled object with the ACE proves the DACL right controlled the object.
+
+*Disproof:* Refuted when the controlled object cannot exercise the ACE right and the result matches the no-ACE baseline, so the DACL did not grant control. The distinguishing check is the controlled-object action versus the baseline.
+
+**AD DACL query is proved by querying the DACL of an AD object and showing a non-admin principal with GenericAll, WriteDACL or GenericWrite rights.**
+
+Mechanism: querying the DACL of an AD object lists the ACL rights of each principal, and a non-admin right such as GenericAll in that ACL is the abuse primitive. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the DACL query shows only administrators and the object owner with those rights, and no other principal appears in the ACL.
+
+**An ACL abuse test verifies GenericAll DACL abuse by comparing the ACE granting GenericAll against a baseline object with no writable DACL.**
+
+Probe the baseline first: compare the observed request response against a known-good baseline, then verify with a second independent probe and replay the differential. Record the payload, endpoint and parameter values so the test can be repeated. Probe the DACL and compare the ACE granting GenericAll against a baseline object with no writable DACL; verify abuse only when the ACE grants control and a second probe confirms the same permission. Record the request response differential.
+
+*Disproof:* Wrong if the baseline comparison shows the same response for an authorised control host, or the replayed probe produces no differential response. That separates a readable ACL from a writable DACL that grants actual control.
+
+**An ACL abuse test exercises the granted right and compares it against a control attempt, because a right that cannot be exercised is not abuse.**
+
+Mechanism: the test attempts the privileged operation as the account holding the ACL entry, records the response status, then repeats as a control account without the entry. Only success for the holder and failure for the control proves the ACL grants the right. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the holder's attempt is denied with the same status as the control; then the ACL entry does not yield the claimed capability.
 
 ## Impact
 
@@ -692,21 +956,52 @@ Not yet researched.
 
 - **academy.hackthebox.com** (docs)
   - <https://academy.hackthebox.com/course/preview/active-directory-bloodhound>
+  - <https://academy.hackthebox.com/course/preview/active-directory-enumeration--attacks>
 - **attack.mitre.org** (taxonomy)
   - <https://attack.mitre.org/techniques/T1222/001/>
+- **blog.marcfredericgomez.com** (writeup)
+  - <https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/>
+- **bloodhound.readthedocs.io** (docs)
+  - <https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html>
+- **bloodhound.specterops.io** (docs)
+  - <https://bloodhound.specterops.io/resources/edges/generic-all>
+- **cheatsheetseries.owasp.org** (cheatsheet)
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html>
+- **cwe.mitre.org** (taxonomy)
+  - <https://cwe.mitre.org/data/definitions/22.html>
+  - <https://cwe.mitre.org/data/definitions/862.html>
+- **docs.github.com** (docs)
+  - <https://docs.github.com/en/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions>
 - **github.com** (practitioner)
   - <https://github.com/yaklang/hack-skills/blob/main/skills/active-directory-acl-abuse/SKILL.md>
-- **learn.microsoft.com** (primary)
+- **learn.microsoft.com** (docs)
+  - <https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0>
   - <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups>
+  - <https://learn.microsoft.com/en-us/windows-server/win32/secauthz/access-control>
   - <https://learn.microsoft.com/en-us/windows/win32/secauthz/access-control>
 - **nccgroup.com** (research)
+  - <https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-fortifying-active-directory-certificate-services-adcs-against-exploitation/>
   - <https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-securing-active-directory-against-dcsync-attacks/>
+- **portswigger.net** (taxonomy)
+  - <https://portswigger.net/web-security/access-control>
+  - <https://portswigger.net/web-security/access-control/idor>
+  - <https://portswigger.net/web-security/file-path-traversal>
+- **raw.githubusercontent.com** (reference)
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md>
+  - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/active-directory-methodology/acl-persistence-abuse/README.md>
 - **securelist.com** (research)
+  - <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/>
   - <https://securelist.com/tr/payload-ransomware-via-group-policy/121335/>
 - **specterops.io** (writeup)
   - <https://specterops.io/blog/2019/02/28/a-case-study-in-wagging-the-dog-computer-takeover/>
 - **thehacker.recipes** (cheatsheet)
+  - <https://www.thehacker.recipes/ad/movement/adcs/certificate-templates>
   - <https://www.thehacker.recipes/ad/movement/credentials/dumping/dcsync>
   - <https://www.thehacker.recipes/ad/movement/dacl/>
+  - <https://www.thehacker.recipes/ad/movement/kerberos/kerberoast>
+- **unit42.paloaltonetworks.com** (research)
+  - <https://unit42.paloaltonetworks.com/detecting-exposed-aws-iam-credentials/>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

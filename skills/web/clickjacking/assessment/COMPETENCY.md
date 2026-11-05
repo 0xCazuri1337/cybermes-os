@@ -1,6 +1,6 @@
 # Methodology — Clickjacking / UI Redressing
 
-> Derived from 11 verified items. Regenerate with `python -m wks.methodgen --class clickjacking --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 23 verified items. Regenerate with `python -m wks.methodgen --class clickjacking --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A foreign page can frame and overlay the target so the user's click means something they did not intend.
 
@@ -39,6 +39,27 @@ The payload shape is an unclosed attribute or CDATA-bearing tag, not an invisibl
 - *Disproof:* If the returned HTML has the injected attribute and tag balanced by the application's own sanitiser, so that no injected element becomes an ancestor of the page's real form, the technique does not work. Concretely: replay the payload and confirm the attacker `action` is not an ancestor-form target and that clicking the visible control submits to the application's own endpoint, with no request to the attacker's host.
 - *Evidence:* high_confidence — [github.blog](https://github.blog/engineering/platform-security/githubs-csp-journey/); [security.googleblog.com](https://security.googleblog.com/2011/05/website-security-for-webmasters.html)
 
+**Framing a login, password-reset or payment-confirmation page is the clickjacking case that causes loss, because the frame-buster, frame-ancestors and SameSite defences are built for embedded-page redress and the real impact comes from the user's action completing inside the active session.**
+
+The three named defences are all aimed at the embedded-page case: preventing the browser from loading the page in frame using the X-Frame-Options or Content Security Policy (frame-ancestors) HTTP headers; preventing session cookies from being included when the page is loaded in a frame using the SameSite cookie attribute; and implementing JavaScript in the page to attempt to prevent it being loaded in a frame, known as a frame-buster. A test that renders an innocuous page and reports the missing header is therefore low value, because the same finding on a state-changing confirmation is high value and the same absence is what makes it so. Procedure: take a page that performs a state change on a single click (password change, address update, transfer confirmation, MFA approval), render it inside a cross-origin overlay positioned over a decoy control, and confirm that a real click in the decoy region lands on the framed control while the victim's session is active. Report the framed page, not the site.
+
+- *Disproof:* The claim is wrong, and the framing is not a clickjacking finding, if the framed page performs no state change on click (a pure read or search page); the sensitive action requires re-authentication or a second factor that cannot be satisfied by the single overlaid click; the response denies framing outright through X-Frame-Options or a frame-ancestors directive that excludes the testing origin, which makes the overlay impossible; or the frame is same-origin with the attacker page, which is a scripting bug, not UI redress. Name the state change in the report or the item is a hardening note.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html); [securelist.com](https://securelist.com/vulnerabilities-and-exploits-in-q2-2026/121091/)
+
+**SVG filters can leak pixels across origins in violation of SOP. Using `feBlend`/`feComposite` as logic gates, an attacker iframe can process underlying page pixels (e.g., Google Docs text exfiltration PoC, $3,133.70 bounty) and drive a clickjacking chain even on pages that *allow* framing, or on non-frame targets via HTML injection where CSS is the only scriptless primitive. DIGEST has no SVG/filter or pixel-leak variant.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CJ-2. SVG-filter clickjacking — cross-origin pixel leakage via feBlend/feComposite (Rebane, BSides Tallinn Oct 2025)
+
+- *Disproof:* ** Place the SVG-filter PoC over the target. If the filter cannot read underlying pixels (no exfiltrated text / no logic-gate output) in current browsers, or `Intersection Observer v2` detection / framing headers block the overlay, the SVG variant does not reproduce.
+- *Evidence:* supported — [clickjacktest.com](https://clickjacktest.com/blog/double-clickjacking); [www.theregister.com](https://www.theregister.com/security/2025/12/05/novel-clickjacking-attack-relies-on-css-and-svg/2243317)
+
+**Per HTML spec, local frames inherit the origin of the creating document. An attacker can create a local frame that is treated as same-origin with a trusted page, bypassing origin-based content blockers / framing checks that extract origin from `src` alone. Distinct from DIGEST's SAMEORIGIN-intermediate-frame bypass (which needs a real same-origin intermediate page).**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: CJ-3. Local-frames inherited-origin bypass of content blockers (2025 research)
+
+- *Disproof:* ** Create a local frame via the trusted document and test whether blocker/policy checks treat it as the trusted origin. If the frame is treated as opaque/cross-origin (blocked or isolated) and cannot reach the parent DOM, the inherited-origin bypass does not reproduce.
+- *Evidence:* supported — [ar5iv.labs.arxiv.org](https://ar5iv.labs.arxiv.org/html/2506.00317); [www.theregister.com](https://www.theregister.com/security/2025/12/05/novel-clickjacking-attack-relies-on-css-and-svg/2243317)
+
 ## 4. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
@@ -67,6 +88,19 @@ Step 1, headers. `GET /target HTTP/1.1` with a valid session cookie, raw socket,
 ## 5. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+
+**Reject a clickjacking finding until it is distinguished from the adjacent behaviour this class also covers. "Framing a login, password-reset or payment-confirmation page is the clickjacking case that causes loss, because the frame-buster, frame-ancestors and SameSite defences are built for embedded-page redress and the real impact comes from the..." and "A clickjacking finding is validated only by a differential browser render showing a cross-origin frame actually loaded and a decoy click landing on a framed state-changing control, not by the absence of a frame-protective header." share a surface and a symptom, so a response that matches the first is not evidence for it while the second remains possible.**
+
+Hypothesis under test: Framing a login, password-reset or payment-confirmation page is the clickjacking case that causes loss, because the frame-buster, frame-ancestors and SameSite defences are built for embedded-page redress and the real impact comes from the...
+
+Adjacent behaviour that produces the same observable result: A clickjacking finding is validated only by a differential browser render showing a cross-origin frame actually loaded and a decoy click landing on a framed state-changing control, not by the absence of a frame-protective header.
+
+Why this is worth checking before reporting: both are recorded in this class as gated knowledge, so a tester who stops at the first match will report one of them. The two differ in what the server actually did with the input, and that difference is observable in the response rather than in the request.
+
+Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
+
+- *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "A clickjacking finding is validated only by a differential browser ren" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+- *Evidence:* high_confidence — [blog.cloudflare.com](https://blog.cloudflare.com/custom-headers-for-pages/); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Clickjacking_Defense_Cheat_Sheet.html)
 
 **This LOOKS like clickjacking (an iframe embeds an authenticated page) but is actually a benign same-origin embed, separated by the frame's document being same-origin with the embedding page.**
 

@@ -71,6 +71,24 @@ Real-Time Phishing Using Reverse Proxies ¶ Attackers use reverse-proxy phishing
 
 *Disproof:* If the second factor is a phishing-resistant authenticator that binds to the legitimate origin, the relayed request never produces an accepted assertion and no code or session reaches the operator.
 
+**OTP relayed by bot to attacker within validity window → session complete.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: AI-voice-cloned OTP bots live relay (2025)
+
+*Disproof:* Phishing-resistant factor bound to origin required; SMS/voice code alone never advances to authenticated.
+
+**Helpdesk reset removes victim factor and accepts attacker enrollment, no in-person/verified proof.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Helpdesk MFA reset via voice-clone / breached-data social engineering (2024-2025)
+
+*Disproof:* Reset requires out-of-band verified identity + callback to registered contact; MFA reset not available by phone alone.
+
+**SMS recovery code issued on ported SIM yields full account recovery bypassing passkey.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: OTP recovery fallback weaker than primary (2024-2025)
+
+*Disproof:* Recovery requires passkey/hardware key or device swap/SIM change signals block SMS channel (NIST SP 800-63B).
+
 ## Variations
 
 **A verification step that never rate-limits or locks out an account lets an attacker keep guessing the short one-time code until a valid value is accepted.**
@@ -90,6 +108,24 @@ Real-Time Phishing Using Reverse Proxies ¶ Attackers use reverse-proxy phishing
 Adversaries may disable or modify multi-factor authentication (MFA) mechanisms to enable persistent access to compromised accounts. Once adversaries have gained access to a network by either compromising an account lacking MFA or by employing an MFA bypass method such as Multi-Factor Authentication Request Generation , adversaries may leverage their access to modify or completely disable MFA defenses. This can be accomplished by abusing legitimate features, such as excluding users from Azure AD Conditional Access Policies, registering a new yet vulnerable/adversary-controlled MFA method, or by manually patching MFA programs and configuration files to bypass expected functionality. [1] [2] For example, modifying the Windows hosts file ( C:\windows\system32\drivers\etc\hosts ) to redirect MFA calls to localhost instead of an MFA server may cause the MFA process to fail. If a "fail open" policy is in place, any otherwise successful authentication attempt may be granted access without enforcing MFA.
 
 *Disproof:* Force the second-factor call to fail (block the endpoint, starve it) and log in: if the session is still established, the flow fails open and the downgrade is real.
+
+**SMS OTP interception is an OTP variant where an SMS one-time code sent to a phone can be intercepted or SIM swapped and used to authenticate.**
+
+Mechanism: SMS OTP sends a one-time code by text to a phone, so an attacker who intercepts that SMS or swaps the SIM can use the code to authenticate. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when SMS OTP codes cannot be used after SIM swap and the service requires an authenticator app code instead of SMS.
+
+**SMS OTP SIM swap takeover is an OTP variant where an attacker SIM swaps the victim phone number and intercepts the SMS one-time code to authenticate as the victim.**
+
+Mechanism: SMS OTP sends a one-time code by text to the registered phone number, so an attacker who SIM swaps that number intercepts the SMS OTP code and uses it to authenticate as the victim. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when a SIM swap does not allow code interception and the service requires an authenticator app OTP instead of SMS, with SMS codes expiring after one use.
+
+**An OTP resend flow that issues a new code without overwriting the old record leaves every previously issued code valid at the same time, widening the guessing window.**
+
+Overwrite-on-resend is the control that keeps only one live code per account at any moment. Test procedure: request one OTP code for a test account and record it, then trigger resend repeatedly and collect each newly issued code. Verify the oldest collected code after the newest code has been issued and compare the response with a code that was never issued for the account. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the oldest code is rejected once a newer code for the same account has been issued, so only one code is live at a time The distinguishing check is verification of the oldest collected code after a resend, compared with a never-issued code If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Technology / Framework Considerations
 
@@ -132,10 +168,71 @@ Why this is worth checking before reporting: both are recorded in this class as 
 Required before treating this as a finding: capture the response that demonstrates the first behaviour specifically, and confirm the second is not what was observed.
 
 *Disproof:* This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "Time-based one-time passwords derive every code from one shared seed h" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
+**Hypothesis:** A resend button on the OTP screen means the app resends codes indefinitely
+- Invalidated by: the endpoint stopped issuing after 3 resends and locked the account for 10 minutes, so resend is rate-limited server-side
+- **Rejection rule:** a resend control is not a finding until more than a small fixed number of resends are shown to issue distinct valid codes for one account
+
+**Hypothesis:** A six-digit OTP code is brute-forceable because the code space is only one million
+- Invalidated by: the endpoint locked after 5 incorrect attempts and expired the code, so the small keyspace is defended by attempt limiting
+- **Rejection rule:** a short OTP code is not a finding until the number of accepted incorrect attempts in one window is shown to be large enough to matter
+
+**Hypothesis:** A backup code accepted once proves backup codes can be replayed
+- Invalidated by: the second replay was rejected as consumed and no new session was created, so the code did not replay
+- **Rejection rule:** a first acceptance is not replay; require a second acceptance of the same code before reporting OTP replay
+
+**Hypothesis:** An OTP link endpoint that returns a welcome page proves OTP bypass
+- Invalidated by: the link without the code returned a login page and no session, while only the valid code created a session, so no bypass occurred
+- **Rejection rule:** a 200 on a link is not a session; require a session to be created without presenting a valid code before reporting OTP bypass
 
 ## Validation
 
-Not yet researched.
+**An OTP verification endpoint with no strict attempt limit per account allows online guessing of a short numeric one-time code within its validity window.**
+
+A short numeric OTP has a small keyspace, so the attempt limit is the only thing standing between the endpoint and online guessing. Test procedure: issue one OTP code for a test account, then submit a sequence of incorrect codes for that same account in a single validity window and count how many verification attempts the endpoint accepts before it locks or expires the code. Compare the number of accepted attempts against the code space implied by the code length and record the response for each attempt. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the endpoint stops accepting verification attempts well before the code space is exhausted, or expires the code after a small fixed number of failures The distinguishing check is the count of accepted incorrect-code attempts in one validity window for the same account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+
+**A TOTP test is proven when the time-based OTP variant provides short-lived values, because each code expires after its time window.**
+
+Test procedure: record the OTP result inside its time window as the baseline, then replay the same code after the window and compare the result against the baseline and against a wrong code as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A code accepted inside the window but rejected after it proves short-lived TOTP values.
+
+*Disproof:* Refuted when an expired code is still accepted and matches the baseline, so the values were not short-lived. The distinguishing check is the expired-code result versus the baseline.
+
+**An OTP test verifies backup code consumption by comparing a replayed backup code against a baseline fresh backup code.**
+
+Probe procedure: compare backup code consumption for multifactor login by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a replayed backup code that creates a session and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An OTP test verifies multifactor session binding by comparing a session created after an authenticator approval against a baseline session without approval.**
+
+Probe procedure: compare multifactor authenticator approval and session creation by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a session created without authenticator approval and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An OTP test verifies one-time password checking by comparing an invalid code response against a baseline valid code response.**
+
+Probe procedure: compare one-time password verification response by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a session granted without a valid code and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An OTP test verifies a passwordless one-time login by comparing a login with the code against a baseline login attempt without the code.**
+
+Probe procedure: compare passwordless one-time login with a code by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a login session without presenting the code and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**An OTP test verifies token replay rejection by comparing a second use of the same one-time token against a baseline first use.**
+
+Probe procedure: compare one-time token single use enforcement by issuing the target request and comparing the response with a baseline request that lacks the target condition. Verify the response fields from the probe output before concluding. A differential result between the target and the baseline separates a real vulnerability from a legitimate configuration. Reproduce the request with the same account and record the response compare outcome.
+
+*Disproof:* Wrong if the baseline request shows the same a second acceptance of the same token and the probe response carries no distinct outcome to compare, or the comparison is identical across accounts. That separates a genuine weakness from an ordinary service outcome.
+
+**A one-time password endpoint that accepts the same OTP code a second time after successful verification proves the OTP is replayable rather than single use.**
+
+OWASP requires OTPs to be single use and invalidated on successful verification, which makes replay the defining probe. Test procedure: request a legitimate OTP for a test account, verify it once and record the success response, then replay the identical OTP code in a second verification request and compare the response status and session state against the first. Also request a resend and check whether the old code still verifies after the new code is issued. Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred.
+
+*Disproof:* Refuted when the second verification request is rejected and the session does not advance to authenticated state on replay, or a resend overwrites the old record so the old code no longer verifies The distinguishing check is the response to the replayed code versus the response to a fresh code issued for the same account If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
 
 ## Impact
 
@@ -153,7 +250,21 @@ Not yet researched.
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html>
-- **pages.nist.gov** (docs)
+- **cybelangel.com** (research)
+  - <https://cybelangel.com/blog/otp-bots-2fa-telegram/>
+- **pages.nist.gov** (taxonomy)
   - <https://pages.nist.gov/800-63-3/sp800-63b.html>
+- **rfc-editor.org** (standard)
+  - <https://www.rfc-editor.org/rfc/rfc6238.html>
+- **sans.org** (writeup)
+  - <https://www.sans.org/blog/deploying-multi-factor-authentication-the-what-how-and-why>
+- **secportal.io** (research)
+  - <https://secportal.io/vulnerabilities/mfa-bypass>
+- **workos.com** (research)
+  - <https://workos.com/blog/what-is-account-takeover>
+- **www.bachao.ai** (research)
+  - <https://www.bachao.ai/blog/phishing-resistant-mfa-beyond-otp-sms>
+- **www.iproov.com** (research)
+  - <https://www.iproov.com/blog/account-recovery-process-help-desk-social-engineering>
 
 Every item above is gated on >= 2 distinct publisher hosts (`wks/quality.py`, rule R1). Publisher diversity, not citation count, is what makes these corroborated.

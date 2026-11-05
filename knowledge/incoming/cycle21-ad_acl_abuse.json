@@ -1,0 +1,90 @@
+{
+ "class_id": "ad_acl_abuse",
+ "items": [
+  {
+   "item_key": "ad_acl_abuse.fp_rule.bloodhound-edge-is-capability-not-exploitation",
+   "kind": "fp_rule",
+   "claim": "A BloodHound attack path or AdminTo-style edge is a capability finding and not an exploitation finding, because the graph records what is permitted rather than what was performed.",
+   "body": "The most common false positive in this class is escalating a graph edge into an incident. BloodHound represents relationships as edges between objects - member of a group, AdminTo, and similar - and its value is finding attack paths that traditional enumeration cannot see, which is exactly why the edges are a capability map. An edge says the ACL permits the transition. It does not say anyone took it. In a real incident the route taken often cannot be reconstructed at all: privileged-access routes such as DCSync, Kerberoasting of privileged service accounts, or Pass-the-Hash/Pass-the-Ticket may be left genuinely unresolved because the telemetry needed to choose between them was not collected. Therefore report a capability with a severity tied to reachability, and reserve incident language for an edge you have independent execution evidence for.",
+   "disproof": "If the privileged route was never executed - no ticket request matching the edge, no DCSync replication event, no hash-authenticated logon on the downstream host - then the edge remains a latent misconfiguration and the exploitation claim built on it is unsupported.",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The right to modify the DACL in the object security descriptor."
+    },
+    {
+     "url": "https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html",
+     "source_type": "docs",
+     "host": "bloodhound.readthedocs.io",
+     "quote": "The direction of the edge always indicates the direct of attack, or the direction of escalating privileges."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.genericall_user",
+   "kind": "technique",
+   "claim": "GenericAll over a user object lets an attacker reset the password, set an SPN for targeted Kerberoasting, or write msDS-KeyCredentialLink for shadow credentials, gaining control of that account.",
+   "body": "When a low-privilege principal holds GenericAll on a user, it can (1) reset the password via net user / Set-ADAccountPassword, (2) set an SPN with Set-DomainObject and Kerberoast the hash offline, or (3) write msDS-KeyCredentialLink with pywhisker/certipy shadow to obtain a TGT as that user. Each path converts a single ACE into full control of the target account.",
+   "disproof": "No write access exists on the user object, or the target is a protected admin (AdminSDHolder resets the ACL every 60 minutes).",
+   "sources": [
+    {
+     "url": "https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html",
+     "source_type": "docs",
+     "host": "bloodhound.readthedocs.io",
+     "quote": "This is also known as full control. This privilege allows the trustee to manipulate the target object however they wish."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The right to modify the DACL in the object security descriptor."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.writedacl_selfgrant",
+   "kind": "technique",
+   "claim": "WriteDACL on any object lets an attacker grant themselves GenericAll on that object, then abuse it as if they already held full control.",
+   "body": "WriteDACL permits modifying the DACL of the target object. The attacker adds an ACE granting themselves GenericAll, then performs any GenericAll action (password reset, group membership, RBCD). This is the universal escalation primitive: any WriteDACL becomes GenericAll in two steps.",
+   "disproof": "The attacker lacks WriteDACL, or the object is protected by AdminSDHolder/privileged container ACL inheritance.",
+   "sources": [
+    {
+     "url": "https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html",
+     "source_type": "docs",
+     "host": "bloodhound.readthedocs.io",
+     "quote": "With WriteDACL over a user, grant yourself full control of the user object:"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The right to modify the DACL in the object security descriptor."
+    }
+   ]
+  },
+  {
+   "item_key": "ad_acl_abuse.writeowner_takeover",
+   "kind": "technique",
+   "claim": "WriteOwner on an object lets an attacker take ownership of it, then grant themselves WriteDACL and finally GenericAll, achieving full control.",
+   "body": "WriteOwner allows changing the owner attribute. The attacker sets themselves as owner, which implicitly grants WriteDACL, then adds a GenericAll ACE for themselves. This three-step chain (WriteOwner -> WriteDACL -> GenericAll) is the standard path when only ownership rights are available.",
+   "disproof": "WriteOwner is absent, or the object's owner cannot be changed by the attacker's principal.",
+   "sources": [
+    {
+     "url": "https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html",
+     "source_type": "docs",
+     "host": "bloodhound.readthedocs.io",
+     "quote": "The direction of the edge always indicates the direct of attack, or the direction of escalating privileges."
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0",
+     "source_type": "docs",
+     "host": "learn.microsoft.com",
+     "quote": "The right to modify the DACL in the object security descriptor."
+    }
+   ]
+  }
+ ]
+}
+// COMPLETE 4

@@ -8,7 +8,7 @@ A server fails to verify that the authenticated caller is entitled to the specif
 - **CWE:** CWE-639
 - **OWASP:** API1:2023
 - **Surface:** api
-- **Aliases:** ["broken object level authorization", "bola", "insecure direct object reference", "object level authorization failure", "horizontal privilege escalation via id"]
+- **Aliases:** ["broken object level authorization", "bola", "insecure direct object reference", "object level authorization failure", "horizontal privilege escalation via id", "object identifiers", "object id", "object reference"]
 
 Canonical home for `idor`. Rendered from `db/wks.db` by `tools/taxonomy/build_taxonomy.py` — edit the rows, not this file.
 
@@ -93,6 +93,12 @@ Derived from idor.technique.method_override_and_content_type_swap, which states 
 *Disproof:* Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (idor.technique.method_override_and_content_type_swap) states the full boundary.
 
 ## Exploitation
+
+**Call `AdminService.DeleteUser` / WS `admin:delete` / enqueue job with victim `object_id` succeeds as low-priv.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: gRPC / WebSocket / background-job BFLA (2024-2025)
+
+*Disproof:* Non-HTTP transports return PERMISSION_DENIED/close with diff for low-priv vs admin; jobs validate tenant_id on dequeue.
 
 **The system's authorization functionality does not prevent one user from gaining access to another user's data or record by modifying the key value identifying the data.**
 
@@ -188,12 +194,6 @@ HackTricks reference: idor (https://kathan19.gitbook.io/howtohunt/idor/idor.md)
 
 *Disproof:* Requesting another user's object id with the same session returns an authorization error and no data belonging to the other account.
 
-**Predictable object identifiers are what make an access-control flaw reachable at scale, so enumeration of the id space is part of the test rather than an optimisation.**
-
-HackTricks reference: IDOR - testing guidance
-
-*Disproof:* Refuted when identifiers are non-sequential, non-guessable, and still authorised server-side: an unauthorised 200 that returns another user's object is the only evidence, not a low entropy id.
-
 **Object ids that are GUIDs or so-called encrypted values must still be tested, because obscuring the object id is not an ownership check.**
 
 Object ids that are GUIDs or so-called encrypted values must still be tested, because obscuring the object id is not an ownership check.
@@ -218,12 +218,6 @@ HackTricks reference: idor (https://kathan19.gitbook.io/howtohunt/idor/idor.md)
 
 *Disproof:* Two accounts swapping or altering opaque object ids never see each other's object, showing the authorization decision is enforced on something other than the id value.
 
-**Platform or gateway authorization keyed on method and content-type can be sidestepped with a verb change, X-HTTP-Method-Override, or a x-www-form-urlencoded replay.**
-
-A gateway rule like DENY: POST, /admin/deleteUser, managers is enforced at the platform layer; replay the identical body as GET, or as an unrecognised verb like POSTX that falls through to a generic handler. Test X-HTTP-Method-Override: DELETE and _method=DELETE on a POST. Re-POST a mutation as application/x-www-form-urlencoded instead of application/json - GraphQL endpoints accepting form-encoded POST route past checks that inspect JSON only.
-
-*Disproof:* Unapproved verbs and overridden methods return 405 Method Not Allowed, and the form-encoded replay is rejected with 415 Unsupported Media Type.
-
 **Nested child refs, URL-matching discrepancies and GraphQL global node IDs all reach objects the checked field never validated.**
 
 On GET /invoices/{id}/items/{itemId}, fix itemId to a value you own while varying the parent id, then flip the legs. Probe routing tolerance: trailing slash, Spring useSuffixPatternMatch suffixes (/invoices/4471/items/9001.json), case variants. For GraphQL/Relay, REST returns node_id ("MDQ6VXNlcjU4MzIzMQ=="); base64-decode it to recover type and internal id, then query node(id:"..."){ __typename } and read fields with an inline fragment. node/nodes fields often exist unintentionally.
@@ -242,6 +236,24 @@ Baseline: GET /api/v1/customers/4471 with user A's Authorization: Bearer <jwt>. 
 
 *Disproof:* Every carrier version of the request returns 403/404 or a B-owned payload identical in length and content to the baseline denial.
 
+**`POST /api/batch {ids:[mine,victim]}` or import archive with foreign keys binds victim objects to caller's project.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Batch / bulk & import foreign-key IDOR (2024-2025)
+
+*Disproof:* Entire batch fails atomic 403/404 and import drops/rejects all foreign keys.
+
+**`GET /api/obj/{id}` as B, then replay as A without Authorization (or swapping X-Tenant-ID / tenant slug / subdomain) returns B's object.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Cross-tenant / cache-key confusion (2024-2025)
+
+*Disproof:* A gets 401/403 or own-tenant object on every key variation; cache key includes Authorization+tenant.
+
+**Token/URL issued to tenant A reaches tenant B object.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Signed-URL / share-token tenant swap + stale signature reuse (2024-2025)
+
+*Disproof:* Cross-tenant replay returns 403 and signature includes tenant+principal+expiry, fully bound.
+
 ## Variations
 
 **When object scoping is delegated to PostgreSQL row-level security, the policy is not the control if the connecting role is a superuser, has BYPASSRLS, or is the table owner - each of those silently ignores every policy on the table.**
@@ -255,6 +267,24 @@ This is the strongest architectural bypass in object-level authorization and it 
 Three bypasses. (1) Check-after-use: the handler reads and returns the row first, verifies ownership after, so the body leaks before the check throws - a 200 with complete data and an authorization error in the tail. (2) Unchecked method: only POST is gated at the gateway; PATCH/PUT/DELETE reach the handler. (3) Mass assignment: POST /api/host/approve_booking {"approved":true} becomes {"approved":true,"owner_id":4471}.
 
 *Disproof:* The authorization check executes before any read or mutation and short-circuits the response; non-listed methods return 405; and injected owner_id/role/price fields are ignored or explicitly rejected.
+
+**An IDOR variant reaches sensitive transcripts through static files named with incrementing identifiers, so changing the filename parameter in the request retrieves another user's file without any object-level check.**
+
+The sub-form is the static-file variant: transcripts are saved to disk under incrementing filenames such as 12144.txt and retrieved by URL, so the filename in the request is a direct object reference. The probe increments the filename parameter by one and compares the returned transcript with the baseline owned file, and a differential between the two responses verifies the IDOR. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the incremented filename returns a 404 or the caller's own transcript, showing the filename is not a user-controlled direct reference.
+
+**An IDOR variant exists where object identifiers are UUIDs or generic strings rather than sequential integers, yet changing the identifier parameter still returns another user's object because the identifier's unpredictability is treated as the access control.**
+
+Object identifiers can be sequential integers, UUIDs or generic strings and they appear in the request target, headers or payload, so the probe replaces a known UUID in the request parameter with another observed identifier and compares the response with the baseline. If the response returns the other user's object, the UUID functioned as a direct reference and not as authorization, which is the IDOR differential to verify. Probe procedure: send a baseline request for an object the caller owns and record the response, then replay the same endpoint with one parameter changed and compare the response bodies, status codes and headers against the baseline. A differential that returns another identity's data on the changed request but not on the baseline verifies the variant; a response that matches the baseline refutes it for that endpoint. Verify each candidate with a second account so the comparison is between two real principals, not between a request and an assumption.
+
+*Disproof:* Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the replaced identifier returns a denial or the caller's own object, showing the server checks ownership independently of identifier format.
+
+**IDOR via UUID guessing is a variant where a predictable UUID for another user object allows accessing that object by changing the UUID in the request.**
+
+Mechanism: IDOR with a predictable UUID lets an attacker change the UUID in the request to another user object and receive that object. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when changing the UUID to another user object returns 403 and no object data for that UUID.
 
 ## Technology / Framework Considerations
 
@@ -275,17 +305,19 @@ Not yet researched.
 
 ## Common False Positives
 
-**A view that passes a model-level permission check is not thereby protected per object: in Django the core framework stores no object-level permissions at all, so an object check that is not explicitly implemented returns empty and the row is served anyway.**
-
-The trap in IDOR hunting is that a framework's permission framework gives you real, working, visible evidence of authorization - and that evidence is about the model type, not the row. Django is explicit: its permission framework has a foundation for object permissions but no implementation in core, so checking for object permissions always returns False or an empty list depending on the check performed, and it is the authentication backend that receives obj and user_obj and decides. Rails has the same shape, where a controller can enforce a model permission and still hand any record of that model to any authenticated user. So the field rule is: a 200 with a valid session and a passing role check proves the role gate, and says nothing about the ownership gate. The question you must answer separately is whether this particular handler narrowed the queryset to objects belonging to the requesting principal - and a role check in the code is never evidence that it did.
-
-*Disproof:* The claim is wrong when the object gate exists somewhere on the path, even if it is not in the permission framework: a queryset filtered by owner, a get_object_or_404 scoped to request.user, a policy-enforced table, or a framework decorator that raises on a failed object check. It is also wrong if you have already demonstrated the negative - an endpoint that returns another user's row when you ask for it, with a valid session and a valid role, is an IDOR regardless of what the permission framework claims to support. And it is wrong as a description of a database-enforced control: PostgreSQL row-level security with a policy on the table means the object gate is enforced by the engine, so the application-level absence of an object check is not an IDOR.
-
 **Reject the finding when the object is intentionally public/shared, or when the returned record actually belongs to the reporter's own tenant or account.**
 
 Two frequent rejections. (1) Public-by-design: catalogue SKUs, published blog posts, delisted-but-public product rows, shared team boards and public invoice PDFs are readable by any authenticated user - confirm with the app's own UI that no privacy setting exists, and that OWASP's guidance to expose only fields the requester may read is already met. (2) Own-tenant: on multi-tenant SaaS you and the other user may share org_id; verify the ownership field (owner_id, tenant_id, org_id) in the returned payload actually differs before reporting.
 
 *Disproof:* The payload's owner/tenant/organisation identifier equals the reporter's session identity or their org, or the resource is documented/public in the product UI with no sharing control.
+**Hypothesis:** Sequential object IDs returning 200 prove an IDOR
+- Invalidated by: both accounts received byte-identical bodies scoped to their own tenant, so the sequential ID resolved within the caller tenant
+- **Rejection rule:** a sequential ID with a 200 is not cross-tenant access; require the same ID to resolve differently for a second identity before reporting IDOR
+
+**Hypothesis:** A UUID appearing in a response proves the next ID is guessable
+- Invalidated by: the neighbouring UUID returned 404 while the control object returned 200, so the next object was not reachable by guessing
+- **Rejection rule:** a UUID in a body is not a guessable ID; require a neighbouring identifier to actually resolve a different tenant object before reporting IDOR
+
 **Hypothesis:** Reject the finding when the object is intentionally public/shared, or when the returned record actually belongs to the reporter's own tenant or account.
 - Invalidated by: The payload's owner/tenant/organisation identifier equals the reporter's session identity or their org, or the resource is documented/public in the product UI with no sharing control.
 - **Rejection rule:** Reject the finding when the object is intentionally public/shared, or when the returned record actually belongs to the reporter's own tenant or account.
@@ -314,6 +346,12 @@ As B, capture a mutable field on B's object (note title, shipping address, workf
 
 *Disproof:* The mutation returns 403/404 and B's object is byte-for-byte unchanged when re-read by B, or B's session shows a reverted/rolled-back state.
 
+**An IDOR test is proven when authorization can be bypassed through a user-controlled key, because changing the key accesses another user's object.**
+
+Test procedure: record the object returned for the caller's own key as the baseline, then change the key to another user's and compare the returned object against the baseline and against a nonexistent key as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Another user's object returned by changing the key proves authorization was bypassed.
+
+*Disproof:* Refuted when changing the key returns an authorization error matching the nonexistent-key control, so the other object was not accessed. The distinguishing check is the changed-key object versus the baseline.
+
 **To decide this case, observe: As B, create a distinctive object (a draft document titled IDOR_CANARY_B_<random>, a support ticket, an invoice for a unique amount).**
 
 Derived from idor.validation.two_account_cross_tenant_read, which states the false-positive boundary for this class. The observable above is what separates a real finding from the pattern that only looks like one. A hunter who cannot produce this observation in a request/response pair does not have a finding yet.
@@ -334,6 +372,12 @@ HackTricks reference: Wi-Fi Direct, Aware, AWDL and IoT Provisioning (generic-me
 
 *Disproof:* A validation run in which the second identity is not under the tester's control, or in which access is judged from a device serial number instead of a cross-account request against the object id, refutes this requirement.
 
+**Object ID from another user returns another user's data when the server accepts a client-supplied object identifier without verifying the caller owns that object.**
+
+Mechanism: an object ID from another user is supplied in the request, the server returns that other user's data without an ownership check on the object identifier, and that returned data is the other user's sensitive data. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when an object ID from another user returns 403 and no other user's data is returned, identical to the baseline unauthorized response.
+
 ## Impact
 
 **Frame IDOR impact as enumerated cross-tenant records per account class and per operation, and note OWASP rates it easy to exploit, widespread, and easy to detect.**
@@ -348,6 +392,8 @@ Not yet researched.
 
 ## References
 
+- **breachvex.com** (research)
+  - <https://breachvex.com/learn/idor>
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html>
@@ -356,11 +402,18 @@ Not yet researched.
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/639.html>
 - **docs.djangoproject.com** (writeup)
-  - <https://docs.djangoproject.com/en/5.0/topics/auth/customizing/>
   - <https://docs.djangoproject.com/en/5.0/topics/auth/default/>
   - <https://docs.djangoproject.com/en/5.0/topics/db/queries/>
 - **docs.github.com** (docs)
   - <https://docs.github.com/en/graphql/guides/using-global-node-ids>
+- **gist.github.com** (research)
+  - <https://gist.github.com/mq1n/6452eebe6f8c0c66f24dd84ffc6ea1ae>
+- **github.com** (research)
+  - <https://github.com/BitterSecurity/Decepticon/blob/cc6044561ff32188dc0aa899bcc7d3666ffcfd1c/packages/decepticon/decepticon/skills/standard/exploit/web/bfla/SKILL.md>
+  - <https://github.com/ShulkwiSEC/bb-huge/blob/main/skills/curated/bola-idor/SKILL.md>
+  - <https://github.com/anamorsyai/bugbounty-writeup-study-lab/blob/main/study/01-IDOR-BOLA.md>
+  - <https://github.com/dmbs335/the-map/blob/main/02-auth/idor-bola.md>
+  - <https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/idor/idor.md>
 - **owasp.org** (taxonomy)
@@ -377,6 +430,8 @@ Not yet researched.
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/generic-methodologies-and-resources/pentesting-wifi/wifi-direct-and-iot-provisioning.md>
   - <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md>
   - <https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Cheatsheets/Mix-OSCP-CPTS/Web%20Application%20Attacks.md>
+- **securestartkit.com** (docs)
+  - <https://securestartkit.com/blog/supabase-storage-multi-tenant-rls-2026>
 - **wstg.owasp.org** (research)
   - <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/12-API_Testing/01-Testing_GraphQL/>
 

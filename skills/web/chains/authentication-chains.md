@@ -63,6 +63,8 @@ Not yet researched.
 
 - **blog.trailofbits.com** — <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/>
 - **cheatsheetseries.owasp.org** — <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html>
+- **cwe.mitre.org** — <https://cwe.mitre.org/data/definitions/287.html>
+- **developer.okta.com** — <https://developer.okta.com/docs/concepts/saml/>
 - **docs.oasis-open.org** — <https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf>
 - **portswigger.net** — <https://portswigger.net/web-security/oauth>
 - **proofpoint.com** — <https://www.proofpoint.com/us/blog/threat-insight/access-granted-phishing-device-code-authorization-account-takeover>

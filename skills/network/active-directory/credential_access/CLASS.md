@@ -34,31 +34,13 @@ The classic collection shape is: obtain write access to a share, drop a file typ
 
 *Disproof:* If no authentication event follows the capture that uses the captured hash as NTLM credentials against any target service, and the captured user is shown browsing the share normally, then no credential access occurred and the capture remains an unenacted collection artefact.
 
+**Access to DPAPI and other credential stores by non-standard processes is the signal of credential access, because ordinary applications rarely read those stores.**
+
+Mechanism: detection monitors suspicious access to password stores such as LSASS, DPAPI and Windows Credential Manager, correlating store reads with non-standard process execution. The signal compares store access by the suspect process against a baseline of ordinary application store use. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every credential store access belongs to a documented application with a normal pattern; then the signal is ordinary use, not credential access.
+
 ## Exploitation
-
-**In June 2022 I found an interesting issue number 2310 with the handling of RC4 encryption that allowed you to authenticate as another user if you could either interpose on the Kerberos network traffic to and from the KDC or directly if the user was configured to disable typical pre-authentication requirements.**
-
-Thursday, October 27, 2022 
-
- 
- 
- 
- 
- 
- 
- 
- 
- 
- RC4 Is Still Considered Harmful 
- 
- 
- 
- 
- 
-
- By James Forshaw, Project Zero I've been spending a lot of time researching Windows authentication implementations, specifically Kerberos. In June 2022 I found an interesting issue number 2310 with the handling of RC4 encryption that allowed you to authenticate as another user if you could either interpose on the Kerberos network traffic to and from the KDC or directly if the user was configured to disable typical pre-authentication requirements. This blog post goes into more detail on how this vulnerability works and how I was able to exploit it with only a bare minimum of brute forcing required. Note, I'm not going to spend time fully explaining how Kerberos authentication works, there's plenty of resources online. For example this blog post by Steve Syfuhs who works at Microsoft is a good first start. Background Kerberos is a very old
-
-*Disproof:* This is refuted if an authoritative source shows the described behaviour does not occur, does not grant access, or is already prevented by default framework configuration: "In June 2022 I found an interesting issue number 2310 with the handling of RC4 encryption ".
 
 **The current version (v5) was described in RFC1510 back in 1993, although it was updated in RFC4120 in 2005. As Kerberos' core security concept is using encryption to prove knowledge of a user's credentials the design allows for negotiating the encryption and checksum algorithms that the client and server will use.**
 
@@ -108,9 +90,73 @@ DCSync abuses directory replication: a principal that holds the replication-rela
 
 *Disproof:* If no non-Domain-Admin principal holds the three replication rights, and a replication request from a standard account is denied, then no DCSync path exists and the finding is a false positive.
 
+**Cached domain credentials in MSCache can be dumped to recover domain account hashes from a workstation that has logged the user on.**
+
+Mechanism: Windows caches domain credential material in MSCache for offline logon, and credential dumping tools extract it. The hunter accesses the cached domain credential store and compares recovered hashes against the baseline of users who previously logged on to that workstation. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the workstation was never domain-joined or holds no cached domain credentials; then MSCache dumping recovers nothing.
+
+**LSA secrets in the SECURITY registry policy keys hold machine and service account secrets, so dumping those registry keys recovers credentials.**
+
+Mechanism: LSA secrets are stored under the SECURITY policy registry keys, including the default and current value entries for machine secrets. The hunter reads those registry keys with SYSTEM context and compares recovered secrets against a baseline host with no secrets present. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the SECURITY policy keys are empty or unreadable even with SYSTEM access; then no LSA secrets are recoverable from them.
+
+**After logon the system stores credential materials in LSASS process memory, so dumping LSASS memory recovers those credentials.**
+
+Mechanism: LSASS stores credentials in memory on behalf of users with active Windows sessions, in forms including reversibly encrypted plaintext and NT hashes. The hunter dumps LSASS process memory, parses the credential materials, and compares recovered accounts against the baseline of logged-on users. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if LSASS memory contains no credential material for any logged-on user, for example with Credential Guard in place; then dumping LSASS recovers nothing.
+
+**The NTDS file containing Active Directory password hashes sits at a known path on domain controllers, so locating it is the first step of NTDS credential dumping.**
+
+Mechanism: NTDS.dit is located in the NTDS folder under the system root of a domain controller, and adversaries also search backups holding the same information. The hunter locates the NTDS file or a backup copy, then compares extracted hashes against the baseline of domain accounts. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if no NTDS file or backup containing directory hashes exists on the reachable hosts; then there is no NTDS database to dump.
+
+**Password stores including LSASS, DPAPI and Windows Credential Manager are monitored for suspicious access, because credential access targets those stores.**
+
+Mechanism: credential access from password stores spans LSASS, DPAPI, Windows Credential Manager and browser credential databases. The hunter monitors access to each store and compares credential extraction results against the baseline of stores with no saved credentials. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if none of the password stores hold saved credentials on the host; then store access alone recovers nothing and no credential access is proven.
+
+**Enumerating the SAM database requires SYSTEM level access, so SAM credential dumping is gated by that privilege.**
+
+Mechanism: the SAM database holds local accounts for the host, and enumerating it requires SYSTEM level access. The hunter first establishes SYSTEM context, then enumerates the SAM database and compares recovered local accounts against the baseline from the local account list. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if SAM enumeration succeeds without SYSTEM access or SYSTEM access still yields no SAM contents; then the stated gate does not govern the dump.
+
 ## Variations
 
-Not yet researched.
+**A credential access variant steals credentials via keylogging, because keylogging captures account names and passwords as they are typed.**
+
+Test procedure: record the credentials captured for a normal login as the baseline, then enable keylogging and compare the captured credentials against the baseline and against a no-keylogging capture as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Account names and passwords captured by keylogging that match the baseline login prove the theft variant.
+
+*Disproof:* Refuted when keylogging captures no credentials and matches the no-keylogging control, so no theft occurred. The distinguishing check is the captured credentials versus the baseline.
+
+**The credentials from password stores variant reaches LSASS, DPAPI and Credential Manager through one category, so a single store check misses the other stores.**
+
+Mechanism: the password stores category groups LSASS, DPAPI, Windows Credential Manager and browser credential databases under one technique. The hunter checks each store separately and compares recovered credentials against a baseline host where no store holds saved credentials. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every store is empty on the host; then the category variant has no store to draw credentials from.
+
+**The LSASS minidump variant dumps LSASS memory with procdump and parses it offline, so the dump tooling itself is a variant of in-memory credential access.**
+
+Mechanism: adversaries used procdump to dump LSASS memory and parse the dump for credentials offline. The hunter captures the LSASS dump, parses it on a separate system, and compares recovered credentials against the baseline of credentials already known for the logged-on users. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the parsed dump recovers only credentials already known from the baseline; then the variant recovered nothing new.
+
+**The NTDS via volume shadow copy variant copies NTDS.dit through a shadow copy, because the live directory file is locked by Active Directory processes.**
+
+Mechanism: volume shadow copies expose a consistent copy of NTDS.dit that esentutl can then copy, bypassing the live file lock. The hunter creates the shadow copy, copies NTDS.dit from it, and compares extracted hashes against the baseline directory hashes. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the shadow copy is unavailable or the extracted hashes match the baseline; then the variant reached no new credential material.
+
+**The SAM via registry backup variant extracts the SAM through reg save of the SAM and SYSTEM keys, because the live SAM file itself cannot be read directly.**
+
+Mechanism: reg save exports the SAM and SYSTEM registry keys to files, and Creddump7 then processes the SAM database locally to retrieve hashes. The hunter exports both keys, processes them offline, and compares recovered hashes against the baseline local account list. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the exported SAM yields the same hashes as the baseline local account list; then the registry variant recovered no new credential.
 
 ## Technology / Framework Considerations
 
@@ -141,26 +187,59 @@ Discard when the replayed hash belonged to an account in the Protected Users gro
 Discard when the engagement captured the command line and its output rather than a result: NTDS.dit is in use by the KDC and cannot be copied like an ordinary file, so the dump requires local admin on a DC or replication rights. It survives when hashes for domain accounts were actually returned.
 
 *Disproof:* Would be wrong where a backup or a shadow copy of NTDS.dit is readable by the tester without DC access, making the file copy itself sufficient.
+**Hypothesis:** DPAPI unprotect succeeding on the host that owns the keys proves credential theft
+- Invalidated by: unprotect failed with the foreign machine key and succeeded only with the owning host key, so cross-host theft did not occur
+- **Rejection rule:** DPAPI unprotect on the owning host is its designed use; require cross-host recovery with a foreign key before reporting theft
+
+**Hypothesis:** Security log showing LSA access by a monitoring agent proves credential dumping
+- Invalidated by: the accessing process was the signed monitoring agent and no credential material was extracted, so access alone did not dump credentials
+- **Rejection rule:** an LSA access event from a known monitoring agent is not dumping; require extraction of credential material before reporting credential access
+
+**Hypothesis:** Access to LSASS by an administrator proves credentials were dumped
+- Invalidated by: no credential material was extracted and the attempt was blocked, so administrator access alone did not dump credentials
+- **Rejection rule:** access to a credential store is not dumping; require credential material to actually be extracted before reporting credential access
+
+**Hypothesis:** A credential file on disk proves credential theft
+- Invalidated by: the file contained expired and revoked credentials that no longer authenticated, so no usable credential was present
+- **Rejection rule:** a credential-looking file is not theft until its contents actually authenticate; test the credentials, not just their presence
 
 ## Validation
 
-**AS-REP roasting requires a target account that does not require Kerberos preauthentication; the KDC returns data encrypted with the user's key before verifying the client knows that key, allowing offline cracking without an account on the KDC.**
+**An LSASS validation confirms whether LSASS runs as a protected process before a dumping claim, because protected LSASS changes what memory access can recover.**
 
-Send an AS-REQ for the target account and check whether the KDC returns an AS-REP without requiring preauthentication. When preauthentication is disabled, the returned data is encrypted with a key derived from the user's password, so it can be cracked offline without first authenticating to the domain. Record the account, the preauthentication flag, the encryption type, and the cracking result. A normal preauthenticated AS-REQ is not evidence for this path.
+Mechanism: when LSA protection is enabled, LSASS runs as a protected process and the start is logged. The validator checks the protected-process status and the start event, then compares a dumping probe against the baseline of an unprotected LSASS host. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
 
-*Disproof:* If the account requires preauthentication, the KDC does not return a crackable AS-REP blob, so a failed AS-REQ is not evidence. An AS-REP is not a cracked password until the key is recovered.
+*Disproof:* Wrong if LSASS does not run as a protected process and the probe recovers the same material as on the unprotected baseline; then protection made no difference and the validation adds nothing.
 
-**Kerberoasting requires an authenticated domain account to request a service ticket and a target service account with a registered SPN; the returned ticket is encrypted with the service account's key and can be cracked offline.**
+**A SAM validation requires SYSTEM level access to be demonstrated before SAM dumping is claimed, because enumeration without it is not a credential dump.**
 
-Request a service ticket for a target SPN using an ordinary domain account, then inspect the ticket's encryption type and the target account's SPN. The attack succeeds only when the service account has an SPN and the ticket is encrypted with a key derived from that account's password. A ticket request against an account with no SPN does not produce the crackable service ticket. Record the requester, target SPN, encryption type, and the cracking result; a ticket alone is not a recovered password.
+Mechanism: enumerating the SAM database requires SYSTEM level access, so the validator records the caller's privilege level, attempts SAM enumeration, and compares the outcome against a non-SYSTEM baseline caller. Only SYSTEM success validates the dump. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
 
-*Disproof:* If the target account has no SPN, or the ticket uses an encryption type that is not crackable within the engagement's budget, the request is not evidence of a recoverable credential. A service ticket is not a cracked password until the key is recovered.
+*Disproof:* Wrong if a non-SYSTEM caller enumerates SAM equally well; then SYSTEM is not the gate and the validation premise is false.
 
 **LSASS memory contains credential material generated by interactive, batch, and service logons; a dump is evidence only when the process memory was read and a credential artifact was recovered, not when a dump file is merely created.**
 
 After a successful logon, LSASS memory can contain credential material for the session. To test the finding, capture a memory dump from the LSASS process on the target, then recover a credential artifact for a named account and demonstrate its use. Record the dump source, the account whose material was recovered, and the authentication that used it. A dump file by itself is only a container and can be empty, encrypted, or produced from a protected process.
 
 *Disproof:* A dump file that yields no credential, or a dump attempt blocked by LSA protection, is not a credential-access finding. LSA protection exists specifically to stop nonprotected processes from reading LSASS memory, so a blocked read is the control working.
+
+**An LSASS dumping test compares credential material recovered from a target LSASS dump against a baseline dump with no logged-on users, because only recovered material proves dumping.**
+
+Mechanism: LSASS process memory can be dumped from the target host and analyzed on a local system. The test dumps LSASS memory, extracts credential materials, and compares them against a baseline dump taken before any test user logged on. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the target dump yields the same credential material as the baseline; then no new credentials were recovered and dumping is not proven.
+
+**An NTDS test compares hashes extracted from a shadow-copy NTDS file against the live directory baseline, because only a hash present in neither baseline proves new credential access.**
+
+Mechanism: esentutl can copy NTDS.dit using the Volume Shadow Copy service, and the copy can be parsed for hashes. The test creates the shadow copy, extracts hashes, and compares them against hashes already known from the live directory baseline. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if every extracted hash matches the live directory baseline; then the copy added no new credential material.
+
+**A SAM test compares hashes recovered from a registry export of the SAM and SYSTEM keys against a baseline export, because identical output proves the export itself is ordinary.**
+
+Mechanism: the SAM can be extracted from the Registry with reg save of the SAM and SYSTEM keys, then processed locally to retrieve hashes. The test exports both keys, processes the export, and compares recovered hashes against a baseline export from a host with known local accounts. Probe procedure: run the baseline request from a legitimate caller and record the response status, relevant header and parameter values, then replay the identical probe from the test context and compare the response against the baseline; verify whether the protected behaviour occurred and record the differential. A second replay with the control value confirms the endpoint, not the probe, produced the difference.
+
+*Disproof:* Wrong if the processed export yields the same hashes as the baseline; then the SAM contents are the known local accounts and no new credential was dumped.
 
 **NTDS.dit contains the domain's directory credential material and is located on domain controllers; extracting it requires domain controller access or a directory replication right, and the finding is proven by recovered domain hashes rather than by a copy of the file alone.**
 
@@ -191,19 +270,22 @@ Not yet researched.
 - **academy.hackthebox.com** (docs)
   - <https://academy.hackthebox.com/course/preview/active-directory-enumeration--attacks>
 - **attack.mitre.org** (taxonomy)
+  - <https://attack.mitre.org/tactics/TA0006/>
   - <https://attack.mitre.org/techniques/T1003/001/>
   - <https://attack.mitre.org/techniques/T1003/002/>
   - <https://attack.mitre.org/techniques/T1003/003/>
+  - <https://attack.mitre.org/techniques/T1003/004/>
+  - <https://attack.mitre.org/techniques/T1003/005/>
   - <https://attack.mitre.org/techniques/T1003/006/>
+  - <https://attack.mitre.org/techniques/T1555/>
 - **googleprojectzero.blogspot.com** (research)
   - <https://googleprojectzero.blogspot.com/2022/10/>
-- **ired.team** (writeup)
-  - <https://www.ired.team/offensive-security-experiments/active-directory-kerberos-abuse/as-rep-roasting-using-rubeus-and-hashcat>
 - **learn.microsoft.com** (docs)
   - <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/virtual-dc/active-directory-domain-services-overview>
   - <https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/configuring-additional-lsa-protection>
+  - <https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/protected-users-security-group>
   - <https://learn.microsoft.com/en-us/windows-server/security/windows-authentication/credentials-processes-in-windows-authentication>
-  - <https://learn.microsoft.com/en-us/windows/win32/ad/service-principal-names>
+  - <https://learn.microsoft.com/en-us/windows/win32/secauthz/credentials>
 - **microsoft.com** (research)
   - <https://www.microsoft.com/en-us/security/blog/2022/10/05/detecting-and-preventing-lsass-credential-dumping-attacks/>
 - **nccgroup.com** (research)

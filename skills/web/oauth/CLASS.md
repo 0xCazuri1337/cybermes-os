@@ -140,6 +140,61 @@ HackTricks reference: saml (https://kathan19.gitbook.io/howtohunt/saml/saml.md)
 
 *Disproof:* An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
 
+**Leaked token accepted at RS from any sender (no proof-of-possession) and refresh token replayable from foreign key.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Non-sender-constrained bearer tokens reused after theft (RFC 9700, Jan 2025 / BCP 240)
+
+*Disproof:* RS requires DPoP/mTLS proof matching `cnf.jkt`/cert thumbprint; no-proof request → invalid_request.
+
+**Modified/deleted request_uri achieves code issuance to attacker redirect.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: PAR / JAR authorization-request forgery & front-channel code leak (2024-2025)
+
+*Disproof:* AS rejects unsigned/tampered request objects; PAR request_uri is single-use, short-lived, bound to session.
+
+**Token exchanged for Agent/Service B is accepted as User A token at API B.**
+
+2026 web-improve research (A2A/OpenCode cross-checked). Title: Token exchange delegation impersonation — RFC 8693 `act` claim confusion (2024-2025)
+
+*Disproof:* Downstream checks `act` chain + audience; exchanged token scoped only to intended resource.
+
+**The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post.**
+
+nitiated (such as clicking on a Login button) 
+ The browser client redirects to a /login route on the backend, or to the protected route depending on what the user did 
+ The backend constructs a request to the authorization server’s /authorize endpoint and redirects the browser client there 
+ The user is prompted to authenticate themselves using whatever method the authorization server presents 
+ The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post. The backend is able to retrieve those tokens by parsing the body data. 
+ 
+ At this point, the user is authenticated and the backend has the required tokens. A cookie can now be created to represent this state on the client. The client browser is then redirected to a route that serves the SPA and also receives the authentication cookie. 
+ From now on, this cookie is traded between the client and b
+
+*Disproof:* Refuted when the authorization server returns tokens via query fragment or code exchange instead of POSTing a form body to the redirect URI. Settle it by intercepting the redirect response and inspecting Content-Type and body parsing; if no URL-encoded form post carries the tokens, this flow is not in use.
+
+**For the application to work with authentication, express-openid-connect requires some environment variables to be present.**
+
+etects any file changes. 
+ ​ Explore the application 
+ With the application open at  http://localhost:3000 , click the  Call API  button. You should see a message displayed on the screen. 
+ 
+ Note that you were able to make the API call without being logged in. Let’s fix that by adding some middleware that requires the user to authenticate before the API call can be made. 
+ ​ Set up environment 
+ For the application to work with authentication, express-openid-connect requires some environment variables to be present. For this application, these variables can be specified in a .env file. Create a .env file in the root of the project directory and populate it with the following: 
+ .env ISSUER_BASE_URL = " " 
+ CLIENT_ID = " " 
+ BASE_URL = "http://localhost:3000" 
+ APP_SESSION_SECRET = " " 
+ 
+ ​ Set up app in Auth0 
+ 
+ 
+ Go to Dashboard > Applications > Applications and click Create Application . 
+ 
+ 
+ Name your
+
+*Disproof:* Refuted when the application starts and serves authenticated routes with the environment variables unset or with a different configuration source. Settle it by removing ISSUER_BASE_URL, CLIENT_ID, BASE_URL and APP_SESSION_SECRET and restarting the app; if authentication still works and the API gate is enforced without them, the requirement does not hold.
+
 ## Variations
 
 **The authorization server can enforce exact redirect_uri matching perfectly and still leak the code, because browsers reattach the URL fragment to a Location redirect that contains no fragment of its own.**
@@ -153,6 +208,24 @@ This is the highest-value OAuth bypass in the corpus because it survives a contr
 Mix-up: client talks to two AS - if the client never checks iss in the authorization response or the ID Token, send the code from the honest AS to your own AS token endpoint. Fragment trick: a strict redirect_uri plus a client-side open redirect still leaks tokens, because a Location header without a fragment makes the browser reattach #access_token=. Traversal: /cb/../evil still resolves on the allowed host and can leak the code.
 
 *Disproof:* The client validates iss on every authorization response, and every redirect_uri outside the exact registered string - including traversal forms - is rejected outright.
+
+**An OAuth authorization framework variant requests limited access to a user's account without exposing login credentials, because the user grants consent for specific scopes.**
+
+Test procedure: record the account access with full credentials as the baseline, then grant limited OAuth consent and compare the access against the baseline and against no consent as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Limited access granted without credentials that is narrower than the baseline shows the framework variant.
+
+*Disproof:* Refuted when OAuth access requires the user's login credentials and matches the baseline, so credentials were exposed. The distinguishing check is the OAuth access scope versus the credential baseline.
+
+**An OAuth variant separates the client from the resource owner so the client receives different credentials, because the authorization layer issues the client its own credentials instead of the owner's.**
+
+Test procedure: record the resource access for the resource owner as the baseline, then request access as the client and compare the granted scope against the baseline and against an unauthenticated request as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. Access granted to the client with a limited scope that differs from the owner's full access shows the separation variant.
+
+*Disproof:* Refuted when the client receives the owner's credentials or full access matching the baseline, so the roles were not separated. The distinguishing check is the client scope versus the owner baseline.
+
+**OAuth scope escalation is a variant where requesting additional scopes at the authorize endpoint grants those scopes without user consent for them.**
+
+Mechanism: OAuth scope escalation adds scopes to the authorize request, and a server that grants them without checking consent escalates the token scope. Record the full request and response pair so the finding can be rechecked from the evidence alone. Compare the probe response against a baseline response for a legitimate caller. Boundary of the rule: if the probe response matches the baseline in every observable field, the described behaviour is not present on this target and the technique does not apply.
+
+*Disproof:* Refuted when the extra scope is rejected or the token issued contains only the originally consented scopes.
 
 ## Technology / Framework Considerations
 
@@ -198,6 +271,10 @@ A wildcard pattern such as https://*.somesite.example/* looks alarming in a clie
 **Hypothesis:** A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.
 - Invalidated by: The same result reproduces in an incognito session with no cookies, or no script-execution primitive exists on the origin holding the token.
 - **Rejection rule:** A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.
+
+**Hypothesis:** Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.
+- Invalidated by: The claim is false when the wildcard is scoped to a domain the attacker cannot obtain an origin under, or when the pattern syntax the tester assumes is not the syntax the server implements - a regex-based matcher, a strict host-suffix check, or a literal-string comparison that happens to contain an asterisk. It is also false as an account-takeover claim when the authorization server detects the mismatch and shows the user rather than redirecting, which RFC 9700 describes as a legitimate response: it SHOULD only automatically redirect if it trusts the redirection URI, and MAY inform the user otherwise. And a third-party consent screen showing the real client name to the user is a mitigating layer, not a control the attacker can be assumed to defeat.
+- **Rejection rule:** Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.
 
 **Hypothesis:** Tokens stored in localStorage are readable by any script, therefore account takeover
 - Invalidated by: No script execution was demonstrable on any origin; the token was not readable cross-origin and no XSS existed to read it
@@ -273,21 +350,37 @@ Not yet researched.
 
 ## References
 
+- **auth0.com** (docs)
+  - <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
+- **capec.mitre.org** (standard)
+  - <https://capec.mitre.org/data/definitions/61.html>
 - **cheatsheetseries.owasp.org** (cheatsheet)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html>
+- **corsair.dev** (research)
+  - <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/346.html>
   - <https://cwe.mitre.org/data/definitions/565.html>
+- **datatracker.ietf.org** (research)
+  - <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/>
+  - <https://datatracker.ietf.org/doc/html/rfc6749>
+  - <https://datatracker.ietf.org/doc/rfc9700/>
 - **elastic.co** (research)
   - <https://www.elastic.co/security-labs/blog/entra-id-oauth-phishing-detection>
+- **frontegg-7f203039.mintlify.app** (research)
+  - <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security>
 - **kathan19.gitbook.io** (reference)
   - <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
   - <https://kathan19.gitbook.io/howtohunt/saml/saml.md>
-- **openid.net** (writeup)
+- **mnemoverse.com** (research)
+  - <https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other>
+- **openid.net** (docs)
   - <https://openid.net/specs/openid-connect-core-1_0.html>
   - <https://openid.net/specs/openid-connect-discovery-1_0.html>
+- **phasetwo.io** (research)
+  - <https://phasetwo.io/docs/security/oauth-security-bcp/>
 - **portswigger.net** (cheatsheet)
   - <https://portswigger.net/web-security/oauth>
 - **redcanary.com** (research)

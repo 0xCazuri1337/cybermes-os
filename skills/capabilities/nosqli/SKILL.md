@@ -111,6 +111,22 @@ Select techniques by observed behavior:
 - SSRF present -> Redis command injection chain.
 - Elasticsearch open -> script injection (pre-5.0).
 
+### 8a. Mongoose update-endpoint injection (query + update document are both injectable)
+
+When an Express/Mongoose handler does `updateOne({_id: noteId}, req.body)` or `find({_id: noteId})` then `updateOne`, test BOTH sides:
+- Query side: `{"noteId":{"$exists":true}}`, `{"noteId":{"$ne":null}}`, `{"noteId":{"$in":["<id>"]}}` — `$exists`/`$ne`/`$in` on `_id` dump or match all documents; operators whose argument must cast to ObjectId (`$gt:""`, `$regex`, `$where`, `$function`) return 500 (CastError), which itself proves `_id` casting. `$exists:false` returning `[]` confirms the filter is real.
+- Update side: extra fields `__v`, `$set`, `$inc`, `$unset` in the body are passed through, not just `title`/`content`. Prove with `{"noteId":"<id>","__v":999}` changing `__v`, and `{"noteId":"<id>","$unset":{"content":1}}` removing a field. Object/array values for string schema fields give 500 (cast), not injection.
+- Pitfall: `$exists`-dump updates only the FIRST matching document but returns ALL matches. If that first document has been polluted with many extra fields, later `$exists` updates can start returning 500 while direct-id updates still work — dump with `$in:["<specific-id>"]` on a clean document instead, and do not pollute the first document before dumping.
+
+### 8b. Mongoose strict-mode bypass to add arbitrary fields
+
+`$set` on a field not in the schema is silently stripped — a `$set:{"isAdmin":true}` that returns 200 proves nothing; re-GET the document to verify the field actually landed.
+Operators that bypass strict mode and create the field: `$currentDate:{"isAdmin":{"$type":"date"}}` (date value), `$rename:{"title":"isAdmin"}` (string value = source field), `$inc:{"isAdmin":1}` (number). After a field exists via one of those, `$set:{"isAdmin":true}` then sticks with any JSON value. Sequence: create field with `$inc`/`$currentDate`/`$rename` → verify with GET → `$set` to desired type/value. Use this to test whether a privileged endpoint checks note-document fields, without assuming `$set` alone works.
+
+### 8c. Prototype pollution via `$rename` to `__proto__`
+
+`$rename:{"title":"__proto__.title"}` on a document, then GET it, pollutes `Object.prototype.title` with the title value. Verified oracle: after pollution, `POST /create {"content":"x"}` (no title) succeeds instead of 400 and new documents carry the polluted field. Renaming `content` or other fields to `__proto__.<prop>` does not pollute other properties the same way — test the oracle (missing-field create) per property, do not assume it. PP here renamed the Mongoose title path in subsequent documents, so re-check field names on new documents after polluting.
+
 ## 9. Execution steps
 
 1. Establish a baseline request per endpoint (method, headers, body, auth) and record response.

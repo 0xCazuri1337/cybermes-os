@@ -1,0 +1,99 @@
+{
+ "items": [
+  {
+   "item_key": "windows_privesc_service.final.test.trigger_without_service_start",
+   "kind": "test",
+   "claim": "A service trigger that starts a service when a condition occurs lets a low-privilege caller start the service without SERVICE_START, because the Service Control Manager fires the trigger on the condition.",
+   "body": "Test procedure: record the service state for a low-privilege caller with no start rights as the baseline, then cause the trigger condition and compare the service state and new listener against the baseline and against a disabled trigger as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A service that starts for a caller with no start rights only after the trigger condition shows the trigger path.",
+   "disproof": "Refuted when causing the trigger condition does not change the service state for a caller with no start rights, so the trigger did not start the service. The distinguishing check is the service state after the trigger condition versus the baseline with no condition.",
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md",
+     "quote": "# Windows Service Triggers: Enumeration and Abuse {{#include ../../banners/hacktricks-training.md}} Windows Service Triggers allow the Service Control Manager (SCM) to start/stop a service when a condition occurs (e.g., an IP address becomes available, a named pipe connection is attempted, an ETW event is published).",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "quote": "SC_MANAGER_LOCK (0x0008) Required to call the LockServiceDatabase function to acquire a lock on the database.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.final.variant.named_pipe_trigger",
+   "kind": "variant",
+   "claim": "A named pipe trigger variant starts the service when a client attempts to connect to the pipe, because the Service Control Manager auto-starts the service before the client can connect.",
+   "body": "Test procedure: record the service state with no client connection as the baseline, then open a client connection to the named pipe and compare the service state and listening pipe against the baseline and against an unknown pipe as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A service that starts on pipe connection attempt but not on an unknown pipe shows the trigger variant.",
+   "disproof": "Refuted when a client connection to the named pipe does not start the service and the state matches the baseline with no connection, so the pipe trigger did not fire. The distinguishing check is the service state after the pipe connection versus the baseline.",
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md",
+     "quote": "Useful to low-priv users because the SCM will auto-start the service before your client can actually connect.<sup>[[1]](#references)</sup> - Named pipe trigger - Behavior: A client connection attempt to \\\\.\\pipe\\<PipeName> causes the SCM to start the service so it can begin listening.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "quote": "To get or set the security descriptor for the SCM, use the QueryServiceObjectSecurity and SetServiceObjectSecurity functions with a handle to the SCManager object.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.final.test.pipe_impersonation_token",
+   "kind": "test",
+   "claim": "Named pipe client impersonation lets a pipe server adopt the client security context and spawn a process as the connecting SYSTEM service, because the server calls ImpersonateNamedPipeClient and duplicates the token.",
+   "body": "Test procedure: record the process context with no client connection as the baseline, then connect a privileged client to an attacker pipe and compare the spawned process identity against the baseline and against a low-privilege client as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A spawned process that runs as the connecting service shows the token was adopted.",
+   "disproof": "Refuted when a privileged client connection does not produce a process running as that client and the spawned identity matches the low-privilege baseline, so impersonation did not occur. The distinguishing check is the spawned process identity for the privileged client versus the low-privilege control.",
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/named-pipe-client-impersonation.md",
+     "quote": "# Named Pipe Client Impersonation {{#include ../../banners/hacktricks-training.md}} Named Pipe client impersonation is a local privilege escalation primitive that lets a named-pipe server thread adopt the security context of a client that connects to it.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "quote": "Access right Description SC_MANAGER_ALL_ACCESS (0xF003F) Includes STANDARD_RIGHTS_REQUIRED , in addition to all access rights in this table.",
+     "source_type": "docs"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.final.validation.scm_lock_proves_control",
+   "kind": "validation",
+   "claim": "A service control manager lock that requires LockServiceDatabase proves database control when a caller can hold the lock, because only a holder can serialize service database changes.",
+   "body": "Test procedure: record the lock status with no holder as the baseline, then acquire the database lock and compare the lock status and concurrent change behaviour against the baseline and against a second caller as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A lock that blocks concurrent changes while held shows the caller controls the database.",
+   "disproof": "Refuted when acquiring the lock does not change the lock status or block concurrent changes, so the caller does not control the database. The distinguishing check is the concurrent change result while the lock is held versus the baseline unheld state.",
+   "sources": [
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "quote": "SC_MANAGER_QUERY_LOCK_STATUS (0x0010) Required to call the QueryServiceLockStatus function to retrieve the lock status information for the database.",
+     "source_type": "docs"
+    },
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md",
+     "quote": "Even when you lack SERVICE_START rights on a target service, you may still be able to start it by causing its trigger to fire.<sup>[[1]](#references)</sup> This page focuses on attacker-friendly enumeration and low-friction ways to activate common triggers.",
+     "source_type": "cheatsheet"
+    }
+   ]
+  },
+  {
+   "item_key": "windows_privesc_service.final.variant.rpc_endpoint_trigger",
+   "kind": "variant",
+   "claim": "An RPC endpoint trigger variant starts the service when the Endpoint Mapper is queried for its interface, because the Service Control Manager starts the service so it can register its endpoint.",
+   "body": "Test procedure: record the service state with no Endpoint Mapper query as the baseline, then query the Endpoint Mapper for the service interface and compare the service state and registered endpoint against the baseline and against an unknown interface as the control.  Record the request, the response status, the relevant header or parameter values, and the baseline response for a legitimate caller before and after the probe so the differential is visible. Compare the probe response against the baseline and verify whether the protected behaviour occurred. A service that starts only for its own interface query shows the endpoint trigger variant.",
+   "disproof": "Refuted when querying the Endpoint Mapper for the service interface does not start the service and no endpoint is registered, so the trigger did not fire. The distinguishing check is the service state after the interface query versus the baseline.",
+   "sources": [
+    {
+     "url": "https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/service-triggers.md",
+     "quote": "- RPC endpoint trigger (Endpoint Mapper) - Behavior: Querying the Endpoint Mapper (EPM, TCP/135) for an interface UUID associated with a service causes the SCM to start it so it can register its endpoint.",
+     "source_type": "cheatsheet"
+    },
+    {
+     "url": "https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights",
+     "quote": "Only processes with Administrator privileges are able to open handles to the SCM that can be used by the CreateService and LockServiceDatabase functions.",
+     "source_type": "docs"
+    }
+   ]
+  }
+ ]
+}
