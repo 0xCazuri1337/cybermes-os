@@ -1,0 +1,1081 @@
+# Cybersecurity — Unified Offensive Security Tree (canonical)
+
+Optimized for authorized bug bounty / web application security testing.
+Backups of the pre-restructure trees exist at `~/.hermes/skills.bak.tar` and `~/.agents/skills.bak.tar`.
+
+## Layers
+- **offensive** = direct attack/exploit/validate (web/, identity/, api/, auth/oauth-sso/, auth/jwt/, cloud/, recon/, redteam/, offensive-testing/, business-logic/, business-logic/race-conditions/)
+- **reference** = defensive/detection/IR/forensic/compliance knowledge used to understand & bypass controls
+- **supporting** = general tech knowledge referenced by attack skills
+- **validation** = first-class impact validation (authorization, authentication, data-exposure, account-takeover, privilege-escalation, server-side-impact, client-side-impact, business-impact, cross-tenant)
+- **reporting** = triage, severity, evidence, report-writing
+
+## Counts
+- Total skills: 925
+- Offensive: 388
+- Reference: 535
+- Supporting: 2
+- Master skills (canonical entry points): 34
+
+## Routing — "Observed X => which skill"
+| Observed | Path |
+|----------|------|
+| Origin/ACAO reflection with credentials | web/cors/ -> vulnerability-research/authentication-controls/ -> validation/data-exposure/ |
+| Object ID accepted from another user | authorization/authorization/ -> authorization/api-authorization/ -> validation/authorization/ |
+| User-controlled URL fetched server-side | web/ssrf/ -> vulnerability-research/cloud-defenses/ -> cloud/aws/ -> validation/data-exposure/ |
+| Reflected/stored user input in HTML | web/xss/ -> vulnerability-research/security-architecture/ -> vulnerability-research/waf/ -> validation/client-side-impact/ |
+| Error-based / boolean SQL behavior | web/sqli/ -> vulnerability-research/input-validation/ -> validation/server-side-impact/ |
+| State-changing request w/o token | web/csrf/ -> identity/session/ -> vulnerability-research/authentication-controls/ -> validation/client-side-impact/ |
+| XML parsed (upload/SOAP) | web/xxe/ -> vulnerability-research/input-validation/ -> validation/server-side-impact/ |
+| Template syntax evaluated | web/ssti/ -> vulnerability-research/input-validation/ -> validation/server-side-impact/ |
+| OS command in parameter | web/command-injection/ -> vulnerability-research/waf/ -> validation/server-side-impact/ |
+| ../ or file path param | web/path-traversal/ -> vulnerability-research/input-validation/ -> validation/server-side-impact/ |
+| File upload endpoint | web/file-upload/ -> web/xss/ -> web/path-traversal/ -> validation/server-side-impact/ |
+| redirect/returnTo parameter | web/open-redirect/ -> auth/oauth-sso/ -> validation/account-takeover/ |
+| HTTP CL/TE anomalies | web/request-smuggling/ -> vulnerability-research/waf/ -> validation/server-side-impact/ |
+| Cache key / unkeyed header | web/cache-poisoning/ -> vulnerability-research/waf/ -> validation/client-side-impact/ |
+| Host header influences response | web/host-header/ -> web/cache-poisoning/ -> validation/account-takeover/ |
+| NoSQL operator behavior | web/nosqli/ -> auth/authentication/ -> validation/authorization/ |
+| Serialized object deserialized | web/deserialization/ -> vulnerability-research/input-validation/ -> validation/server-side-impact/ |
+| __proto__ assignment | web/prototype-pollution/ -> web/ssti/ -> validation/server-side-impact/ |
+| Login / MFA / reset flow | auth/authentication/ -> identity/account-takeover/ -> vulnerability-research/authentication-controls/ -> validation/authentication/ |
+| JWT in auth | auth/jwt/ -> auth/oauth-sso/ -> vulnerability-research/authentication-controls/ -> validation/account-takeover/ |
+| OAuth/SSO redirect or token | auth/oauth-sso/ -> web/open-redirect/ -> vulnerability-research/authentication-controls/ -> validation/account-takeover/ |
+| REST/GraphQL API | api/rest/ -> authorization/api-authorization/ -> authorization/authorization/ -> validation/authorization/ |
+| Excessive data / mass assign in API | authorization/api-authorization/ -> authorization/authorization/ -> validation/authorization/ |
+| Business rule / price / workflow | business-logic/ -> business-logic/race-conditions/ -> validation/business-impact/ |
+| Concurrent request / limit | business-logic/race-conditions/ -> business-logic/ -> validation/business-impact/ |
+| Cloud IAM / S3 / metadata | cloud/aws/ -> web/ssrf/ -> vulnerability-research/cloud-defenses/ -> validation/cross-tenant/ |
+| Prompt injection / system leak | web/llm-ai/ -> api/rest/ -> vulnerability-research/llm-defenses/ -> validation/data-exposure/ |
+| Subdomain / asset discovery | recon/subdomains/ -> recon/attack-surface/ -> reference/security-architecture/ |
+
+## MANDATORY PRE-REPORT VALIDATION GATE (run before any report is drafted)
+
+VALIDATED finding -> MUST clear both skills -> REPORTABLE. Neither is optional.
+
+1. **STRUCTURAL gate** — `reporting/triage/finding-pre-submission-validation/`
+   Scope & policy -> Duplicate -> Reproducibility -> Evidence integrity -> Root cause -> Impact PROVEN -> chaining/escalation pass.
+2. **ACCEPTANCE gate** — `reporting/triage/triage-validation/`
+   7-Question Gate (one wrong = kill finding) -> 4 Pre-Submission Gates -> NEVER SUBMIT list -> CONDITIONALLY VALID chain table -> Pre-Severity Gate before Critical/High.
+3. **Impact-boundary checks** — `validation/` (authorization, authentication, data-exposure, account-takeover, privilege-escalation, server-side-impact, client-side-impact, business-impact, cross-tenant).
+
+Fail = close gap & re-run, OR downgrade to `suspected` / `VALIDATED BUT NOT REPORTABLE`, OR `REJECTED` with reason.
+See `~/.hermes/bug-bounty-hunting-workflow.md` section #22 for the wired pipeline.
+
+## Sub-tree map
+- authorization/api-authorization/ : 5 skills
+- api/graphql/ : 5 skills
+- api/grpc/ : 1 skills
+- api/rest/ : 21 skills
+- api/websocket/ : 3 skills
+- business-logic/ : 4 skills
+- cloud/aws/ : 15 skills
+- cloud/azure/ : 5 skills
+- cloud/gcp/ : 5 skills
+- cloud/k8s/ : 1 skills
+- identity/account-takeover/ : 6 skills
+- auth/authentication/ : 3 skills
+- authorization/authorization/ : 8 skills
+- identity/session/ : 1 skills
+- auth/jwt/ : 5 skills
+- auth/oauth-sso/ : 13 skills
+- offensive-testing/ : 11 skills
+- business-logic/race-conditions/ : 2 skills
+- recon/attack-surface/ : 16 skills
+- recon/osint/ : 10 skills
+- recon/scope/ : 1 skills
+- recon/secrets/ : 3 skills
+- recon/subdomains/ : 4 skills
+- redteam/ad/ : 135 skills
+- redteam/cicd/ : 1 skills
+- redteam/infra/ : 3 skills
+- redteam/linux/ : 2 skills
+- redteam/misc/ : 5 skills
+- redteam/mobile/ : 5 skills
+- redteam/network/ : 15 skills
+- redteam/supply-chain/ : 4 skills
+- vulnerability-research/authentication-controls/ : 38 skills
+- vulnerability-research/cloud-defenses/ : 102 skills
+- reference/compliance/ : 13 skills
+- reference/edr/ : 16 skills
+- reference/forensics/ : 89 skills
+- reference/ids-ips/ : 29 skills
+- reference/incident-response/ : 34 skills
+- vulnerability-research/input-validation/ : 3 skills
+- vulnerability-research/llm-defenses/ : 3 skills
+- reference/logging/ : 4 skills
+- reference/monitoring/ : 14 skills
+- reference/network/ : 9 skills
+- reference/rate-limiting/ : 2 skills
+- reference/secure-boot/ : 5 skills
+- reference/security-architecture/ : 84 skills
+- vulnerability-research/siem/ : 56 skills
+- reference/tls/ : 7 skills
+- vulnerability-research/waf/ : 7 skills
+- reporting/evidence/ : 5 skills
+- reporting/report-writing/ : 3 skills
+- reporting/severity/ : 10 skills
+- reporting/triage/ : 2 skills
+- supporting/misc/ : 2 skills
+- web/cache-poisoning/ : 4 skills
+- web/clickjacking/ : 2 skills
+- web/command-injection/ : 3 skills
+- web/cors/ : 3 skills
+- web/csrf/ : 3 skills
+- web/deserialization/ : 2 skills
+- web/file-upload/ : 2 skills
+- web/host-header/ : 2 skills
+- web/html-injection/ : 1 skills
+- web/info-disclosure/ : 3 skills
+- web/llm-ai/ : 11 skills
+- web/nosqli/ : 2 skills
+- web/open-redirect/ : 3 skills
+- web/path-traversal/ : 2 skills
+- web/prototype-pollution/ : 1 skills
+- web/request-smuggling/ : 3 skills
+- web/serverless/ : 3 skills
+- web/sqli/ : 4 skills
+- web/ssrf/ : 5 skills
+- web/ssti/ : 2 skills
+- web/xss/ : 5 skills
+- web/xxe/ : 4 skills
+
+## Master skills (load these first per class)
+web/xss, web/sqli, web/ssrf, web/csrf, web/cors, web/xxe, web/ssti, web/command-injection,
+web/path-traversal, web/file-upload, web/open-redirect, web/request-smuggling, web/cache-poisoning,
+web/host-header, web/nosqli, web/deserialization, web/prototype-pollution, web/info-disclosure,
+web/clickjacking, web/llm-ai, web/serverless, identity/authentication, identity/authorization,
+identity/account-takeover, identity/session, api/rest, api/api-authorization, api/graphql,
+api/websocket, oauth-sso, jwt, business-logic, race-conditions, cloud/aws.
+
+## Anti-noise rule
+Detection is NEVER a verdict. Every master skill enforces:
+OBSERVATION -> HYPOTHESIS -> EXPLOITATION -> SECURITY BOUNDARY -> IMPACT -> VALIDATION.
+See each master's "Anti-Noise" + "False Positives" + "Stop Conditions".
+
+## Migration map (OLD slug -> NEW path)
+- abusing-dpapi-for-credential-access -> redteam/ad/abusing-dpapi-for-credential-access
+- abusing-shadow-credentials-for-privesc -> redteam/ad/abusing-shadow-credentials-for-privesc
+- accounttakeover-hunter -> identity/account-takeover/accounttakeover-hunter
+- achieving-cmmc-level-2-compliance -> reference/compliance/achieving-cmmc-level-2-compliance
+- acquiring-disk-image-with-dd-and-dcfldd -> reference/forensics/acquiring-disk-image-with-dd-and-dcfldd
+- analyzing-active-directory-acl-abuse -> redteam/ad/analyzing-active-directory-acl-abuse
+- analyzing-android-malware-with-apktool -> reference/forensics/analyzing-android-malware-with-apktool
+- analyzing-api-gateway-access-logs -> reference/monitoring/analyzing-api-gateway-access-logs
+- analyzing-apt-group-with-mitre-navigator -> vulnerability-research/siem/analyzing-apt-group-with-mitre-navigator
+- analyzing-azure-activity-logs-for-threats -> vulnerability-research/cloud-defenses/analyzing-azure-activity-logs-for-threats
+- analyzing-bootkit-and-rootkit-samples -> reference/edr/analyzing-bootkit-and-rootkit-samples
+- analyzing-browser-forensics-with-hindsight -> reference/forensics/analyzing-browser-forensics-with-hindsight
+- analyzing-campaign-attribution-evidence -> vulnerability-research/siem/analyzing-campaign-attribution-evidence
+- analyzing-certificate-transparency-for-phishing -> reference/tls/analyzing-certificate-transparency-for-phishing
+- analyzing-cloud-storage-access-patterns -> vulnerability-research/cloud-defenses/analyzing-cloud-storage-access-patterns
+- analyzing-cobalt-strike-beacon-configuration -> redteam/ad/analyzing-cobalt-strike-beacon-configuration
+- analyzing-cobaltstrike-malleable-c2-profiles -> redteam/ad/analyzing-cobaltstrike-malleable-c2-profiles
+- analyzing-command-and-control-communication -> reference/ids-ips/analyzing-command-and-control-communication
+- analyzing-cyber-kill-chain -> reference/security-architecture/analyzing-cyber-kill-chain
+- analyzing-disk-image-with-autopsy -> reference/forensics/analyzing-disk-image-with-autopsy
+- analyzing-dns-logs-for-exfiltration -> reference/ids-ips/analyzing-dns-logs-for-exfiltration
+- analyzing-docker-container-forensics -> vulnerability-research/cloud-defenses/analyzing-docker-container-forensics
+- analyzing-email-headers-for-phishing-investigation -> vulnerability-research/cloud-defenses/analyzing-email-headers-for-phishing-investigation
+- analyzing-ethereum-smart-contract-vulnerabilities -> reporting/evidence/analyzing-ethereum-smart-contract-vulnerabilities
+- analyzing-golang-malware-with-ghidra -> reference/forensics/analyzing-golang-malware-with-ghidra
+- analyzing-heap-spray-exploitation -> reference/forensics/analyzing-heap-spray-exploitation
+- analyzing-indicators-of-compromise -> vulnerability-research/siem/analyzing-indicators-of-compromise
+- analyzing-ios-app-security-with-objection -> offensive-testing/analyzing-ios-app-security-with-objection
+- analyzing-kubernetes-audit-logs -> vulnerability-research/cloud-defenses/analyzing-kubernetes-audit-logs
+- analyzing-linux-audit-logs-for-intrusion -> reference/monitoring/analyzing-linux-audit-logs-for-intrusion
+- analyzing-linux-elf-malware -> reference/forensics/analyzing-linux-elf-malware
+- analyzing-linux-kernel-rootkits -> reference/edr/analyzing-linux-kernel-rootkits
+- analyzing-linux-system-artifacts -> reference/forensics/analyzing-linux-system-artifacts
+- analyzing-lnk-file-and-jump-list-artifacts -> reference/forensics/analyzing-lnk-file-and-jump-list-artifacts
+- analyzing-macro-malware-in-office-documents -> reference/forensics/analyzing-macro-malware-in-office-documents
+- analyzing-malicious-pdf-with-peepdf -> reference/forensics/analyzing-malicious-pdf-with-peepdf
+- analyzing-malicious-url-with-urlscan -> reference/forensics/analyzing-malicious-url-with-urlscan
+- analyzing-malware-behavior-with-cuckoo-sandbox -> reference/forensics/analyzing-malware-behavior-with-cuckoo-sandbox
+- analyzing-malware-family-relationships-with-malpedia -> reference/forensics/analyzing-malware-family-relationships-with-malpedia
+- analyzing-malware-persistence-with-autoruns -> reference/forensics/analyzing-malware-persistence-with-autoruns
+- analyzing-malware-sandbox-evasion-techniques -> reference/forensics/analyzing-malware-sandbox-evasion-techniques
+- analyzing-memory-dumps-with-volatility -> reference/forensics/analyzing-memory-dumps-with-volatility
+- analyzing-memory-forensics-with-lime-and-volatility -> reference/forensics/analyzing-memory-forensics-with-lime-and-volatility
+- analyzing-mft-for-deleted-file-recovery -> reference/forensics/analyzing-mft-for-deleted-file-recovery
+- analyzing-network-covert-channels-in-malware -> reference/ids-ips/analyzing-network-covert-channels-in-malware
+- analyzing-network-flow-data-with-netflow -> reference/ids-ips/analyzing-network-flow-data-with-netflow
+- analyzing-network-packets-with-scapy -> reference/ids-ips/analyzing-network-packets-with-scapy
+- analyzing-network-traffic-for-incidents -> vulnerability-research/siem/analyzing-network-traffic-for-incidents
+- analyzing-network-traffic-of-malware -> reference/forensics/analyzing-network-traffic-of-malware
+- analyzing-network-traffic-with-wireshark -> reference/forensics/analyzing-network-traffic-with-wireshark
+- analyzing-office365-audit-logs-for-compromise -> reference/monitoring/analyzing-office365-audit-logs-for-compromise
+- analyzing-outlook-pst-for-email-forensics -> reference/forensics/analyzing-outlook-pst-for-email-forensics
+- analyzing-packed-malware-with-upx-unpacker -> reference/forensics/analyzing-packed-malware-with-upx-unpacker
+- analyzing-pdf-malware-with-pdfid -> reference/forensics/analyzing-pdf-malware-with-pdfid
+- analyzing-persistence-mechanisms-in-linux -> redteam/linux/analyzing-persistence-mechanisms-in-linux
+- analyzing-powershell-empire-artifacts -> reference/forensics/analyzing-powershell-empire-artifacts
+- analyzing-powershell-script-block-logging -> reference/monitoring/analyzing-powershell-script-block-logging
+- analyzing-prefetch-files-for-execution-history -> reference/forensics/analyzing-prefetch-files-for-execution-history
+- analyzing-ransomware-encryption-mechanisms -> reference/incident-response/analyzing-ransomware-encryption-mechanisms
+- analyzing-ransomware-leak-site-intelligence -> reference/incident-response/analyzing-ransomware-leak-site-intelligence
+- analyzing-ransomware-network-indicators -> reference/incident-response/analyzing-ransomware-network-indicators
+- analyzing-ransomware-payment-wallets -> reference/incident-response/analyzing-ransomware-payment-wallets
+- analyzing-sbom-for-supply-chain-vulnerabilities -> reference/security-architecture/analyzing-sbom-for-supply-chain-vulnerabilities
+- analyzing-security-logs-with-splunk -> vulnerability-research/siem/analyzing-security-logs-with-splunk
+- analyzing-slack-space-and-file-system-artifacts -> reference/forensics/analyzing-slack-space-and-file-system-artifacts
+- analyzing-supply-chain-malware-artifacts -> reference/forensics/analyzing-supply-chain-malware-artifacts
+- analyzing-threat-actor-ttps-with-mitre-attack -> redteam/ad/analyzing-threat-actor-ttps-with-mitre-attack
+- analyzing-threat-actor-ttps-with-mitre-navigator -> redteam/ad/analyzing-threat-actor-ttps-with-mitre-navigator
+- analyzing-threat-intelligence-feeds -> vulnerability-research/siem/analyzing-threat-intelligence-feeds
+- analyzing-threat-landscape-with-misp -> vulnerability-research/siem/analyzing-threat-landscape-with-misp
+- analyzing-tls-certificate-transparency-logs -> reference/tls/analyzing-tls-certificate-transparency-logs
+- analyzing-typosquatting-domains-with-dnstwist -> recon/subdomains/analyzing-typosquatting-domains-with-dnstwist
+- analyzing-uefi-bootkit-persistence -> reference/secure-boot/analyzing-uefi-bootkit-persistence
+- analyzing-usb-device-connection-history -> reference/forensics/analyzing-usb-device-connection-history
+- analyzing-web-server-logs-for-intrusion -> reference/monitoring/analyzing-web-server-logs-for-intrusion
+- analyzing-windows-amcache-artifacts -> reference/forensics/analyzing-windows-amcache-artifacts
+- analyzing-windows-event-logs-in-splunk -> redteam/ad/analyzing-windows-event-logs-in-splunk
+- analyzing-windows-lnk-files-for-artifacts -> redteam/ad/analyzing-windows-lnk-files-for-artifacts
+- analyzing-windows-prefetch-with-python -> redteam/ad/analyzing-windows-prefetch-with-python
+- analyzing-windows-registry-for-artifacts -> redteam/ad/analyzing-windows-registry-for-artifacts
+- analyzing-windows-shellbag-artifacts -> redteam/ad/analyzing-windows-shellbag-artifacts
+- api-hunter -> api/rest/api-hunter
+- apk-redteam-pipeline -> redteam/mobile/apk-redteam-pipeline
+- assessing-vector-and-embedding-weaknesses -> vulnerability-research/llm-defenses/assessing-vector-and-embedding-weaknesses
+- attacking-entra-id-with-roadtools -> cloud/azure/attacking-entra-id-with-roadtools
+- attacking-oauth-with-device-code-phishing -> auth/oauth-sso/attacking-oauth-with-device-code-phishing
+- auditing-aws-s3-bucket-permissions -> cloud/aws/auditing-aws-s3-bucket-permissions
+- auditing-azure-active-directory-configuration -> cloud/azure/auditing-azure-active-directory-configuration
+- auditing-cloud-with-cis-benchmarks -> vulnerability-research/cloud-defenses/auditing-cloud-with-cis-benchmarks
+- auditing-entra-id-with-aadinternals -> cloud/azure/auditing-entra-id-with-aadinternals
+- auditing-foundry-smart-contract-security -> reporting/evidence/auditing-foundry-smart-contract-security
+- auditing-gcp-iam-permissions -> cloud/gcp/auditing-gcp-iam-permissions
+- auditing-kubernetes-cluster-rbac -> vulnerability-research/cloud-defenses/auditing-kubernetes-cluster-rbac
+- auditing-kubernetes-rbac-privilege-escalation -> vulnerability-research/cloud-defenses/auditing-kubernetes-rbac-privilege-escalation
+- auditing-mcp-servers-for-tool-poisoning -> reference/security-architecture/auditing-mcp-servers-for-tool-poisoning
+- auditing-terraform-infrastructure-for-security -> reference/security-architecture/auditing-terraform-infrastructure-for-security
+- auditing-tls-certificate-transparency-logs -> reference/tls/auditing-tls-certificate-transparency-logs
+- auditing-uefi-firmware-with-chipsec -> reference/secure-boot/auditing-uefi-firmware-with-chipsec
+- auth-hunter -> auth/authentication/auth-hunter
+- authorization-hunter -> authorization/authorization/authorization-hunter
+- automating-ioc-enrichment -> vulnerability-research/siem/automating-ioc-enrichment
+- bb-local-toolkit -> recon/attack-surface/bb-local-toolkit
+- bb-methodology -> recon/attack-surface/bb-methodology
+- benchmarking-kubernetes-with-kube-bench -> vulnerability-research/cloud-defenses/benchmarking-kubernetes-with-kube-bench
+- bot-mitigated-spa-recon -> recon/attack-surface/bot-mitigated-spa-recon
+- bug-bounty -> recon/attack-surface/bug-bounty
+- bugbounty-ops-egress-captcha -> recon/attack-surface/bugbounty-ops-egress-captcha
+- bugcrowd-reporting -> reporting/report-writing/bugcrowd-reporting
+- building-adversary-infrastructure-tracking-system -> redteam/ad/building-adversary-infrastructure-tracking-system
+- building-attack-pattern-library-from-cti-reports -> vulnerability-research/siem/building-attack-pattern-library-from-cti-reports
+- building-automated-malware-submission-pipeline -> reference/forensics/building-automated-malware-submission-pipeline
+- building-c2-infrastructure-with-sliver-framework -> redteam/ad/building-c2-infrastructure-with-sliver-framework
+- building-c2-redirector-infrastructure -> redteam/ad/building-c2-redirector-infrastructure
+- building-cloud-siem-with-sentinel -> vulnerability-research/siem/building-cloud-siem-with-sentinel
+- building-detection-rule-with-splunk-spl -> vulnerability-research/siem/building-detection-rule-with-splunk-spl
+- building-detection-rules-with-sigma -> vulnerability-research/siem/building-detection-rules-with-sigma
+- building-devsecops-pipeline-with-gitlab-ci -> reference/security-architecture/building-devsecops-pipeline-with-gitlab-ci
+- building-identity-federation-with-saml-azure-ad -> vulnerability-research/authentication-controls/building-identity-federation-with-saml-azure-ad
+- building-identity-governance-lifecycle-process -> vulnerability-research/authentication-controls/building-identity-governance-lifecycle-process
+- building-incident-response-dashboard -> reference/incident-response/building-incident-response-dashboard
+- building-incident-response-playbook -> reference/incident-response/building-incident-response-playbook
+- building-incident-timeline-with-timesketch -> reference/forensics/building-incident-timeline-with-timesketch
+- building-ioc-defanging-and-sharing-pipeline -> vulnerability-research/siem/building-ioc-defanging-and-sharing-pipeline
+- building-ioc-enrichment-pipeline-with-opencti -> vulnerability-research/siem/building-ioc-enrichment-pipeline-with-opencti
+- building-malware-incident-communication-template -> reference/incident-response/building-malware-incident-communication-template
+- building-patch-tuesday-response-process -> reference/incident-response/building-patch-tuesday-response-process
+- building-phishing-reporting-button-workflow -> vulnerability-research/cloud-defenses/building-phishing-reporting-button-workflow
+- building-ransomware-playbook-with-cisa-framework -> reference/incident-response/building-ransomware-playbook-with-cisa-framework
+- building-red-team-c2-infrastructure-with-havoc -> redteam/ad/building-red-team-c2-infrastructure-with-havoc
+- building-role-mining-for-rbac-optimization -> vulnerability-research/authentication-controls/building-role-mining-for-rbac-optimization
+- building-soc-escalation-matrix -> vulnerability-research/siem/building-soc-escalation-matrix
+- building-soc-metrics-and-kpi-tracking -> vulnerability-research/siem/building-soc-metrics-and-kpi-tracking
+- building-soc-playbook-for-ransomware -> reference/incident-response/building-soc-playbook-for-ransomware
+- building-super-timelines-with-plaso -> reference/forensics/building-super-timelines-with-plaso
+- building-threat-actor-profile-from-osint -> recon/osint/building-threat-actor-profile-from-osint
+- building-threat-feed-aggregation-with-misp -> vulnerability-research/siem/building-threat-feed-aggregation-with-misp
+- building-threat-hunt-hypothesis-framework -> vulnerability-research/siem/building-threat-hunt-hypothesis-framework
+- building-threat-intelligence-enrichment-in-splunk -> vulnerability-research/siem/building-threat-intelligence-enrichment-in-splunk
+- building-threat-intelligence-feed-integration -> vulnerability-research/siem/building-threat-intelligence-feed-integration
+- building-threat-intelligence-platform -> vulnerability-research/siem/building-threat-intelligence-platform
+- building-vulnerability-aging-and-sla-tracking -> reporting/severity/building-vulnerability-aging-and-sla-tracking
+- building-vulnerability-dashboard-with-defectdojo -> reporting/severity/building-vulnerability-dashboard-with-defectdojo
+- building-vulnerability-exception-tracking-system -> reporting/severity/building-vulnerability-exception-tracking-system
+- building-vulnerability-scanning-workflow -> reference/security-architecture/building-vulnerability-scanning-workflow
+- businesslogic-hunter -> business-logic/businesslogic-hunter
+- bypassing-authentication-with-forced-browsing -> auth/authentication/bypassing-authentication-with-forced-browsing
+- cloud-iam-deep -> cloud/aws/cloud-iam-deep
+- coercing-authentication-with-coercer-petitpotam -> redteam/ad/coercing-authentication-with-coercer-petitpotam
+- collecting-indicators-of-compromise -> vulnerability-research/siem/collecting-indicators-of-compromise
+- collecting-open-source-intelligence -> recon/osint/collecting-open-source-intelligence
+- collecting-threat-intelligence-with-misp -> vulnerability-research/siem/collecting-threat-intelligence-with-misp
+- collecting-volatile-evidence-from-compromised-host -> reference/forensics/collecting-volatile-evidence-from-compromised-host
+- conducting-api-security-testing -> api/rest/conducting-api-security-testing
+- conducting-cloud-incident-response -> reference/incident-response/conducting-cloud-incident-response
+- conducting-cloud-penetration-testing -> cloud/aws/conducting-cloud-penetration-testing
+- conducting-cyber-risk-assessment-with-nist-800-30 -> reference/compliance/conducting-cyber-risk-assessment-with-nist-800-30
+- conducting-domain-persistence-with-dcsync -> redteam/ad/conducting-domain-persistence-with-dcsync
+- conducting-external-reconnaissance-with-osint -> recon/osint/conducting-external-reconnaissance-with-osint
+- conducting-full-scope-red-team-engagement -> redteam/ad/conducting-full-scope-red-team-engagement
+- conducting-gdpr-compliance-assessment -> reference/compliance/conducting-gdpr-compliance-assessment
+- conducting-internal-network-penetration-test -> redteam/ad/conducting-internal-network-penetration-test
+- conducting-internal-reconnaissance-with-bloodhound-ce -> redteam/ad/conducting-internal-reconnaissance-with-bloodhound-ce
+- conducting-malware-incident-response -> reference/incident-response/conducting-malware-incident-response
+- conducting-man-in-the-middle-attack-simulation -> redteam/ad/conducting-man-in-the-middle-attack-simulation
+- conducting-memory-forensics-with-volatility -> reference/forensics/conducting-memory-forensics-with-volatility
+- conducting-mobile-app-penetration-test -> offensive-testing/conducting-mobile-app-penetration-test
+- conducting-network-penetration-test -> redteam/ad/conducting-network-penetration-test
+- conducting-pass-the-ticket-attack -> redteam/ad/conducting-pass-the-ticket-attack
+- conducting-phishing-incident-response -> redteam/ad/conducting-phishing-incident-response
+- conducting-post-incident-lessons-learned -> reference/security-architecture/conducting-post-incident-lessons-learned
+- conducting-social-engineering-penetration-test -> redteam/ad/conducting-social-engineering-penetration-test
+- conducting-social-engineering-pretext-call -> redteam/ad/conducting-social-engineering-pretext-call
+- conducting-spearphishing-simulation-campaign -> reference/security-architecture/conducting-spearphishing-simulation-campaign
+- conducting-wireless-network-penetration-test -> redteam/ad/conducting-wireless-network-penetration-test
+- configuring-active-directory-tiered-model -> redteam/ad/configuring-active-directory-tiered-model
+- configuring-aws-verified-access-for-ztna -> reference/security-architecture/configuring-aws-verified-access-for-ztna
+- configuring-certificate-authority-with-openssl -> reference/tls/configuring-certificate-authority-with-openssl
+- configuring-host-based-intrusion-detection -> reference/edr/configuring-host-based-intrusion-detection
+- configuring-hsm-for-key-storage -> reference/security-architecture/configuring-hsm-for-key-storage
+- configuring-identity-aware-proxy-with-google-iap -> reference/security-architecture/configuring-identity-aware-proxy-with-google-iap
+- configuring-ldap-security-hardening -> vulnerability-research/authentication-controls/configuring-ldap-security-hardening
+- configuring-microsegmentation-for-zero-trust -> reference/security-architecture/configuring-microsegmentation-for-zero-trust
+- configuring-multi-factor-authentication-with-duo -> vulnerability-research/authentication-controls/configuring-multi-factor-authentication-with-duo
+- configuring-network-segmentation-with-vlans -> reference/network/configuring-network-segmentation-with-vlans
+- configuring-oauth2-authorization-flow -> auth/oauth-sso/configuring-oauth2-authorization-flow
+- configuring-pfsense-firewall-rules -> recon/attack-surface/configuring-pfsense-firewall-rules
+- configuring-snort-ids-for-intrusion-detection -> vulnerability-research/waf/configuring-snort-ids-for-intrusion-detection
+- configuring-suricata-for-network-monitoring -> vulnerability-research/waf/configuring-suricata-for-network-monitoring
+- configuring-tls-1-3-for-secure-communications -> reference/tls/configuring-tls-1-3-for-secure-communications
+- configuring-windows-defender-advanced-settings -> reference/security-architecture/configuring-windows-defender-advanced-settings
+- configuring-windows-event-logging-for-detection -> reference/logging/configuring-windows-event-logging-for-detection
+- configuring-zscaler-private-access-for-ztna -> reference/security-architecture/configuring-zscaler-private-access-for-ztna
+- containing-active-breach -> reference/incident-response/containing-active-breach
+- continuous-llm-red-teaming-with-promptfoo -> web/llm-ai/continuous-llm-red-teaming-with-promptfoo
+- correlating-security-events-in-qradar -> vulnerability-research/siem/correlating-security-events-in-qradar
+- correlating-threat-campaigns -> vulnerability-research/siem/correlating-threat-campaigns
+- csrf-hunter -> web/csrf/csrf-hunter
+- cybersecurity -> reference/security-architecture/cybersecurity
+- defending-llms-with-guardrails -> vulnerability-research/llm-defenses/defending-llms-with-guardrails
+- deobfuscating-javascript-malware -> reference/forensics/deobfuscating-javascript-malware
+- deobfuscating-powershell-obfuscated-malware -> reference/forensics/deobfuscating-powershell-obfuscated-malware
+- deploying-active-directory-honeytokens -> reference/ids-ips/deploying-active-directory-honeytokens
+- deploying-cloud-deception-with-decoy-resources -> reference/ids-ips/deploying-cloud-deception-with-decoy-resources
+- deploying-cloudflare-access-for-zero-trust -> reference/security-architecture/deploying-cloudflare-access-for-zero-trust
+- deploying-decoy-files-for-ransomware-detection -> reference/incident-response/deploying-decoy-files-for-ransomware-detection
+- deploying-edr-agent-with-crowdstrike -> reference/edr/deploying-edr-agent-with-crowdstrike
+- deploying-honeytokens-and-canarytokens -> reference/ids-ips/deploying-honeytokens-and-canarytokens
+- deploying-osquery-for-endpoint-monitoring -> reference/edr/deploying-osquery-for-endpoint-monitoring
+- deploying-palo-alto-prisma-access-zero-trust -> reference/network/deploying-palo-alto-prisma-access-zero-trust
+- deploying-ransomware-canary-files -> reference/incident-response/deploying-ransomware-canary-files
+- deploying-software-defined-perimeter -> reference/network/deploying-software-defined-perimeter
+- deploying-tailscale-for-zero-trust-vpn -> reference/security-architecture/deploying-tailscale-for-zero-trust-vpn
+- designing-adversary-engagement-with-mitre-engage -> redteam/misc/designing-adversary-engagement-with-mitre-engage
+- detecting-ai-model-prompt-injection-attacks -> vulnerability-research/llm-defenses/detecting-ai-model-prompt-injection-attacks
+- detecting-anomalies-in-industrial-control-systems -> reference/ids-ips/detecting-anomalies-in-industrial-control-systems
+- detecting-anomalous-authentication-patterns -> vulnerability-research/authentication-controls/detecting-anomalous-authentication-patterns
+- detecting-api-enumeration-attacks -> api/rest/detecting-api-enumeration-attacks
+- detecting-arp-poisoning-in-network-traffic -> redteam/network/detecting-arp-poisoning-in-network-traffic
+- detecting-attacks-on-historian-servers -> vulnerability-research/cloud-defenses/detecting-attacks-on-historian-servers
+- detecting-attacks-on-scada-systems -> vulnerability-research/cloud-defenses/detecting-attacks-on-scada-systems
+- detecting-aws-cloudtrail-anomalies -> vulnerability-research/cloud-defenses/detecting-aws-cloudtrail-anomalies
+- detecting-aws-credential-exposure-with-trufflehog -> vulnerability-research/cloud-defenses/detecting-aws-credential-exposure-with-trufflehog
+- detecting-aws-guardduty-findings-automation -> vulnerability-research/cloud-defenses/detecting-aws-guardduty-findings-automation
+- detecting-aws-iam-privilege-escalation -> vulnerability-research/cloud-defenses/detecting-aws-iam-privilege-escalation
+- detecting-azure-lateral-movement -> vulnerability-research/cloud-defenses/detecting-azure-lateral-movement
+- detecting-azure-service-principal-abuse -> vulnerability-research/cloud-defenses/detecting-azure-service-principal-abuse
+- detecting-azure-storage-account-misconfigurations -> cloud/azure/detecting-azure-storage-account-misconfigurations
+- detecting-beaconing-patterns-with-zeek -> reference/ids-ips/detecting-beaconing-patterns-with-zeek
+- detecting-bluetooth-low-energy-attacks -> redteam/network/detecting-bluetooth-low-energy-attacks
+- detecting-broken-object-property-level-authorization -> authorization/authorization/detecting-broken-object-property-level-authorization
+- detecting-business-email-compromise -> vulnerability-research/cloud-defenses/detecting-business-email-compromise
+- detecting-business-email-compromise-with-ai -> vulnerability-research/cloud-defenses/detecting-business-email-compromise-with-ai
+- detecting-cloud-threats-with-guardduty -> vulnerability-research/cloud-defenses/detecting-cloud-threats-with-guardduty
+- detecting-command-and-control-over-dns -> reference/ids-ips/detecting-command-and-control-over-dns
+- detecting-compromised-cloud-credentials -> vulnerability-research/cloud-defenses/detecting-compromised-cloud-credentials
+- detecting-container-drift-at-runtime -> vulnerability-research/cloud-defenses/detecting-container-drift-at-runtime
+- detecting-container-escape-attempts -> redteam/ad/detecting-container-escape-attempts
+- detecting-container-escape-with-falco-rules -> redteam/ad/detecting-container-escape-with-falco-rules
+- detecting-container-runtime-threats-with-falco -> vulnerability-research/cloud-defenses/detecting-container-runtime-threats-with-falco
+- detecting-credential-dumping-techniques -> reference/edr/detecting-credential-dumping-techniques
+- detecting-cryptomining-in-cloud -> vulnerability-research/cloud-defenses/detecting-cryptomining-in-cloud
+- detecting-data-and-model-poisoning -> reference/ids-ips/detecting-data-and-model-poisoning
+- detecting-dcsync-attack-in-active-directory -> redteam/ad/detecting-dcsync-attack-in-active-directory
+- detecting-deepfake-audio-in-vishing-attacks -> vulnerability-research/cloud-defenses/detecting-deepfake-audio-in-vishing-attacks
+- detecting-dependency-confusion -> reference/security-architecture/detecting-dependency-confusion
+- detecting-dll-sideloading-attacks -> redteam/ad/detecting-dll-sideloading-attacks
+- detecting-dnp3-protocol-anomalies -> vulnerability-research/cloud-defenses/detecting-dnp3-protocol-anomalies
+- detecting-dns-exfiltration-with-dns-query-analysis -> reference/ids-ips/detecting-dns-exfiltration-with-dns-query-analysis
+- detecting-email-account-compromise -> vulnerability-research/cloud-defenses/detecting-email-account-compromise
+- detecting-email-forwarding-rules-attack -> vulnerability-research/cloud-defenses/detecting-email-forwarding-rules-attack
+- detecting-entra-offensive-tools-in-graph-logs -> reference/monitoring/detecting-entra-offensive-tools-in-graph-logs
+- detecting-evasion-techniques-in-endpoint-logs -> redteam/ad/detecting-evasion-techniques-in-endpoint-logs
+- detecting-exfiltration-over-dns-with-zeek -> reference/ids-ips/detecting-exfiltration-over-dns-with-zeek
+- detecting-fileless-attacks-on-endpoints -> reference/edr/detecting-fileless-attacks-on-endpoints
+- detecting-fileless-malware-techniques -> reference/forensics/detecting-fileless-malware-techniques
+- detecting-golden-ticket-attacks-in-kerberos-logs -> reference/monitoring/detecting-golden-ticket-attacks-in-kerberos-logs
+- detecting-golden-ticket-forgery -> redteam/ad/detecting-golden-ticket-forgery
+- detecting-indirect-prompt-injection -> web/llm-ai/detecting-indirect-prompt-injection
+- detecting-insider-data-exfiltration-via-dlp -> vulnerability-research/cloud-defenses/detecting-insider-data-exfiltration-via-dlp
+- detecting-insider-threat-behaviors -> reference/monitoring/detecting-insider-threat-behaviors
+- detecting-insider-threat-with-ueba -> reference/monitoring/detecting-insider-threat-with-ueba
+- detecting-kerberoasting-attacks -> redteam/ad/detecting-kerberoasting-attacks
+- detecting-lateral-movement-in-network -> redteam/ad/detecting-lateral-movement-in-network
+- detecting-lateral-movement-with-splunk -> vulnerability-research/siem/detecting-lateral-movement-with-splunk
+- detecting-lateral-movement-with-zeek -> redteam/ad/detecting-lateral-movement-with-zeek
+- detecting-living-off-the-land-attacks -> redteam/ad/detecting-living-off-the-land-attacks
+- detecting-living-off-the-land-with-lolbas -> redteam/ad/detecting-living-off-the-land-with-lolbas
+- detecting-malicious-npm-packages -> reference/security-architecture/detecting-malicious-npm-packages
+- detecting-malicious-scheduled-tasks-with-sysmon -> redteam/ad/detecting-malicious-scheduled-tasks-with-sysmon
+- detecting-mimikatz-execution-patterns -> redteam/ad/detecting-mimikatz-execution-patterns
+- detecting-misconfigured-azure-storage -> vulnerability-research/cloud-defenses/detecting-misconfigured-azure-storage
+- detecting-mobile-malware-behavior -> reference/forensics/detecting-mobile-malware-behavior
+- detecting-modbus-command-injection-attacks -> vulnerability-research/cloud-defenses/detecting-modbus-command-injection-attacks
+- detecting-modbus-protocol-anomalies -> vulnerability-research/cloud-defenses/detecting-modbus-protocol-anomalies
+- detecting-model-extraction-attacks -> web/llm-ai/detecting-model-extraction-attacks
+- detecting-network-anomalies-with-zeek -> reference/ids-ips/detecting-network-anomalies-with-zeek
+- detecting-network-scanning-with-ids-signatures -> reference/ids-ips/detecting-network-scanning-with-ids-signatures
+- detecting-ntlm-relay-with-event-correlation -> redteam/ad/detecting-ntlm-relay-with-event-correlation
+- detecting-oauth-token-theft -> auth/oauth-sso/detecting-oauth-token-theft
+- detecting-pass-the-hash-attacks -> redteam/ad/detecting-pass-the-hash-attacks
+- detecting-pass-the-ticket-attacks -> redteam/ad/detecting-pass-the-ticket-attacks
+- detecting-port-scanning-with-fail2ban -> reference/ids-ips/detecting-port-scanning-with-fail2ban
+- detecting-privilege-escalation-attempts -> redteam/ad/detecting-privilege-escalation-attempts
+- detecting-privilege-escalation-in-kubernetes-pods -> redteam/ad/detecting-privilege-escalation-in-kubernetes-pods
+- detecting-process-hollowing-technique -> redteam/ad/detecting-process-hollowing-technique
+- detecting-process-injection-techniques -> redteam/ad/detecting-process-injection-techniques
+- detecting-qr-code-phishing-with-email-security -> vulnerability-research/cloud-defenses/detecting-qr-code-phishing-with-email-security
+- detecting-ransomware-encryption-behavior -> reference/edr/detecting-ransomware-encryption-behavior
+- detecting-ransomware-precursors-in-network -> reference/edr/detecting-ransomware-precursors-in-network
+- detecting-rdp-brute-force-attacks -> reference/edr/detecting-rdp-brute-force-attacks
+- detecting-rootkit-activity -> reference/edr/detecting-rootkit-activity
+- detecting-s3-data-exfiltration-attempts -> cloud/aws/detecting-s3-data-exfiltration-attempts
+- detecting-secure-boot-bypass -> reference/secure-boot/detecting-secure-boot-bypass
+- detecting-serverless-function-injection -> web/serverless/detecting-serverless-function-injection
+- detecting-service-account-abuse -> vulnerability-research/authentication-controls/detecting-service-account-abuse
+- detecting-shadow-api-endpoints -> api/rest/detecting-shadow-api-endpoints
+- detecting-shadow-it-cloud-usage -> vulnerability-research/cloud-defenses/detecting-shadow-it-cloud-usage
+- detecting-spearphishing-with-email-gateway -> vulnerability-research/cloud-defenses/detecting-spearphishing-with-email-gateway
+- detecting-sql-injection-via-waf-logs -> vulnerability-research/waf/detecting-sql-injection-via-waf-logs
+- detecting-stuxnet-style-attacks -> vulnerability-research/cloud-defenses/detecting-stuxnet-style-attacks
+- detecting-supply-chain-attacks-in-ci-cd -> redteam/supply-chain/detecting-supply-chain-attacks-in-ci-cd
+- detecting-suspicious-oauth-application-consent -> auth/oauth-sso/detecting-suspicious-oauth-application-consent
+- detecting-suspicious-powershell-execution -> reference/edr/detecting-suspicious-powershell-execution
+- detecting-t1003-credential-dumping-with-edr -> redteam/ad/detecting-t1003-credential-dumping-with-edr
+- detecting-t1055-process-injection-with-sysmon -> redteam/ad/detecting-t1055-process-injection-with-sysmon
+- detecting-t1548-abuse-elevation-control-mechanism -> redteam/ad/detecting-t1548-abuse-elevation-control-mechanism
+- detecting-typosquatting-packages -> reference/security-architecture/detecting-typosquatting-packages
+- detecting-typosquatting-packages-in-npm-pypi -> reference/security-architecture/detecting-typosquatting-packages-in-npm-pypi
+- detecting-wmi-persistence -> redteam/ad/detecting-wmi-persistence
+- emulating-cloud-attacks-with-stratus-red-team -> cloud/aws/emulating-cloud-attacks-with-stratus-red-team
+- enterprise-vpn-attack -> redteam/network/enterprise-vpn-attack
+- enumerating-cloud-with-cloudfox -> cloud/aws/enumerating-cloud-with-cloudfox
+- eradicating-malware-from-infected-systems -> reference/incident-response/eradicating-malware-from-infected-systems
+- escaping-containers-to-host -> redteam/ad/escaping-containers-to-host
+- evaluating-threat-intelligence-platforms -> vulnerability-research/siem/evaluating-threat-intelligence-platforms
+- evidence-hygiene -> reporting/evidence/evidence-hygiene
+- executing-active-directory-attack-simulation -> redteam/ad/executing-active-directory-attack-simulation
+- executing-nist-rmf-authorization-to-operate -> reference/compliance/executing-nist-rmf-authorization-to-operate
+- executing-phishing-simulation-campaign -> redteam/ad/executing-phishing-simulation-campaign
+- executing-red-team-engagement-planning -> redteam/ad/executing-red-team-engagement-planning
+- executing-red-team-exercise -> redteam/ad/executing-red-team-exercise
+- exploiting-active-directory-certificate-services-esc1 -> redteam/ad/exploiting-active-directory-certificate-services-esc1
+- exploiting-active-directory-with-bloodhound -> redteam/ad/exploiting-active-directory-with-bloodhound
+- exploiting-adcs-with-certipy -> redteam/ad/exploiting-adcs-with-certipy
+- exploiting-api-injection-vulnerabilities -> api/rest/exploiting-api-injection-vulnerabilities
+- exploiting-aws-with-pacu -> cloud/aws/exploiting-aws-with-pacu
+- exploiting-bgp-hijacking-vulnerabilities -> redteam/network/exploiting-bgp-hijacking-vulnerabilities
+- exploiting-broken-function-level-authorization -> authorization/authorization/exploiting-broken-function-level-authorization
+- exploiting-broken-link-hijacking -> web/open-redirect/exploiting-broken-link-hijacking
+- exploiting-constrained-delegation-abuse -> redteam/ad/exploiting-constrained-delegation-abuse
+- exploiting-deeplink-vulnerabilities -> auth/oauth-sso/exploiting-deeplink-vulnerabilities
+- exploiting-excessive-data-exposure-in-api -> authorization/api-authorization/exploiting-excessive-data-exposure-in-api
+- exploiting-http-request-smuggling -> web/request-smuggling/exploiting-http-request-smuggling
+- exploiting-idor-vulnerabilities -> authorization/authorization/exploiting-idor-vulnerabilities
+- exploiting-insecure-data-storage-in-mobile -> redteam/mobile/exploiting-insecure-data-storage-in-mobile
+- exploiting-insecure-deserialization -> web/deserialization/exploiting-insecure-deserialization
+- exploiting-ipv6-vulnerabilities -> redteam/network/exploiting-ipv6-vulnerabilities
+- exploiting-jwt-algorithm-confusion-attack -> auth/jwt/exploiting-jwt-algorithm-confusion-attack
+- exploiting-kerberoasting-with-impacket -> redteam/ad/exploiting-kerberoasting-with-impacket
+- exploiting-mass-assignment-in-rest-apis -> authorization/api-authorization/exploiting-mass-assignment-in-rest-apis
+- exploiting-ms17-010-eternalblue-vulnerability -> redteam/ad/exploiting-ms17-010-eternalblue-vulnerability
+- exploiting-nopac-cve-2021-42278-42287 -> redteam/ad/exploiting-nopac-cve-2021-42278-42287
+- exploiting-nosql-injection-vulnerabilities -> web/nosqli/exploiting-nosql-injection-vulnerabilities
+- exploiting-oauth-misconfiguration -> auth/oauth-sso/exploiting-oauth-misconfiguration
+- exploiting-prototype-pollution-in-javascript -> web/prototype-pollution/exploiting-prototype-pollution-in-javascript
+- exploiting-race-condition-vulnerabilities -> business-logic/race-conditions/exploiting-race-condition-vulnerabilities
+- exploiting-server-side-request-forgery -> web/ssrf/exploiting-server-side-request-forgery
+- exploiting-smb-vulnerabilities-with-metasploit -> redteam/ad/exploiting-smb-vulnerabilities-with-metasploit
+- exploiting-sql-injection-vulnerabilities -> web/sqli/exploiting-sql-injection-vulnerabilities
+- exploiting-sql-injection-with-sqlmap -> web/sqli/exploiting-sql-injection-with-sqlmap
+- exploiting-template-injection-vulnerabilities -> web/ssti/exploiting-template-injection-vulnerabilities
+- exploiting-type-juggling-vulnerabilities -> redteam/ad/exploiting-type-juggling-vulnerabilities
+- exploiting-vulnerabilities-with-metasploit-framework -> web/command-injection/exploiting-vulnerabilities-with-metasploit-framework
+- exploiting-websocket-vulnerabilities -> api/websocket/exploiting-websocket-vulnerabilities
+- exploiting-zerologon-vulnerability-cve-2020-1472 -> redteam/ad/exploiting-zerologon-vulnerability-cve-2020-1472
+- extracting-browser-history-artifacts -> reference/forensics/extracting-browser-history-artifacts
+- extracting-config-from-agent-tesla-rat -> reference/forensics/extracting-config-from-agent-tesla-rat
+- extracting-credentials-from-memory-dump -> redteam/ad/extracting-credentials-from-memory-dump
+- extracting-iocs-from-malware-samples -> reference/forensics/extracting-iocs-from-malware-samples
+- extracting-memory-artifacts-with-rekall -> reference/forensics/extracting-memory-artifacts-with-rekall
+- extracting-windows-event-logs-artifacts -> reference/forensics/extracting-windows-event-logs-artifacts
+- find-skills -> recon/attack-surface/find-skills
+- finding-pre-submission-validation -> reporting/triage/finding-pre-submission-validation
+- fleet-hunting-with-velociraptor -> reference/forensics/fleet-hunting-with-velociraptor
+- generating-and-analyzing-sboms -> reference/security-architecture/generating-and-analyzing-sboms
+- generating-forensic-timelines-with-hayabusa -> reference/forensics/generating-forensic-timelines-with-hayabusa
+- generating-threat-intelligence-reports -> vulnerability-research/siem/generating-threat-intelligence-reports
+- hardening-docker-containers-for-production -> vulnerability-research/cloud-defenses/hardening-docker-containers-for-production
+- hardening-docker-daemon-configuration -> vulnerability-research/cloud-defenses/hardening-docker-daemon-configuration
+- hardening-linux-endpoint-with-cis-benchmark -> reference/security-architecture/hardening-linux-endpoint-with-cis-benchmark
+- hardening-windows-endpoint-with-cis-benchmark -> reference/security-architecture/hardening-windows-endpoint-with-cis-benchmark
+- hunt-api-misconfig -> authorization/api-authorization/hunt-api-misconfig
+- hunt-aspnet -> api/rest/hunt-aspnet
+- hunt-ato -> identity/account-takeover/hunt-ato
+- hunt-auth-bypass -> auth/authentication/hunt-auth-bypass
+- hunt-brute-force -> identity/account-takeover/hunt-brute-force
+- hunt-business-logic -> business-logic/hunt-business-logic
+- hunt-cache-poison -> web/cache-poisoning/hunt-cache-poison
+- hunt-captcha-bypass -> business-logic/hunt-captcha-bypass
+- hunt-cicd -> redteam/cicd/hunt-cicd
+- hunt-clickjacking -> web/clickjacking/hunt-clickjacking
+- hunt-cloud-misconfig -> cloud/aws/hunt-cloud-misconfig
+- hunt-cors -> web/cors/hunt-cors
+- hunt-csrf -> web/csrf/hunt-csrf
+- hunt-deserialization -> web/deserialization/hunt-deserialization
+- hunt-dispatch -> recon/attack-surface/hunt-dispatch
+- hunt-dom -> web/xss/hunt-dom
+- hunt-exceptional-conditions -> redteam/misc/hunt-exceptional-conditions
+- hunt-file-upload -> web/file-upload/hunt-file-upload
+- hunt-fintech-graphql -> api/graphql/hunt-fintech-graphql
+- hunt-forgot-password -> identity/account-takeover/hunt-forgot-password
+- hunt-graphql -> api/graphql/hunt-graphql
+- hunt-grpc -> api/grpc/hunt-grpc
+- hunt-host-header -> web/host-header/hunt-host-header
+- hunt-html-injection -> web/html-injection/hunt-html-injection
+- hunt-http-smuggling -> web/request-smuggling/hunt-http-smuggling
+- hunt-idor -> authorization/authorization/hunt-idor
+- hunt-jwt-crypto -> auth/jwt/hunt-jwt-crypto
+- hunt-k8s -> cloud/k8s/hunt-k8s
+- hunt-laravel -> api/rest/hunt-laravel
+- hunt-ldap -> api/rest/hunt-ldap
+- hunt-lfi -> web/path-traversal/hunt-lfi
+- hunt-llm-ai -> web/llm-ai/hunt-llm-ai
+- hunt-mfa-bypass -> identity/account-takeover/hunt-mfa-bypass
+- hunt-misc -> redteam/misc/hunt-misc
+- hunt-nextjs -> api/rest/hunt-nextjs
+- hunt-nodejs -> api/rest/hunt-nodejs
+- hunt-nosqli -> web/nosqli/hunt-nosqli
+- hunt-ntlm-info -> recon/secrets/hunt-ntlm-info
+- hunt-oauth -> auth/oauth-sso/hunt-oauth
+- hunt-open-redirect -> web/open-redirect/hunt-open-redirect
+- hunt-race-condition -> business-logic/race-conditions/hunt-race-condition
+- hunt-rag-vector -> web/llm-ai/hunt-rag-vector
+- hunt-rce -> web/command-injection/hunt-rce
+- hunt-saml -> auth/oauth-sso/hunt-saml
+- hunt-session -> identity/session/hunt-session
+- hunt-shadow-api -> api/rest/hunt-shadow-api
+- hunt-sharepoint -> redteam/ad/hunt-sharepoint
+- hunt-source-leak -> recon/secrets/hunt-source-leak
+- hunt-spa-api -> api/rest/hunt-spa-api
+- hunt-springboot -> api/rest/hunt-springboot
+- hunt-sqli -> web/sqli/hunt-sqli
+- hunt-ssrf -> web/ssrf/hunt-ssrf
+- hunt-ssti -> web/ssti/hunt-ssti
+- hunt-subdomain -> recon/subdomains/hunt-subdomain
+- hunt-tls-network -> redteam/network/hunt-tls-network
+- hunt-websocket -> api/websocket/hunt-websocket
+- hunt-xss -> web/xss/hunt-xss
+- hunt-xxe -> web/xxe/hunt-xxe
+- hunting-advanced-persistent-threats -> redteam/ad/hunting-advanced-persistent-threats
+- hunting-bootkits-in-efi-system-partition -> reference/secure-boot/hunting-bootkits-in-efi-system-partition
+- hunting-credential-stuffing-attacks -> identity/account-takeover/hunting-credential-stuffing-attacks
+- hunting-evtx-with-chainsaw -> reference/forensics/hunting-evtx-with-chainsaw
+- hunting-for-anomalous-powershell-execution -> redteam/ad/hunting-for-anomalous-powershell-execution
+- hunting-for-beaconing-with-frequency-analysis -> reference/ids-ips/hunting-for-beaconing-with-frequency-analysis
+- hunting-for-cobalt-strike-beacons -> redteam/ad/hunting-for-cobalt-strike-beacons
+- hunting-for-command-and-control-beaconing -> redteam/ad/hunting-for-command-and-control-beaconing
+- hunting-for-data-exfiltration-indicators -> reference/ids-ips/hunting-for-data-exfiltration-indicators
+- hunting-for-data-staging-before-exfiltration -> redteam/ad/hunting-for-data-staging-before-exfiltration
+- hunting-for-dcom-lateral-movement -> redteam/ad/hunting-for-dcom-lateral-movement
+- hunting-for-dcsync-attacks -> redteam/ad/hunting-for-dcsync-attacks
+- hunting-for-defense-evasion-via-timestomping -> redteam/ad/hunting-for-defense-evasion-via-timestomping
+- hunting-for-dns-based-persistence -> redteam/ad/hunting-for-dns-based-persistence
+- hunting-for-dns-tunneling-with-zeek -> reference/ids-ips/hunting-for-dns-tunneling-with-zeek
+- hunting-for-domain-fronting-c2-traffic -> redteam/ad/hunting-for-domain-fronting-c2-traffic
+- hunting-for-lateral-movement-via-wmi -> redteam/ad/hunting-for-lateral-movement-via-wmi
+- hunting-for-living-off-the-cloud-techniques -> redteam/ad/hunting-for-living-off-the-cloud-techniques
+- hunting-for-living-off-the-land-binaries -> redteam/ad/hunting-for-living-off-the-land-binaries
+- hunting-for-lolbins-execution-in-endpoint-logs -> redteam/ad/hunting-for-lolbins-execution-in-endpoint-logs
+- hunting-for-ntlm-relay-attacks -> redteam/ad/hunting-for-ntlm-relay-attacks
+- hunting-for-persistence-mechanisms-in-windows -> redteam/ad/hunting-for-persistence-mechanisms-in-windows
+- hunting-for-persistence-via-wmi-subscriptions -> redteam/ad/hunting-for-persistence-via-wmi-subscriptions
+- hunting-for-process-injection-techniques -> redteam/ad/hunting-for-process-injection-techniques
+- hunting-for-registry-persistence-mechanisms -> redteam/ad/hunting-for-registry-persistence-mechanisms
+- hunting-for-registry-run-key-persistence -> redteam/ad/hunting-for-registry-run-key-persistence
+- hunting-for-scheduled-task-persistence -> redteam/ad/hunting-for-scheduled-task-persistence
+- hunting-for-shadow-copy-deletion -> redteam/ad/hunting-for-shadow-copy-deletion
+- hunting-for-spearphishing-indicators -> redteam/misc/hunting-for-spearphishing-indicators
+- hunting-for-startup-folder-persistence -> redteam/ad/hunting-for-startup-folder-persistence
+- hunting-for-supply-chain-compromise -> redteam/supply-chain/hunting-for-supply-chain-compromise
+- hunting-for-suspicious-scheduled-tasks -> redteam/ad/hunting-for-suspicious-scheduled-tasks
+- hunting-for-t1098-account-manipulation -> redteam/ad/hunting-for-t1098-account-manipulation
+- hunting-for-unusual-network-connections -> reference/ids-ips/hunting-for-unusual-network-connections
+- hunting-for-unusual-service-installations -> redteam/ad/hunting-for-unusual-service-installations
+- hunting-for-webshell-activity -> web/file-upload/hunting-for-webshell-activity
+- hunting-saas-sso-token-abuse -> auth/oauth-sso/hunting-saas-sso-token-abuse
+- idor-hunter -> authorization/authorization/idor-hunter
+- implementing-aes-encryption-for-data-at-rest -> reference/security-architecture/implementing-aes-encryption-for-data-at-rest
+- implementing-alert-fatigue-reduction -> vulnerability-research/siem/implementing-alert-fatigue-reduction
+- implementing-anti-phishing-training-program -> vulnerability-research/cloud-defenses/implementing-anti-phishing-training-program
+- implementing-anti-ransomware-group-policy -> reference/incident-response/implementing-anti-ransomware-group-policy
+- implementing-api-abuse-detection-with-rate-limiting -> reference/rate-limiting/implementing-api-abuse-detection-with-rate-limiting
+- implementing-api-gateway-security-controls -> reference/security-architecture/implementing-api-gateway-security-controls
+- implementing-api-key-security-controls -> vulnerability-research/authentication-controls/implementing-api-key-security-controls
+- implementing-api-rate-limiting-and-throttling -> reference/rate-limiting/implementing-api-rate-limiting-and-throttling
+- implementing-api-schema-validation-security -> vulnerability-research/input-validation/implementing-api-schema-validation-security
+- implementing-api-security-posture-management -> reference/security-architecture/implementing-api-security-posture-management
+- implementing-api-security-testing-with-42crunch -> api/rest/implementing-api-security-testing-with-42crunch
+- implementing-api-threat-protection-with-apigee -> reference/security-architecture/implementing-api-threat-protection-with-apigee
+- implementing-application-whitelisting-with-applocker -> reference/security-architecture/implementing-application-whitelisting-with-applocker
+- implementing-aqua-security-for-container-scanning -> vulnerability-research/cloud-defenses/implementing-aqua-security-for-container-scanning
+- implementing-attack-path-analysis-with-xm-cyber -> reference/security-architecture/implementing-attack-path-analysis-with-xm-cyber
+- implementing-attack-surface-management -> reference/security-architecture/implementing-attack-surface-management
+- implementing-aws-config-rules-for-compliance -> vulnerability-research/cloud-defenses/implementing-aws-config-rules-for-compliance
+- implementing-aws-iam-permission-boundaries -> vulnerability-research/cloud-defenses/implementing-aws-iam-permission-boundaries
+- implementing-aws-macie-for-data-classification -> cloud/aws/implementing-aws-macie-for-data-classification
+- implementing-aws-nitro-enclave-security -> vulnerability-research/cloud-defenses/implementing-aws-nitro-enclave-security
+- implementing-aws-security-hub -> cloud/aws/implementing-aws-security-hub
+- implementing-aws-security-hub-compliance -> vulnerability-research/cloud-defenses/implementing-aws-security-hub-compliance
+- implementing-azure-ad-privileged-identity-management -> cloud/azure/implementing-azure-ad-privileged-identity-management
+- implementing-azure-defender-for-cloud -> vulnerability-research/cloud-defenses/implementing-azure-defender-for-cloud
+- implementing-beyondcorp-zero-trust-access-model -> reference/security-architecture/implementing-beyondcorp-zero-trust-access-model
+- implementing-bgp-security-with-rpki -> reference/network/implementing-bgp-security-with-rpki
+- implementing-browser-isolation-for-zero-trust -> reference/security-architecture/implementing-browser-isolation-for-zero-trust
+- implementing-canary-tokens-for-network-intrusion -> reference/ids-ips/implementing-canary-tokens-for-network-intrusion
+- implementing-cisa-zero-trust-maturity-model -> reference/security-architecture/implementing-cisa-zero-trust-maturity-model
+- implementing-cloud-dlp-for-data-protection -> vulnerability-research/cloud-defenses/implementing-cloud-dlp-for-data-protection
+- implementing-cloud-security-posture-management -> vulnerability-research/cloud-defenses/implementing-cloud-security-posture-management
+- implementing-cloud-trail-log-analysis -> vulnerability-research/cloud-defenses/implementing-cloud-trail-log-analysis
+- implementing-cloud-vulnerability-posture-management -> vulnerability-research/cloud-defenses/implementing-cloud-vulnerability-posture-management
+- implementing-cloud-waf-rules -> vulnerability-research/waf/implementing-cloud-waf-rules
+- implementing-cloud-workload-protection -> vulnerability-research/cloud-defenses/implementing-cloud-workload-protection
+- implementing-code-signing-for-artifacts -> reference/forensics/implementing-code-signing-for-artifacts
+- implementing-conditional-access-policies-azure-ad -> vulnerability-research/cloud-defenses/implementing-conditional-access-policies-azure-ad
+- implementing-conduit-security-for-ot-remote-access -> vulnerability-research/cloud-defenses/implementing-conduit-security-for-ot-remote-access
+- implementing-container-image-minimal-base-with-distroless -> vulnerability-research/cloud-defenses/implementing-container-image-minimal-base-with-distroless
+- implementing-container-network-policies-with-calico -> vulnerability-research/cloud-defenses/implementing-container-network-policies-with-calico
+- implementing-continuous-security-validation-with-bas -> reference/security-architecture/implementing-continuous-security-validation-with-bas
+- implementing-data-loss-prevention-with-microsoft-purview -> vulnerability-research/cloud-defenses/implementing-data-loss-prevention-with-microsoft-purview
+- implementing-ddos-mitigation-with-cloudflare -> vulnerability-research/cloud-defenses/implementing-ddos-mitigation-with-cloudflare
+- implementing-deception-based-detection-with-canarytoken -> reference/ids-ips/implementing-deception-based-detection-with-canarytoken
+- implementing-delinea-secret-server-for-pam -> vulnerability-research/authentication-controls/implementing-delinea-secret-server-for-pam
+- implementing-device-posture-assessment-in-zero-trust -> vulnerability-research/authentication-controls/implementing-device-posture-assessment-in-zero-trust
+- implementing-devsecops-security-scanning -> reference/security-architecture/implementing-devsecops-security-scanning
+- implementing-diamond-model-analysis -> vulnerability-research/siem/implementing-diamond-model-analysis
+- implementing-digital-signatures-with-ed25519 -> reference/security-architecture/implementing-digital-signatures-with-ed25519
+- implementing-disk-encryption-with-bitlocker -> reference/security-architecture/implementing-disk-encryption-with-bitlocker
+- implementing-dmarc-dkim-spf-email-security -> vulnerability-research/cloud-defenses/implementing-dmarc-dkim-spf-email-security
+- implementing-dragos-platform-for-ot-monitoring -> reference/monitoring/implementing-dragos-platform-for-ot-monitoring
+- implementing-ebpf-security-monitoring -> reference/edr/implementing-ebpf-security-monitoring
+- implementing-email-sandboxing-with-proofpoint -> vulnerability-research/cloud-defenses/implementing-email-sandboxing-with-proofpoint
+- implementing-end-to-end-encryption-for-messaging -> reference/security-architecture/implementing-end-to-end-encryption-for-messaging
+- implementing-endpoint-detection-with-wazuh -> reference/edr/implementing-endpoint-detection-with-wazuh
+- implementing-endpoint-dlp-controls -> vulnerability-research/cloud-defenses/implementing-endpoint-dlp-controls
+- implementing-envelope-encryption-with-aws-kms -> vulnerability-research/cloud-defenses/implementing-envelope-encryption-with-aws-kms
+- implementing-epss-score-for-vulnerability-prioritization -> reporting/severity/implementing-epss-score-for-vulnerability-prioritization
+- implementing-file-integrity-monitoring-with-aide -> reference/security-architecture/implementing-file-integrity-monitoring-with-aide
+- implementing-fuzz-testing-in-cicd-with-aflplusplus -> reference/security-architecture/implementing-fuzz-testing-in-cicd-with-aflplusplus
+- implementing-gcp-binary-authorization -> cloud/gcp/implementing-gcp-binary-authorization
+- implementing-gcp-organization-policy-constraints -> cloud/gcp/implementing-gcp-organization-policy-constraints
+- implementing-gcp-vpc-firewall-rules -> cloud/gcp/implementing-gcp-vpc-firewall-rules
+- implementing-gdpr-data-protection-controls -> reference/compliance/implementing-gdpr-data-protection-controls
+- implementing-gdpr-data-subject-access-request -> reference/compliance/implementing-gdpr-data-subject-access-request
+- implementing-github-advanced-security-for-code-scanning -> reference/security-architecture/implementing-github-advanced-security-for-code-scanning
+- implementing-google-workspace-admin-security -> vulnerability-research/authentication-controls/implementing-google-workspace-admin-security
+- implementing-google-workspace-phishing-protection -> vulnerability-research/cloud-defenses/implementing-google-workspace-phishing-protection
+- implementing-google-workspace-sso-configuration -> vulnerability-research/authentication-controls/implementing-google-workspace-sso-configuration
+- implementing-hardware-security-key-authentication -> vulnerability-research/authentication-controls/implementing-hardware-security-key-authentication
+- implementing-hashicorp-vault-dynamic-secrets -> vulnerability-research/authentication-controls/implementing-hashicorp-vault-dynamic-secrets
+- implementing-hipaa-security-rule-safeguards -> reference/compliance/implementing-hipaa-security-rule-safeguards
+- implementing-honeypot-for-ransomware-detection -> reference/incident-response/implementing-honeypot-for-ransomware-detection
+- implementing-honeytokens-for-breach-detection -> reference/ids-ips/implementing-honeytokens-for-breach-detection
+- implementing-ics-firewall-with-tofino -> vulnerability-research/cloud-defenses/implementing-ics-firewall-with-tofino
+- implementing-identity-governance-with-sailpoint -> vulnerability-research/authentication-controls/implementing-identity-governance-with-sailpoint
+- implementing-identity-verification-for-zero-trust -> vulnerability-research/authentication-controls/implementing-identity-verification-for-zero-trust
+- implementing-iec-62443-security-zones -> vulnerability-research/cloud-defenses/implementing-iec-62443-security-zones
+- implementing-image-provenance-verification-with-cosign -> reference/security-architecture/implementing-image-provenance-verification-with-cosign
+- implementing-immutable-backup-with-restic -> reference/incident-response/implementing-immutable-backup-with-restic
+- implementing-infrastructure-as-code-security-scanning -> reference/security-architecture/implementing-infrastructure-as-code-security-scanning
+- implementing-iso-27001-information-security-management -> reference/compliance/implementing-iso-27001-information-security-management
+- implementing-just-in-time-access-provisioning -> vulnerability-research/authentication-controls/implementing-just-in-time-access-provisioning
+- implementing-jwt-signing-and-verification -> vulnerability-research/authentication-controls/implementing-jwt-signing-and-verification
+- implementing-kubernetes-network-policy-with-calico -> vulnerability-research/cloud-defenses/implementing-kubernetes-network-policy-with-calico
+- implementing-kubernetes-pod-security-standards -> vulnerability-research/cloud-defenses/implementing-kubernetes-pod-security-standards
+- implementing-llm-guardrails-for-security -> web/llm-ai/implementing-llm-guardrails-for-security
+- implementing-log-forwarding-with-fluentd -> reference/logging/implementing-log-forwarding-with-fluentd
+- implementing-log-integrity-with-blockchain -> reference/logging/implementing-log-integrity-with-blockchain
+- implementing-memory-protection-with-dep-aslr -> reference/forensics/implementing-memory-protection-with-dep-aslr
+- implementing-microsegmentation-with-guardicore -> reference/security-architecture/implementing-microsegmentation-with-guardicore
+- implementing-mimecast-targeted-attack-protection -> vulnerability-research/cloud-defenses/implementing-mimecast-targeted-attack-protection
+- implementing-mitre-attack-coverage-mapping -> vulnerability-research/siem/implementing-mitre-attack-coverage-mapping
+- implementing-mobile-application-management -> reference/security-architecture/implementing-mobile-application-management
+- implementing-mtls-for-zero-trust-services -> vulnerability-research/authentication-controls/implementing-mtls-for-zero-trust-services
+- implementing-nerc-cip-compliance-controls -> reference/compliance/implementing-nerc-cip-compliance-controls
+- implementing-network-access-control -> reference/network/implementing-network-access-control
+- implementing-network-access-control-with-cisco-ise -> reference/network/implementing-network-access-control-with-cisco-ise
+- implementing-network-deception-with-honeypots -> reference/ids-ips/implementing-network-deception-with-honeypots
+- implementing-network-intrusion-prevention-with-suricata -> reference/ids-ips/implementing-network-intrusion-prevention-with-suricata
+- implementing-network-policies-for-kubernetes -> vulnerability-research/cloud-defenses/implementing-network-policies-for-kubernetes
+- implementing-network-segmentation-for-ot -> vulnerability-research/cloud-defenses/implementing-network-segmentation-for-ot
+- implementing-network-segmentation-with-firewall-zones -> reference/network/implementing-network-segmentation-with-firewall-zones
+- implementing-network-traffic-analysis-with-arkime -> reference/ids-ips/implementing-network-traffic-analysis-with-arkime
+- implementing-network-traffic-baselining -> reference/ids-ips/implementing-network-traffic-baselining
+- implementing-next-generation-firewall-with-palo-alto -> reference/network/implementing-next-generation-firewall-with-palo-alto
+- implementing-opa-gatekeeper-for-policy-enforcement -> vulnerability-research/cloud-defenses/implementing-opa-gatekeeper-for-policy-enforcement
+- implementing-ot-incident-response-playbook -> vulnerability-research/cloud-defenses/implementing-ot-incident-response-playbook
+- implementing-ot-network-traffic-analysis-with-nozomi -> vulnerability-research/cloud-defenses/implementing-ot-network-traffic-analysis-with-nozomi
+- implementing-pam-for-database-access -> vulnerability-research/authentication-controls/implementing-pam-for-database-access
+- implementing-passwordless-auth-with-microsoft-entra -> vulnerability-research/authentication-controls/implementing-passwordless-auth-with-microsoft-entra
+- implementing-passwordless-authentication-with-fido2 -> vulnerability-research/authentication-controls/implementing-passwordless-authentication-with-fido2
+- implementing-patch-management-for-ot-systems -> vulnerability-research/cloud-defenses/implementing-patch-management-for-ot-systems
+- implementing-patch-management-workflow -> reference/security-architecture/implementing-patch-management-workflow
+- implementing-pci-dss-compliance-controls -> reference/compliance/implementing-pci-dss-compliance-controls
+- implementing-pod-security-admission-controller -> vulnerability-research/cloud-defenses/implementing-pod-security-admission-controller
+- implementing-policy-as-code-with-open-policy-agent -> vulnerability-research/input-validation/implementing-policy-as-code-with-open-policy-agent
+- implementing-privileged-access-management-with-cyberark -> vulnerability-research/authentication-controls/implementing-privileged-access-management-with-cyberark
+- implementing-privileged-access-workstation -> vulnerability-research/authentication-controls/implementing-privileged-access-workstation
+- implementing-privileged-session-monitoring -> reference/monitoring/implementing-privileged-session-monitoring
+- implementing-proofpoint-email-security-gateway -> vulnerability-research/cloud-defenses/implementing-proofpoint-email-security-gateway
+- implementing-purdue-model-network-segmentation -> vulnerability-research/cloud-defenses/implementing-purdue-model-network-segmentation
+- implementing-ransomware-backup-strategy -> reference/incident-response/implementing-ransomware-backup-strategy
+- implementing-ransomware-kill-switch-detection -> reference/incident-response/implementing-ransomware-kill-switch-detection
+- implementing-rapid7-insightvm-for-scanning -> reference/security-architecture/implementing-rapid7-insightvm-for-scanning
+- implementing-rbac-hardening-for-kubernetes -> vulnerability-research/cloud-defenses/implementing-rbac-hardening-for-kubernetes
+- implementing-rsa-key-pair-management -> reference/security-architecture/implementing-rsa-key-pair-management
+- implementing-runtime-application-self-protection -> reference/edr/implementing-runtime-application-self-protection
+- implementing-runtime-security-with-tetragon -> reference/edr/implementing-runtime-security-with-tetragon
+- implementing-saml-sso-with-okta -> vulnerability-research/authentication-controls/implementing-saml-sso-with-okta
+- implementing-scim-provisioning-with-okta -> vulnerability-research/authentication-controls/implementing-scim-provisioning-with-okta
+- implementing-secret-scanning-with-gitleaks -> vulnerability-research/authentication-controls/implementing-secret-scanning-with-gitleaks
+- implementing-secrets-management-with-vault -> vulnerability-research/authentication-controls/implementing-secrets-management-with-vault
+- implementing-secrets-scanning-in-ci-cd -> vulnerability-research/authentication-controls/implementing-secrets-scanning-in-ci-cd
+- implementing-security-chaos-engineering -> reference/security-architecture/implementing-security-chaos-engineering
+- implementing-security-information-sharing-with-stix2 -> vulnerability-research/siem/implementing-security-information-sharing-with-stix2
+- implementing-security-monitoring-with-datadog -> reference/monitoring/implementing-security-monitoring-with-datadog
+- implementing-semgrep-for-custom-sast-rules -> reference/security-architecture/implementing-semgrep-for-custom-sast-rules
+- implementing-siem-correlation-rules-for-apt -> vulnerability-research/siem/implementing-siem-correlation-rules-for-apt
+- implementing-siem-use-case-tuning -> vulnerability-research/siem/implementing-siem-use-case-tuning
+- implementing-siem-use-cases-for-detection -> vulnerability-research/siem/implementing-siem-use-cases-for-detection
+- implementing-sigstore-for-software-signing -> reference/security-architecture/implementing-sigstore-for-software-signing
+- implementing-soar-automation-with-phantom -> vulnerability-research/siem/implementing-soar-automation-with-phantom
+- implementing-soar-playbook-for-phishing -> vulnerability-research/siem/implementing-soar-playbook-for-phishing
+- implementing-soar-playbook-with-palo-alto-xsoar -> vulnerability-research/siem/implementing-soar-playbook-with-palo-alto-xsoar
+- implementing-stix-taxii-feed-integration -> vulnerability-research/siem/implementing-stix-taxii-feed-integration
+- implementing-supply-chain-security-with-in-toto -> reference/security-architecture/implementing-supply-chain-security-with-in-toto
+- implementing-syslog-centralization-with-rsyslog -> reference/logging/implementing-syslog-centralization-with-rsyslog
+- implementing-taxii-server-with-opentaxii -> vulnerability-research/siem/implementing-taxii-server-with-opentaxii
+- implementing-threat-intelligence-lifecycle-management -> vulnerability-research/siem/implementing-threat-intelligence-lifecycle-management
+- implementing-threat-modeling-with-mitre-attack -> reference/security-architecture/implementing-threat-modeling-with-mitre-attack
+- implementing-ticketing-system-for-incidents -> reference/incident-response/implementing-ticketing-system-for-incidents
+- implementing-usb-device-control-policy -> reference/security-architecture/implementing-usb-device-control-policy
+- implementing-velociraptor-for-ir-collection -> reference/forensics/implementing-velociraptor-for-ir-collection
+- implementing-vulnerability-management-with-greenbone -> reference/security-architecture/implementing-vulnerability-management-with-greenbone
+- implementing-vulnerability-remediation-sla -> reporting/severity/implementing-vulnerability-remediation-sla
+- implementing-vulnerability-sla-breach-alerting -> reference/incident-response/implementing-vulnerability-sla-breach-alerting
+- implementing-web-application-logging-with-modsecurity -> vulnerability-research/waf/implementing-web-application-logging-with-modsecurity
+- implementing-zero-knowledge-proof-for-authentication -> vulnerability-research/authentication-controls/implementing-zero-knowledge-proof-for-authentication
+- implementing-zero-standing-privilege-with-cyberark -> vulnerability-research/authentication-controls/implementing-zero-standing-privilege-with-cyberark
+- implementing-zero-trust-dns-with-nextdns -> reference/network/implementing-zero-trust-dns-with-nextdns
+- implementing-zero-trust-for-saas-applications -> reference/security-architecture/implementing-zero-trust-for-saas-applications
+- implementing-zero-trust-in-cloud -> vulnerability-research/cloud-defenses/implementing-zero-trust-in-cloud
+- implementing-zero-trust-network-access -> reference/security-architecture/implementing-zero-trust-network-access
+- implementing-zero-trust-network-access-with-zscaler -> reference/security-architecture/implementing-zero-trust-network-access-with-zscaler
+- implementing-zero-trust-with-beyondcorp -> reference/security-architecture/implementing-zero-trust-with-beyondcorp
+- implementing-zero-trust-with-hashicorp-boundary -> reference/security-architecture/implementing-zero-trust-with-hashicorp-boundary
+- infodisclosure-hunter -> web/info-disclosure/infodisclosure-hunter
+- integrating-dast-with-owasp-zap-in-pipeline -> reference/security-architecture/integrating-dast-with-owasp-zap-in-pipeline
+- integrating-sast-into-github-actions-pipeline -> reference/security-architecture/integrating-sast-into-github-actions-pipeline
+- intercepting-mobile-traffic-with-burpsuite -> redteam/mobile/intercepting-mobile-traffic-with-burpsuite
+- investigating-insider-threat-indicators -> reference/incident-response/investigating-insider-threat-indicators
+- investigating-phishing-email-incident -> reference/incident-response/investigating-phishing-email-incident
+- investigating-ransomware-attack-artifacts -> reference/forensics/investigating-ransomware-attack-artifacts
+- ios-redteam-pipeline -> redteam/mobile/ios-redteam-pipeline
+- m365-entra-attack -> redteam/ad/m365-entra-attack
+- managing-cloud-identity-with-okta -> vulnerability-research/cloud-defenses/managing-cloud-identity-with-okta
+- managing-intelligence-lifecycle -> vulnerability-research/siem/managing-intelligence-lifecycle
+- managing-third-party-vendor-risk -> reference/security-architecture/managing-third-party-vendor-risk
+- mapping-attack-paths-with-bloodhound-ce -> redteam/ad/mapping-attack-paths-with-bloodhound-ce
+- mapping-mitre-attack-techniques -> redteam/ad/mapping-mitre-attack-techniques
+- meme-coin-audit -> reporting/evidence/meme-coin-audit
+- mid-engagement-ir-detection -> reference/incident-response/mid-engagement-ir-detection
+- migrating-to-post-quantum-cryptography -> reference/security-architecture/migrating-to-post-quantum-cryptography
+- modeling-threats-with-opencti -> redteam/ad/modeling-threats-with-opencti
+- monitoring-darkweb-sources -> vulnerability-research/siem/monitoring-darkweb-sources
+- monitoring-scada-modbus-traffic-anomalies -> reference/monitoring/monitoring-scada-modbus-traffic-anomalies
+- moving-laterally-with-netexec -> redteam/ad/moving-laterally-with-netexec
+- oauth-browser-probe -> auth/oauth-sso/oauth-browser-probe
+- oauth-hunter -> auth/oauth-sso/oauth-hunter
+- offensive-osint -> recon/osint/offensive-osint
+- okta-attack -> redteam/ad/okta-attack
+- operating-havoc-c2 -> redteam/ad/operating-havoc-c2
+- operating-sliver-c2 -> redteam/ad/operating-sliver-c2
+- operationalizing-misp-threat-feeds -> vulnerability-research/siem/operationalizing-misp-threat-feeds
+- orchestrating-llm-attacks-with-pyrit -> web/llm-ai/orchestrating-llm-attacks-with-pyrit
+- osint-methodology -> recon/osint/osint-methodology
+- parsing-artifacts-with-eric-zimmerman-tools -> reference/forensics/parsing-artifacts-with-eric-zimmerman-tools
+- performing-access-recertification-with-saviynt -> vulnerability-research/authentication-controls/performing-access-recertification-with-saviynt
+- performing-access-review-and-certification -> vulnerability-research/authentication-controls/performing-access-review-and-certification
+- performing-active-directory-bloodhound-analysis -> redteam/ad/performing-active-directory-bloodhound-analysis
+- performing-active-directory-compromise-investigation -> redteam/ad/performing-active-directory-compromise-investigation
+- performing-active-directory-forest-trust-attack -> redteam/ad/performing-active-directory-forest-trust-attack
+- performing-active-directory-penetration-test -> redteam/ad/performing-active-directory-penetration-test
+- performing-active-directory-vulnerability-assessment -> redteam/ad/performing-active-directory-vulnerability-assessment
+- performing-adversary-in-the-middle-phishing-detection -> redteam/ad/performing-adversary-in-the-middle-phishing-detection
+- performing-agentless-vulnerability-scanning -> reference/security-architecture/performing-agentless-vulnerability-scanning
+- performing-ai-driven-osint-correlation -> recon/osint/performing-ai-driven-osint-correlation
+- performing-alert-triage-with-elastic-siem -> vulnerability-research/siem/performing-alert-triage-with-elastic-siem
+- performing-android-app-static-analysis-with-mobsf -> offensive-testing/performing-android-app-static-analysis-with-mobsf
+- performing-api-fuzzing-with-restler -> api/rest/performing-api-fuzzing-with-restler
+- performing-api-inventory-and-discovery -> api/rest/performing-api-inventory-and-discovery
+- performing-api-rate-limiting-bypass -> api/rest/performing-api-rate-limiting-bypass
+- performing-api-security-testing-with-postman -> api/rest/performing-api-security-testing-with-postman
+- performing-arp-spoofing-attack-simulation -> redteam/ad/performing-arp-spoofing-attack-simulation
+- performing-asset-criticality-scoring-for-vulns -> reporting/severity/performing-asset-criticality-scoring-for-vulns
+- performing-authenticated-scan-with-openvas -> reference/security-architecture/performing-authenticated-scan-with-openvas
+- performing-authenticated-vulnerability-scan -> reference/security-architecture/performing-authenticated-vulnerability-scan
+- performing-automated-malware-analysis-with-cape -> reference/forensics/performing-automated-malware-analysis-with-cape
+- performing-aws-account-enumeration-with-scout-suite -> cloud/aws/performing-aws-account-enumeration-with-scout-suite
+- performing-aws-privilege-escalation-assessment -> cloud/aws/performing-aws-privilege-escalation-assessment
+- performing-bandwidth-throttling-attack-simulation -> redteam/network/performing-bandwidth-throttling-attack-simulation
+- performing-binary-exploitation-analysis -> redteam/linux/performing-binary-exploitation-analysis
+- performing-blind-ssrf-exploitation -> web/ssrf/performing-blind-ssrf-exploitation
+- performing-bluetooth-security-assessment -> redteam/network/performing-bluetooth-security-assessment
+- performing-brand-monitoring-for-impersonation -> recon/osint/performing-brand-monitoring-for-impersonation
+- performing-clickjacking-attack-test -> web/clickjacking/performing-clickjacking-attack-test
+- performing-cloud-asset-inventory-with-cartography -> cloud/aws/performing-cloud-asset-inventory-with-cartography
+- performing-cloud-forensics-investigation -> reference/forensics/performing-cloud-forensics-investigation
+- performing-cloud-forensics-with-aws-cloudtrail -> reference/forensics/performing-cloud-forensics-with-aws-cloudtrail
+- performing-cloud-incident-containment-procedures -> reference/incident-response/performing-cloud-incident-containment-procedures
+- performing-cloud-log-forensics-with-athena -> reference/forensics/performing-cloud-log-forensics-with-athena
+- performing-cloud-native-forensics-with-falco -> reference/forensics/performing-cloud-native-forensics-with-falco
+- performing-cloud-native-threat-hunting-with-aws-detective -> vulnerability-research/siem/performing-cloud-native-threat-hunting-with-aws-detective
+- performing-cloud-penetration-testing-with-pacu -> cloud/aws/performing-cloud-penetration-testing-with-pacu
+- performing-cloud-storage-forensic-acquisition -> reference/forensics/performing-cloud-storage-forensic-acquisition
+- performing-container-escape-detection -> redteam/ad/performing-container-escape-detection
+- performing-container-image-hardening -> vulnerability-research/cloud-defenses/performing-container-image-hardening
+- performing-container-security-scanning-with-trivy -> vulnerability-research/cloud-defenses/performing-container-security-scanning-with-trivy
+- performing-content-security-policy-bypass -> web/cors/performing-content-security-policy-bypass
+- performing-credential-access-with-lazagne -> redteam/ad/performing-credential-access-with-lazagne
+- performing-cryptographic-audit-of-application -> vulnerability-research/input-validation/performing-cryptographic-audit-of-application
+- performing-csrf-attack-simulation -> web/csrf/performing-csrf-attack-simulation
+- performing-cve-prioritization-with-kev-catalog -> reporting/severity/performing-cve-prioritization-with-kev-catalog
+- performing-dark-web-monitoring-for-threats -> vulnerability-research/siem/performing-dark-web-monitoring-for-threats
+- performing-deception-technology-deployment -> reference/security-architecture/performing-deception-technology-deployment
+- performing-directory-traversal-testing -> web/path-traversal/performing-directory-traversal-testing
+- performing-disk-forensics-investigation -> reference/forensics/performing-disk-forensics-investigation
+- performing-dmarc-policy-enforcement-rollout -> vulnerability-research/cloud-defenses/performing-dmarc-policy-enforcement-rollout
+- performing-dns-enumeration-and-zone-transfer -> recon/subdomains/performing-dns-enumeration-and-zone-transfer
+- performing-dns-tunneling-detection -> reference/ids-ips/performing-dns-tunneling-detection
+- performing-docker-bench-security-assessment -> vulnerability-research/cloud-defenses/performing-docker-bench-security-assessment
+- performing-dynamic-analysis-of-android-app -> offensive-testing/performing-dynamic-analysis-of-android-app
+- performing-dynamic-analysis-with-any-run -> reference/forensics/performing-dynamic-analysis-with-any-run
+- performing-endpoint-forensics-investigation -> reference/forensics/performing-endpoint-forensics-investigation
+- performing-endpoint-vulnerability-remediation -> reference/security-architecture/performing-endpoint-vulnerability-remediation
+- performing-entitlement-review-with-sailpoint-iiq -> vulnerability-research/authentication-controls/performing-entitlement-review-with-sailpoint-iiq
+- performing-external-network-penetration-test -> offensive-testing/performing-external-network-penetration-test
+- performing-false-positive-reduction-in-siem -> vulnerability-research/siem/performing-false-positive-reduction-in-siem
+- performing-file-carving-with-foremost -> reference/forensics/performing-file-carving-with-foremost
+- performing-firmware-extraction-with-binwalk -> reference/forensics/performing-firmware-extraction-with-binwalk
+- performing-firmware-malware-analysis -> reference/forensics/performing-firmware-malware-analysis
+- performing-fuzzing-with-aflplusplus -> reference/security-architecture/performing-fuzzing-with-aflplusplus
+- performing-gcp-penetration-testing-with-gcpbucketbrute -> cloud/gcp/performing-gcp-penetration-testing-with-gcpbucketbrute
+- performing-gcp-security-assessment-with-forseti -> vulnerability-research/cloud-defenses/performing-gcp-security-assessment-with-forseti
+- performing-graphql-depth-limit-attack -> api/graphql/performing-graphql-depth-limit-attack
+- performing-graphql-introspection-attack -> api/graphql/performing-graphql-introspection-attack
+- performing-graphql-security-assessment -> api/graphql/performing-graphql-security-assessment
+- performing-hardware-security-module-integration -> reference/security-architecture/performing-hardware-security-module-integration
+- performing-hash-cracking-with-hashcat -> redteam/ad/performing-hash-cracking-with-hashcat
+- performing-http-parameter-pollution-attack -> web/request-smuggling/performing-http-parameter-pollution-attack
+- performing-ics-asset-discovery-with-claroty -> redteam/network/performing-ics-asset-discovery-with-claroty
+- performing-indicator-lifecycle-management -> vulnerability-research/siem/performing-indicator-lifecycle-management
+- performing-initial-access-with-evilginx3 -> redteam/ad/performing-initial-access-with-evilginx3
+- performing-insider-threat-investigation -> reference/security-architecture/performing-insider-threat-investigation
+- performing-ioc-enrichment-automation -> vulnerability-research/siem/performing-ioc-enrichment-automation
+- performing-ios-app-security-assessment -> offensive-testing/performing-ios-app-security-assessment
+- performing-iot-security-assessment -> redteam/network/performing-iot-security-assessment
+- performing-ip-reputation-analysis-with-shodan -> recon/attack-surface/performing-ip-reputation-analysis-with-shodan
+- performing-jwt-none-algorithm-attack -> auth/jwt/performing-jwt-none-algorithm-attack
+- performing-kerberoasting-attack -> redteam/ad/performing-kerberoasting-attack
+- performing-kubernetes-cis-benchmark-with-kube-bench -> vulnerability-research/cloud-defenses/performing-kubernetes-cis-benchmark-with-kube-bench
+- performing-kubernetes-etcd-security-assessment -> redteam/infra/performing-kubernetes-etcd-security-assessment
+- performing-kubernetes-penetration-testing -> redteam/infra/performing-kubernetes-penetration-testing
+- performing-lateral-movement-detection -> redteam/ad/performing-lateral-movement-detection
+- performing-lateral-movement-with-wmiexec -> redteam/ad/performing-lateral-movement-with-wmiexec
+- performing-linux-log-forensics-investigation -> reference/forensics/performing-linux-log-forensics-investigation
+- performing-log-analysis-for-forensic-investigation -> reference/forensics/performing-log-analysis-for-forensic-investigation
+- performing-log-source-onboarding-in-siem -> reference/security-architecture/performing-log-source-onboarding-in-siem
+- performing-malware-hash-enrichment-with-virustotal -> reference/forensics/performing-malware-hash-enrichment-with-virustotal
+- performing-malware-ioc-extraction -> reference/forensics/performing-malware-ioc-extraction
+- performing-malware-persistence-investigation -> redteam/ad/performing-malware-persistence-investigation
+- performing-malware-triage-with-yara -> reference/forensics/performing-malware-triage-with-yara
+- performing-memory-forensics-with-volatility3 -> reference/forensics/performing-memory-forensics-with-volatility3
+- performing-memory-forensics-with-volatility3-plugins -> reference/forensics/performing-memory-forensics-with-volatility3-plugins
+- performing-mobile-app-certificate-pinning-bypass -> offensive-testing/performing-mobile-app-certificate-pinning-bypass
+- performing-mobile-device-forensics-with-cellebrite -> reference/forensics/performing-mobile-device-forensics-with-cellebrite
+- performing-network-forensics-with-wireshark -> reference/forensics/performing-network-forensics-with-wireshark
+- performing-network-packet-capture-analysis -> reference/forensics/performing-network-packet-capture-analysis
+- performing-network-traffic-analysis-with-tshark -> reference/forensics/performing-network-traffic-analysis-with-tshark
+- performing-network-traffic-analysis-with-zeek -> reference/forensics/performing-network-traffic-analysis-with-zeek
+- performing-nist-csf-maturity-assessment -> reference/compliance/performing-nist-csf-maturity-assessment
+- performing-oauth-scope-minimization-review -> auth/oauth-sso/performing-oauth-scope-minimization-review
+- performing-oil-gas-cybersecurity-assessment -> redteam/network/performing-oil-gas-cybersecurity-assessment
+- performing-open-source-intelligence-gathering -> recon/osint/performing-open-source-intelligence-gathering
+- performing-osint-with-spiderfoot -> recon/osint/performing-osint-with-spiderfoot
+- performing-ot-network-security-assessment -> vulnerability-research/cloud-defenses/performing-ot-network-security-assessment
+- performing-ot-vulnerability-assessment-with-claroty -> vulnerability-research/cloud-defenses/performing-ot-vulnerability-assessment-with-claroty
+- performing-ot-vulnerability-scanning-safely -> vulnerability-research/cloud-defenses/performing-ot-vulnerability-scanning-safely
+- performing-packet-injection-attack -> redteam/ad/performing-packet-injection-attack
+- performing-paste-site-monitoring-for-credentials -> recon/secrets/performing-paste-site-monitoring-for-credentials
+- performing-phishing-simulation-with-gophish -> redteam/misc/performing-phishing-simulation-with-gophish
+- performing-physical-intrusion-assessment -> redteam/ad/performing-physical-intrusion-assessment
+- performing-plc-firmware-security-analysis -> reference/security-architecture/performing-plc-firmware-security-analysis
+- performing-post-quantum-cryptography-migration -> reference/security-architecture/performing-post-quantum-cryptography-migration
+- performing-power-grid-cybersecurity-assessment -> redteam/network/performing-power-grid-cybersecurity-assessment
+- performing-privacy-impact-assessment -> reference/compliance/performing-privacy-impact-assessment
+- performing-privilege-escalation-assessment -> redteam/ad/performing-privilege-escalation-assessment
+- performing-privilege-escalation-on-linux -> redteam/ad/performing-privilege-escalation-on-linux
+- performing-privileged-account-access-review -> vulnerability-research/authentication-controls/performing-privileged-account-access-review
+- performing-privileged-account-discovery -> vulnerability-research/authentication-controls/performing-privileged-account-discovery
+- performing-purple-team-atomic-testing -> redteam/ad/performing-purple-team-atomic-testing
+- performing-purple-team-exercise -> redteam/ad/performing-purple-team-exercise
+- performing-ransomware-response -> reference/incident-response/performing-ransomware-response
+- performing-ransomware-tabletop-exercise -> reference/incident-response/performing-ransomware-tabletop-exercise
+- performing-red-team-phishing-with-gophish -> redteam/ad/performing-red-team-phishing-with-gophish
+- performing-red-team-with-covenant -> redteam/ad/performing-red-team-with-covenant
+- performing-s7comm-protocol-security-analysis -> redteam/network/performing-s7comm-protocol-security-analysis
+- performing-sca-dependency-scanning-with-snyk -> reference/security-architecture/performing-sca-dependency-scanning-with-snyk
+- performing-scada-hmi-security-assessment -> redteam/network/performing-scada-hmi-security-assessment
+- performing-second-order-sql-injection -> web/sqli/performing-second-order-sql-injection
+- performing-security-headers-audit -> web/info-disclosure/performing-security-headers-audit
+- performing-serverless-function-security-review -> web/serverless/performing-serverless-function-security-review
+- performing-service-account-audit -> vulnerability-research/authentication-controls/performing-service-account-audit
+- performing-service-account-credential-rotation -> vulnerability-research/authentication-controls/performing-service-account-credential-rotation
+- performing-soap-web-service-security-testing -> api/rest/performing-soap-web-service-security-testing
+- performing-soc-tabletop-exercise -> reference/incident-response/performing-soc-tabletop-exercise
+- performing-soc2-type2-audit-preparation -> reference/compliance/performing-soc2-type2-audit-preparation
+- performing-sqlite-database-forensics -> reference/forensics/performing-sqlite-database-forensics
+- performing-ssl-certificate-lifecycle-management -> reference/tls/performing-ssl-certificate-lifecycle-management
+- performing-ssl-stripping-attack -> redteam/network/performing-ssl-stripping-attack
+- performing-ssl-tls-inspection-configuration -> reference/security-architecture/performing-ssl-tls-inspection-configuration
+- performing-ssl-tls-security-assessment -> reference/tls/performing-ssl-tls-security-assessment
+- performing-ssrf-vulnerability-exploitation -> web/ssrf/performing-ssrf-vulnerability-exploitation
+- performing-static-malware-analysis-with-pe-studio -> reference/forensics/performing-static-malware-analysis-with-pe-studio
+- performing-steganography-detection -> reference/forensics/performing-steganography-detection
+- performing-subdomain-enumeration-with-subfinder -> recon/subdomains/performing-subdomain-enumeration-with-subfinder
+- performing-supply-chain-attack-simulation -> redteam/supply-chain/performing-supply-chain-attack-simulation
+- performing-thick-client-application-penetration-test -> offensive-testing/performing-thick-client-application-penetration-test
+- performing-threat-emulation-with-atomic-red-team -> redteam/ad/performing-threat-emulation-with-atomic-red-team
+- performing-threat-hunting-with-elastic-siem -> vulnerability-research/siem/performing-threat-hunting-with-elastic-siem
+- performing-threat-hunting-with-yara-rules -> vulnerability-research/siem/performing-threat-hunting-with-yara-rules
+- performing-threat-intelligence-sharing-with-misp -> vulnerability-research/siem/performing-threat-intelligence-sharing-with-misp
+- performing-threat-landscape-assessment-for-sector -> vulnerability-research/siem/performing-threat-landscape-assessment-for-sector
+- performing-threat-modeling-with-owasp-threat-dragon -> reference/security-architecture/performing-threat-modeling-with-owasp-threat-dragon
+- performing-timeline-reconstruction-with-plaso -> reference/forensics/performing-timeline-reconstruction-with-plaso
+- performing-user-behavior-analytics -> reference/monitoring/performing-user-behavior-analytics
+- performing-vlan-hopping-attack -> redteam/ad/performing-vlan-hopping-attack
+- performing-vulnerability-scanning-with-nessus -> reference/security-architecture/performing-vulnerability-scanning-with-nessus
+- performing-web-application-firewall-bypass -> vulnerability-research/waf/performing-web-application-firewall-bypass
+- performing-web-application-penetration-test -> offensive-testing/performing-web-application-penetration-test
+- performing-web-application-scanning-with-nikto -> offensive-testing/performing-web-application-scanning-with-nikto
+- performing-web-application-vulnerability-triage -> offensive-testing/performing-web-application-vulnerability-triage
+- performing-web-cache-deception-attack -> web/cache-poisoning/performing-web-cache-deception-attack
+- performing-web-cache-poisoning-attack -> web/cache-poisoning/performing-web-cache-poisoning-attack
+- performing-wifi-password-cracking-with-aircrack -> redteam/ad/performing-wifi-password-cracking-with-aircrack
+- performing-windows-artifact-analysis-with-eric-zimmerman-tools -> reference/forensics/performing-windows-artifact-analysis-with-eric-zimmerman-tools
+- performing-wireless-network-penetration-test -> redteam/ad/performing-wireless-network-penetration-test
+- performing-wireless-security-assessment-with-kismet -> redteam/ad/performing-wireless-security-assessment-with-kismet
+- performing-yara-rule-development-for-detection -> reference/security-architecture/performing-yara-rule-development-for-detection
+- post-exploiting-microsoft-graph-with-graphrunner -> redteam/ad/post-exploiting-microsoft-graph-with-graphrunner
+- prioritizing-vulnerabilities-with-cvss-scoring -> reporting/severity/prioritizing-vulnerabilities-with-cvss-scoring
+- processing-stix-taxii-feeds -> vulnerability-research/siem/processing-stix-taxii-feeds
+- profiling-threat-actor-groups -> redteam/ad/profiling-threat-actor-groups
+- rce-hunter -> web/command-injection/rce-hunter
+- recon-scope-triage -> recon/scope/recon-scope-triage
+- recovering-deleted-files-with-photorec -> reference/forensics/recovering-deleted-files-with-photorec
+- recovering-from-ransomware-attack -> reference/incident-response/recovering-from-ransomware-attack
+- red-teaming-llms-with-garak -> web/llm-ai/red-teaming-llms-with-garak
+- redteam-mindset -> recon/attack-surface/redteam-mindset
+- redteam-report-template -> reporting/report-writing/redteam-report-template
+- relaying-ntlm-for-adcs-esc8 -> redteam/ad/relaying-ntlm-for-adcs-esc8
+- remediating-s3-bucket-misconfiguration -> cloud/aws/remediating-s3-bucket-misconfiguration
+- report-writing -> reporting/report-writing/report-writing
+- reverse-engineering-android-malware-with-jadx -> reference/forensics/reverse-engineering-android-malware-with-jadx
+- reverse-engineering-dotnet-malware-with-dnspy -> reference/forensics/reverse-engineering-dotnet-malware-with-dnspy
+- reverse-engineering-ios-app-with-frida -> reference/forensics/reverse-engineering-ios-app-with-frida
+- reverse-engineering-malware-with-ghidra -> reference/forensics/reverse-engineering-malware-with-ghidra
+- reverse-engineering-ransomware-encryption-routine -> reference/forensics/reverse-engineering-ransomware-encryption-routine
+- reverse-engineering-rust-malware -> reference/forensics/reverse-engineering-rust-malware
+- scanning-container-images-with-grype -> vulnerability-research/cloud-defenses/scanning-container-images-with-grype
+- scanning-containers-with-trivy-in-cicd -> vulnerability-research/cloud-defenses/scanning-containers-with-trivy-in-cicd
+- scanning-docker-images-with-trivy -> vulnerability-research/cloud-defenses/scanning-docker-images-with-trivy
+- scanning-iac-and-images-with-trivy -> vulnerability-research/cloud-defenses/scanning-iac-and-images-with-trivy
+- scanning-infrastructure-with-nessus -> reference/security-architecture/scanning-infrastructure-with-nessus
+- scanning-kubernetes-manifests-with-kubesec -> vulnerability-research/cloud-defenses/scanning-kubernetes-manifests-with-kubesec
+- scanning-network-with-nmap-advanced -> recon/attack-surface/scanning-network-with-nmap-advanced
+- securing-agentic-ai-tool-invocation -> web/llm-ai/securing-agentic-ai-tool-invocation
+- securing-api-gateway-with-aws-waf -> vulnerability-research/waf/securing-api-gateway-with-aws-waf
+- securing-aws-iam-permissions -> vulnerability-research/cloud-defenses/securing-aws-iam-permissions
+- securing-aws-lambda-execution-roles -> vulnerability-research/cloud-defenses/securing-aws-lambda-execution-roles
+- securing-azure-with-microsoft-defender -> vulnerability-research/cloud-defenses/securing-azure-with-microsoft-defender
+- securing-container-registry-images -> vulnerability-research/cloud-defenses/securing-container-registry-images
+- securing-container-registry-with-harbor -> vulnerability-research/cloud-defenses/securing-container-registry-with-harbor
+- securing-github-actions-workflows -> reference/security-architecture/securing-github-actions-workflows
+- securing-helm-chart-deployments -> vulnerability-research/cloud-defenses/securing-helm-chart-deployments
+- securing-historian-server-in-ot-environment -> vulnerability-research/cloud-defenses/securing-historian-server-in-ot-environment
+- securing-kubernetes-on-cloud -> vulnerability-research/cloud-defenses/securing-kubernetes-on-cloud
+- securing-remote-access-to-ot-environment -> vulnerability-research/cloud-defenses/securing-remote-access-to-ot-environment
+- securing-serverless-functions -> web/serverless/securing-serverless-functions
+- security-arsenal -> recon/attack-surface/security-arsenal
+- severity-calc -> reporting/severity/severity-calc
+- skill-folder-claude-bughunter-layout -> recon/attack-surface/skill-folder-claude-bughunter-layout
+- ssrf-hunter -> web/ssrf/ssrf-hunter
+- supply-chain-attack-recon -> redteam/supply-chain/supply-chain-attack-recon
+- testing-android-intents-for-vulnerabilities -> redteam/mobile/testing-android-intents-for-vulnerabilities
+- testing-api-authentication-weaknesses -> api/rest/testing-api-authentication-weaknesses
+- testing-api-for-broken-object-level-authorization -> authorization/authorization/testing-api-for-broken-object-level-authorization
+- testing-api-for-mass-assignment-vulnerability -> authorization/api-authorization/testing-api-for-mass-assignment-vulnerability
+- testing-api-security-with-owasp-top-10 -> api/rest/testing-api-security-with-owasp-top-10
+- testing-cors-misconfiguration -> web/cors/testing-cors-misconfiguration
+- testing-for-broken-access-control -> authorization/authorization/testing-for-broken-access-control
+- testing-for-business-logic-vulnerabilities -> business-logic/testing-for-business-logic-vulnerabilities
+- testing-for-email-header-injection -> web/info-disclosure/testing-for-email-header-injection
+- testing-for-host-header-injection -> web/host-header/testing-for-host-header-injection
+- testing-for-json-web-token-vulnerabilities -> auth/jwt/testing-for-json-web-token-vulnerabilities
+- testing-for-open-redirect-vulnerabilities -> web/open-redirect/testing-for-open-redirect-vulnerabilities
+- testing-for-sensitive-data-exposure -> authorization/api-authorization/testing-for-sensitive-data-exposure
+- testing-for-system-prompt-leakage -> web/llm-ai/testing-for-system-prompt-leakage
+- testing-for-xml-injection-vulnerabilities -> web/xxe/testing-for-xml-injection-vulnerabilities
+- testing-for-xss-vulnerabilities -> web/xss/testing-for-xss-vulnerabilities
+- testing-for-xss-vulnerabilities-with-burpsuite -> web/xss/testing-for-xss-vulnerabilities-with-burpsuite
+- testing-for-xxe-injection-vulnerabilities -> web/xxe/testing-for-xxe-injection-vulnerabilities
+- testing-jwt-token-security -> auth/jwt/testing-jwt-token-security
+- testing-mobile-api-authentication -> supporting/misc/testing-mobile-api-authentication
+- testing-oauth2-implementation-flaws -> auth/oauth-sso/testing-oauth2-implementation-flaws
+- testing-prompt-injection-in-rag-pipelines -> web/llm-ai/testing-prompt-injection-in-rag-pipelines
+- testing-ransomware-recovery-procedures -> supporting/misc/testing-ransomware-recovery-procedures
+- testing-websocket-api-security -> api/websocket/testing-websocket-api-security
+- tracking-threat-actor-infrastructure -> recon/osint/tracking-threat-actor-infrastructure
+- triage-validation -> reporting/triage/triage-validation
+- triaging-security-alerts-in-splunk -> vulnerability-research/siem/triaging-security-alerts-in-splunk
+- triaging-security-incident -> reference/incident-response/triaging-security-incident
+- triaging-security-incident-with-ir-playbook -> reference/incident-response/triaging-security-incident-with-ir-playbook
+- triaging-vulnerabilities-with-ssvc-framework -> reporting/severity/triaging-vulnerabilities-with-ssvc-framework
+- triaging-windows-with-kape -> reference/forensics/triaging-windows-with-kape
+- validating-backup-integrity-for-recovery -> reference/incident-response/validating-backup-integrity-for-recovery
+- validating-tpm-measured-boot-attestation -> reference/secure-boot/validating-tpm-measured-boot-attestation
+- verifying-build-provenance-with-slsa-sigstore -> reference/security-architecture/verifying-build-provenance-with-slsa-sigstore
+- vmware-vcenter-attack -> redteam/infra/vmware-vcenter-attack
+- web-pentest -> recon/attack-surface/web-pentest
+- web2-recon -> recon/attack-surface/web2-recon
+- web2-vuln-classes -> recon/attack-surface/web2-vuln-classes
+- web3-audit -> reporting/evidence/web3-audit
+- webcache-hunter -> web/cache-poisoning/webcache-hunter
+- xss-hunter -> web/xss/xss-hunter
+- xxe-hunter -> web/xxe/xxe-hunter
