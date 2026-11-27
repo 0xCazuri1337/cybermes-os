@@ -42,7 +42,8 @@ def sandbox() -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="orch-kill-"))
     dest = tmp / "cyber"
     shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns(
-        "quarantine", "*.tar.gz", "__pycache__", "state", "nul"))
+        "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
+        "*.db-wal", "*.db-shm"))
     shutil.copy2(ROOT / "db" / "wks.db", dest / "db" / "wks.db")
     return dest
 
