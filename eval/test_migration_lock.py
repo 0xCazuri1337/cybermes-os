@@ -1,25 +1,25 @@
 """Migration lock serialization regression gate.
 
-Verified against orch/migration_lock.py. A migration lock must serialize
+Verified against wks/migration_lock.py. A migration lock must serialize
 writers (one holder at a time) and must NOT outlive its holder (no
 stray locks after the holder dies).
+
+Runs entirely against a SCRATCH database; the canonical db/wks.db is
+never opened for reading or writing.
 
 Run:  python eval/test_migration_lock.py
 """
 from __future__ import annotations
 
-import os
 import shutil
-import socket
-import subprocess
+import sqlite3
 import sys
 import tempfile
 import threading
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from orch import migration_lock  # noqa: E402
+from wks import migration_lock  # noqa: E402
 
 PASS = 0
 FAIL = 0
@@ -35,56 +35,56 @@ def check(label, cond, detail=""):
         print(f"  [FAIL] {label} -- {detail}")
 
 
-def free_port():
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
-def _worker(tmp, port, launch_event, done_event):
-    script = (
-        "import sys, os;"
-        f"sys.path.insert(0, r'{Path(__file__).resolve().parent.parent}');"
-        "from orch import migration_lock, migration_lock_worker;"
-        "os.environ['WKS_ROOT'] = r'''{tmp}''';"
-        f"migration_lock_worker.main(['--port', '{port}'])"
-    ).format(tmp=tmp, port=port)
-    try:
-        migration_lock_worker.main(["/unused"])
-        os._exit(0)
-    except SystemExit:
-        os._exit(0)
-
-
 def main():
     tmp = tempfile.mkdtemp(prefix="migration_lock_")
-    port = free_port()
+    db = str(Path(tmp) / "wks.db")
+    con = sqlite3.connect(db)
+    con.row_factory = sqlite3.Row
+    migration_lock.lock_status(con)   # create lock table before contenders arrive
+    con.commit()
 
-    # Lock held by this process (the "first" holder).
-    lock = migration_lock.MigrationLock(port)
-    lock.acquire()
-    check("holder acquires lock", lock.held is True)
+    lock_name = "gate-regression"
+    try:
+        with migration_lock.migration_lock(con, name=lock_name, timeout=2):
+            check("holder acquires lock",
+                  migration_lock.lock_status(con)["held"] is True)
+            outcome = {}
 
-    # Arrive while first holds -> must block (timeout, not steal).
-    start = threading.Event()
-    done = threading.Event()
-    deadlock = {}
-    t = threading.Thread(target=lambda: (
-        (start.wait(15) or deadlock.set()) and
-        (lock.acquire() or True)
-    ), daemon=True)
-    t.start()
-    time.sleep(0.5)
-    check("arrived while first holds -> blocked (timeout, not steal)", not deadlock.get("set"))
-    lock.release()
-    check("first lock still held during wait", lock.held is False)
-    done.set()
+            def contender():
+                c2 = sqlite3.connect(db)
+                c2.row_factory = sqlite3.Row
+                c2.execute("PRAGMA busy_timeout=200")
+                try:
+                    with migration_lock.migration_lock(c2, name=lock_name, timeout=1):
+                        outcome["acquired"] = True
+                except migration_lock.MigrationLockTimeout:
+                    outcome["timeout"] = True
+                finally:
+                    c2.close()
 
-    check("no stray live lock", not lock.held)
+            t = threading.Thread(target=contender, daemon=True)
+            t.start()
+            t.join(timeout=30)
+            check("arrived while first holds -> blocked (timeout, not steal)",
+                  outcome.get("timeout") is True and not outcome.get("acquired"),
+                  str(outcome))
+            check("first lock still held during wait",
+                  migration_lock.lock_status(con)["held"] is True)
 
-    shutil.rmtree(tmp, ignore_errors=True)
+        check("no stray live lock",
+              migration_lock.lock_status(con)["held"] is False)
+
+        try:
+            with migration_lock.migration_lock(con, name=lock_name, timeout=2):
+                raise RuntimeError("holder dies mid-migration")
+        except RuntimeError:
+            pass
+        check("exception in holder still releases the lock",
+              migration_lock.lock_status(con)["held"] is False)
+    finally:
+        con.close()
+        shutil.rmtree(tmp, ignore_errors=True)
+
     print(f"\nPASS={PASS} FAIL={FAIL}")
     sys.exit(0 if FAIL == 0 else 1)
 

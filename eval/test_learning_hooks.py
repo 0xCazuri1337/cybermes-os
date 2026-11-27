@@ -47,10 +47,13 @@ def make_scratch():
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
     import learning_engine.engine as le_engine  # noqa: E402
     le_engine.ensure_schema(con)
-    from wks import store as wks_store
-    wks_store.upsert_class(con, "sqli", "SQL Injection", "web", status="planned")
+    # The canonical schemas must exist BEFORE upsert_class: it writes to
+    # bug_class (wks/schema.sql), which the learning schema alone does not
+    # create. Applying them afterwards produced "no such table: bug_class".
     con.executescript((Path(__file__).resolve().parent.parent / "wks" / "schema.sql").read_text())
     con.executescript((Path(__file__).resolve().parent.parent / "orch" / "schema.sql").read_text())
+    from wks import store as wks_store
+    wks_store.upsert_class(con, "sqli", "SQL Injection", "web", status="planned")
     con.commit()
     return con, tmp, le_engine
 
@@ -69,7 +72,10 @@ def test_capture_then_refused_on_verify():
         row = con.execute("SELECT lesson_key FROM lesson").fetchone()
         key = row["lesson_key"]
         r = le_engine.verify_hook(con, lesson_key=key, evidence=None)
-        check("capture exists", r["lesson_key"] == key)
+        check("capture exists",
+              r["ok"] is False and r["state"] == "captured"
+              and "evidence" in r["reason"],
+              str(dict(r)))
         check("no evidence -> refused, stays unverified",
               r["verified"] is False and r["state"] == "captured")
         check("lesson still in db", con.execute(
@@ -91,12 +97,16 @@ def test_after_triage_false_positive():
               con.execute("SELECT state FROM lesson WHERE lesson_key=?",
                           (key,)).fetchone()["state"] == "rejected")
         check("score pushed down",
-              r["score_after"] == 0.2 and r["delta"] == -0.5)
-        # during_testing reports the reduced prior count
+              abs(r["score"] - 0.2) < 1e-9
+              and r["previous_score"] == 0.7 and r["delta"] == -0.5)
+        # A rejected lesson must not become hunting experience: prior lookup
+        # counts only VERIFIED lessons from eligible origins, so this one
+        # contributes nothing. The positive control is the next test.
         out = le_engine.during_testing(con, {"sql_error_or_behaviour": 1.0})
         sig = out["signals"][0]
-        check("during_testing prior_lessons reduced",
-              sig["prior_lessons"] >= 1 and sig["prior_average"] < 0.7)
+        check("during_testing excludes the rejected lesson from priors",
+              sig["prior_lessons"] == 0 and sig["prior_average"] == 0.0,
+              str(sig))
     finally:
         teardown(tmp)
 
@@ -104,12 +114,17 @@ def test_after_triage_false_positive():
 def test_during_testing_reports_priors():
     con, tmp, le_engine = make_scratch()
     try:
+        # MANUAL_ENTRY is an eligible origin; the default UNKNOWN is refused
+        # by verify_hook and can never become a prior.
         le_engine.capture_hook(con, topic="sql error observed",
                                body="a stack trace with pragma leakage",
-                               class_id="sqli", score=0.8)
+                               class_id="sqli", score=0.8,
+                               origin="MANUAL_ENTRY")
         row = con.execute("SELECT lesson_key FROM lesson").fetchone()
         key = row["lesson_key"]
-        le_engine.verify_hook(con, lesson_key=key, evidence={"url": "x"})
+        check("eligible lesson verifies",
+              le_engine.verify_hook(con, lesson_key=key,
+                                    evidence={"url": "x"})["verified"] is True)
         con.commit()
         out = le_engine.during_testing(con, {"sql_error_or_behaviour": 1.0})
         check("signals returned", isinstance(out["signals"], list))
@@ -148,6 +163,15 @@ def test_verify_requires_evidence_and_origin():
 def test_verify_merges_descriptor_not_replaces():
     con, tmp, le_engine = make_scratch()
     try:
+        # PRODUCTION_HUNT needs a VALIDATED receipt at capture AND at verify;
+        # without one the origin is downgraded to UNKNOWN, verification is
+        # refused, and the descriptor-merge path below never runs.
+        con.execute("INSERT INTO hunt_authorization(auth_id, hunt_id, program, target,"
+                    " kind, authorization_ref, offensive_allowed, validated, created_at)"
+                    " VALUES (?,?,?,?,?,?,?,?,?)",
+                    ("auth1", "h1", "p", "t1", "hunt", "auth1", 0, 1,
+                     "2026-11-01T00:00:00"))
+        con.commit()
         le_engine.capture_hook(con, topic="prod", body="b", class_id="sqli",
                                 origin="PRODUCTION_HUNT", hunt_id="h1", authorization_ref="auth1")
         row = con.execute("SELECT lesson_key FROM lesson").fetchone()

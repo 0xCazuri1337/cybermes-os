@@ -36,9 +36,27 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def sandbox() -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="orch-sched-"))
     dest = tmp / "cyber"
+    # A WAL-mode database is not just its .db file: committed frames may live
+    # only in -wal. Copying the main file while dropping the live sidecars
+    # produced a torn snapshot, and the first write (DELETE FROM task in S3)
+    # raised "database disk image is malformed". Copy everything except the
+    # DB family, then materialise a consistent, self-contained wks.db with
+    # sqlite's online backup API from a read-only source connection. Reading
+    # the source read-only also avoids creating sidecars in the canonical db/.
     shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns(
         "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
-        "*.db-wal", "*.db-shm"))
+        "*.db", "*.db-wal", "*.db-shm", "*.db-journal", "wks.db.*",
+        "*.db.bak"))
+    (dest / "db").mkdir(parents=True, exist_ok=True)
+    source = (ROOT / "db" / "wks.db").resolve()
+    src = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)
+    dst = sqlite3.connect(str(dest / "db" / "wks.db"))
+    try:
+        with dst:
+            src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
     return dest
 
 
