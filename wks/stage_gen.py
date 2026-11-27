@@ -86,7 +86,7 @@ def _validate_staged_files(staging_dir):
 
 
 def promote(staging_dir):
-    from . import config, store, manifest
+    from . import config, store, manifest, project
     staging_dir = Path(staging_dir)
     _validate_staged_files(staging_dir)
     staged = _collect_staged(staging_dir)
@@ -119,7 +119,12 @@ def promote(staging_dir):
             for p, rel in staged:
                 class_id = Path(rel).parent.name
                 artifact_type = {"SKILL.md": "skill", "DIGEST.md": "knowledge", "CLASS.md": "class"}.get(p.name, "projection")
-                manifest.upsert(con, class_id, artifact_type, rel, content_sha256=_sha256(root / rel))
+                manifest.upsert(
+                    con, class_id, artifact_type, rel,
+                    source_digest=project.source_digest(con, class_id),
+                    content_sha256=_sha256(root / rel),
+                    generator_version=project.GENERATOR_VERSION,
+                )
         finally:
             con.close()
     except Exception as e:

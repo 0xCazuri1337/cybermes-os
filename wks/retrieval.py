@@ -20,7 +20,7 @@ import re
 import sqlite3
 from typing import Any
 
-from . import eligibility as _eligibility, store
+from . import eligibility as _eligibility, relevance as _relevance, store
 
 
 def _expand_terms(con: sqlite3.Connection, terms: list[str]) -> list[str]:
@@ -136,7 +136,56 @@ _STATE_PRIOR = {
 }
 
 
-def _rank(hit: sqlite3.Row, rel: float) -> float:
+# When a query matches a recorded false-positive hypothesis, the class owns a
+# rejection rule for exactly that situation. Surface that governing rule above
+# the technique/signal that merely looked vulnerable (D10). This is a bounded
+# prior, never a filter: ordinary results stay reachable and keep their order.
+_GOVERNING_KINDS = frozenset({'validation', 'fp_rule', 'fprule', 'disproof'})
+_FP_GOVERNANCE_BOOST = 1.25
+_FP_MATCH_MIN_WEIGHT = 2
+_FP_MATCH_COVERAGE = 0.75
+
+
+def _governed_classes(con: sqlite3.Connection, query: str) -> frozenset[str]:
+    """Classes whose recorded FP hypothesis covers this query's terms.
+
+    Tokenise exactly as `_bm25()` does and score with the relevance helpers, so
+    a decisive multi-word hypothesis outruns a single generic word. A SQL LIKE
+    prefilter keeps the scan cheap on the canonical DB; a scratch DB without
+    `fp_case` governs nothing, leaving eval sandboxes unaffected.
+    """
+    terms = [t.lower() for t in re.findall(r"[A-Za-z0-9_]{2,}", query or "")]
+    if not terms:
+        return frozenset()
+    total = _relevance._score(terms)
+    if total < _FP_MATCH_MIN_WEIGHT:
+        return frozenset()
+    cols = ("hypothesis", "looked_vulnerable_because", "rejection_rule")
+    params = ["%" + t + "%" for t in terms]
+    where = " OR ".join(f"{col} LIKE ?" for col in cols for _ in terms)
+    try:
+        rows = con.execute(
+            f"SELECT class_id, hypothesis FROM fp_case WHERE {where}",
+            params * len(cols),
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return frozenset()
+    governed: set[str] = set()
+    for r in rows:
+        cid = r["class_id"] if hasattr(r, "keys") else r[0]
+        hyp = r["hypothesis"] if hasattr(r, "keys") else r[1]
+        if cid in governed:
+            continue
+        hits = _relevance._hits(_relevance._normalise(hyp or ""), terms)
+        weight = _relevance._score(hits)
+        if (weight >= _FP_MATCH_MIN_WEIGHT
+                and weight / total >= _FP_MATCH_COVERAGE):
+            governed.add(cid)
+    return frozenset(governed)
+
+
+def _rank(hit: sqlite3.Row, rel: float,
+          governed: frozenset[str] = frozenset()) -> float:
     """Blend lexical relevance with evidence quality.
 
     Pure BM25 is actively wrong for this corpus: it rewards short, dense text,
@@ -148,7 +197,14 @@ def _rank(hit: sqlite3.Row, rel: float) -> float:
     prior = _STATE_PRIOR.get(hit["validation_state"], 0.3)
     q = float(hit["qscore"] or 0.0)
     # rel is a positive BM25 distance (smaller = better); map to 0..1.
-    return prior * (0.65 + 0.20 * rel + 0.15 * q)
+    blend = prior * (0.65 + 0.20 * rel + 0.15 * q)
+    # Bounded prior: a known FP hypothesis promotes the class's governing
+    # rejection rule over its technique/signal items. Lexical relevance still
+    # decides everything else; this never removes a result.
+    if (governed and hit["class_id"] in governed
+            and hit["kind"] in _GOVERNING_KINDS):
+        blend *= _FP_GOVERNANCE_BOOST
+    return blend
 
 
 def retrieve(
@@ -180,11 +236,13 @@ def retrieve(
     # Taking abs() — or assuming positive-is-better — silently inverts the
     # ranking, which is how an unrelated class ended up above the right one
     # while the raw BM25 order was correct. Normalise the signed value instead.
+    governed = _governed_classes(con, query)
     raw = [float(r["rank"]) for r in rows] or [0.0]
     worst, best = max(raw), min(raw)          # worst is the largest (closest to 0)
     span = (worst - best) or 1.0
     scored = sorted(
-        [(_rank(r, (worst - float(r["rank"])) / span), r) for r in rows],
+        [(_rank(r, (worst - float(r["rank"])) / span, governed), r)
+         for r in rows],
         key=lambda p: -p[0],
     )
 

@@ -146,20 +146,21 @@ def render(con: sqlite3.Connection, class_id: str) -> str:
     # path depends on the domain the db assigns this class to. Hardcoding
     # `classes/<id>.md` here produced one dead reference per skill -- 62 of them.
     from wks import domains as _doms
-    _con = store.open_db()
     # SIBLING ARTIFACTS (added 2026-10-04). MEASURED: the HUNT runbook and the
     # refuted-claims record were linked by APPENDING to SKILL.md after
     # generation, and `skills-sync --apply` then regenerated the file and
     # stripped both links silently. The projection is authoritative (R11), so a
     # hand-appended link can never survive — the links must be emitted BY the
     # generator, and only when the target actually exists so a dangling link is
-    # impossible. Paths are resolved HERE because `_con` is closed in `finally`.
+    # impossible. Paths are resolved with the caller's connection: opening a
+    # second store here takes the shared wks-schema migration lock and failed
+    # under concurrent nodes.
     _skill_dir = None
     _refuted = None
     try:
-        _rel = _doms.class_dir(class_id, _con).relative_to(config.root())
+        _rel = _doms.class_dir(class_id, con).relative_to(config.root())
         _rel_s = _rel.as_posix() + "/DIGEST.md"
-        _skill_dir = _doms.class_subdir(class_id, "skills", _con)
+        _skill_dir = _doms.class_subdir(class_id, "skills", con)
         _refuted = _skill_dir.parent / "refuted-claims.md"
     except KeyError:
         # Unmapped class. The fallback used to be `skills/<id>/EVIDENCE.md`,
@@ -169,8 +170,6 @@ def render(con: sqlite3.Connection, class_id: str) -> str:
         # the digest is absent — a dangling link is worse than a stated gap.
         _rel_s = (f"{_doms.domains_root().relative_to(config.root()).as_posix()}"
                   f"/_unmapped/{class_id} (no digest generated yet)")
-    finally:
-        _con.close()
     out.append(f"\n---\nFull class document: `{_rel_s}` · "
                f"retrieve more with `python -m wks.cli search \"<query>\" "
                f"--class-id {class_id}`\n")
@@ -263,6 +262,9 @@ def write_skill(con: sqlite3.Connection, class_id: str) -> dict:
     store.upsert_class(con, class_id, store.get_class(con, class_id)["name"],
                        store.get_class(con, class_id)["surface"],
                        skill_path=_posix_rel_or_abs(skill))
+    # skill_path feeds maturity()'s `skill` check, so the derived state may
+    # have just moved: sync the stored copy before returning.
+    quality.sync_class_status(con, class_id)
     con.commit()
     return {"class_id": class_id, "changed": True, "diff_lines": len(diff)}
 
@@ -319,6 +321,7 @@ def generate_all(con: sqlite3.Connection, *, limit: int | None = None
         if m["n_items"] == 0:
             continue  # a skill with no knowledge is worse than no skill
         results.append(write_skill(con, cid))
+    quality.sync_all_class_status(con)
     return results
 
 

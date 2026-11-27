@@ -203,6 +203,17 @@ def refresh_class(con: sqlite3.Connection, class_id: str,
         except Exception as e:  # noqa: BLE001 - reported, never raised
             out["errors"].append(f"knowledge: {type(e).__name__}: {e}")
 
+    try:
+        from . import quality as _quality
+        _quality.sync_class_status(con, class_id)
+    except Exception as e:  # noqa: BLE001
+        out["errors"].append(f"status: {type(e).__name__}: {e}")
+
+    try:
+        _refresh_manifest(con, class_id)
+    except Exception as e:  # noqa: BLE001
+        out["errors"].append(f"manifest: {type(e).__name__}: {e}")
+
     return out
 
 
@@ -412,6 +423,31 @@ def _artifact_path(con, class_id, artifact_type, row=None):
     except Exception:
         return None
     return base / filename
+
+
+def _refresh_manifest(con: sqlite3.Connection, class_id: str) -> None:
+    """Refresh every canonical artifact's manifest row after a regeneration.
+
+    `skills-sync --apply` rewrites the projection files but never updated
+    `projection_manifest`: the files were current while the recorded hashes
+    were stale (D3). Refresh all three logical rows, including files whose
+    content did not change, so an ordinary regeneration makes drift-audit
+    green on its own.
+    """
+    from . import manifest as _manifest
+
+    digest = source_digest(con, class_id)
+    for artifact_type in _CANONICAL_ARTIFACTS:
+        path = _artifact_path(con, class_id, artifact_type)
+        if path is None or not path.exists():
+            continue
+        rel = path.resolve().relative_to(config.root().resolve()).as_posix()
+        sha = _hashlib.sha256(path.read_bytes()).hexdigest()
+        _manifest.upsert(
+            con, class_id, artifact_type, rel,
+            source_digest=digest, content_sha256=sha,
+            generator_version=GENERATOR_VERSION,
+        )
 
 
 def classify(con, class_id, artifact_type):
