@@ -1,4 +1,4 @@
-"""Corrected URL-slug audit, after the first version produced 9 false positives.
+r"""Corrected URL-slug audit, after the first version produced 9 false positives.
 
 MEASURED: v1 flagged 9 promoted items as "class vocabulary appears only inside a
 URL/slug". A detail pass showed ALL NINE were prose:
