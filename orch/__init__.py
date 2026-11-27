@@ -12,4 +12,4 @@ Order of dependency:
 from __future__ import annotations
 
 __all__ = ["store", "dag", "priority", "validate", "events", "agents",
-           "scope", "orchestrator", "selfaudit", "workers"]
+           "orchestrator", "selfaudit", "workers"]
