@@ -2127,3 +2127,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** The invalid-format error appearing identically for names that do not exist, or never appearing for one that does, refutes the existence oracle.
    - Sources: <https://sqlite.org/lang_expr.html> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/sql-injection/ms-access-sql-injection.md>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 54 (supported 53), FP rules 15, chains 2, state mature
+
+```diff
+--- sqli@current
++++ sqli@new
+@@ -1,6 +1,8 @@
+ ---
+ name: sqli-hunting
+ description: Use when hunting SQL Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

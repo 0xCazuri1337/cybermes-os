@@ -18,6 +18,7 @@ import sys
 from pathlib import Path
 
 from .planner import LoadPlanner, telemetry_records
+from wks import config as _wks_config
 
 SAMPLES = [
     ("sample_web_sqli", "Test a web login form for SQL injection: "
@@ -112,9 +113,9 @@ def _sample(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="orch.loadplan.cli")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    tel = {"default": "C:/Users/Administrator/.hermes/cyber/reports/"
-                      "unified_hunting_architecture/telemetry/"
-                      "load_telemetry.jsonl"}
+    tel = {"default": str(_wks_config.root() /
+                          "reports/unified_hunting_architecture/telemetry/"
+                          "load_telemetry.jsonl")}
     p = sub.add_parser("plan")
     p.add_argument("--task-id", required=True)
     p.add_argument("--task", required=True)
@@ -133,8 +134,8 @@ def main(argv=None):
     c.set_defaults(fn=_check)
 
     s = sub.add_parser("sample")
-    s.add_argument("--out-dir", default="C:/Users/Administrator/.hermes/cyber/"
-                                        "reports/unified_hunting_architecture/manifests")
+    s.add_argument("--out-dir", default=str(_wks_config.root() /
+                                            "reports/unified_hunting_architecture/manifests"))
     s.add_argument("--max-skills", type=int, default=12)
     s.add_argument("--budget", type=int, default=80000)
     s.add_argument("--telemetry", default=tel["default"])

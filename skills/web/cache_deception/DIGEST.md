@@ -44,8 +44,8 @@ A cache stores a personalised response under a key that other users can request.
   `high_confidence` · score 0.924 · disproved by: Refuted when the deceptive URL is not stored by the cache, or the later anonymous request returns a public response rather than the private body, so the private content was never cached The distinguishing check is the body returned to the anonymous request for the deceptive URL versus the private baseline body If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
   sources: <https://cwe.mitre.org/data/definitions/444.html> · <https://portswigger.net/web-security/web-cache-deception>
 - **A cache deception test is proven when the cache misinterprets a request as a static resource and stores the private response, because the stored response is then served to the attacker.**  
-  `high_confidence` · score 0.918 · disproved by: Refuted when the static-path request does not return private content and matches the public control, so the cache did not store private data. The distinguishing check is the cached response versus the baseline.
-  sources: <https://portswigger.net/web-security/web-cache-deception> · <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html>
+  `high_confidence` · score 0.894 · disproved by: Refuted when the static-path request does not return private content and matches the public control, so the cache did not store private data. The distinguishing check is the cached response versus the baseline.
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/web-cache-deception>
 
 ## Validation
 

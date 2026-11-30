@@ -3,6 +3,8 @@ name: info-disclosure
 description: "Canonical info-disclosure capability: sensitive data leaks (PII, source code, debug endpoints, cloud metadata), HTTP security headers audit (CSP/HSTS/cookies), and email header injection (CRLF/SMTP). Consolidates 3 sub-skills: infodisclosure-hunter, performing-security-headers-audit, testing-for-email-header-injection. Use when hunting or validating info-disclosure-related vulnerabilities."
 sources: consolidated
 report_count: 19
+can_authorize: false
+execution_allowed: false
 ---
 
 # INFO-DISCLOSURE — Canonical Capability

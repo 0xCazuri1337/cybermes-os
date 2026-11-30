@@ -737,3 +737,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Wrong when the two runs agree on entry count AND the searchResultDone on the larger page size carries an empty cookie: no server-side cap applied to that baseObject and filter, the enumeration is complete, and a page size below the cap changes nothing except latency and round trips. Equally wrong to read the echoed size as exact rather than as an estimate, since a server that cannot compute one may send zero and a client that trusts a zero estimate will call a full directory empty. And an unpaged request cut short by sizeLimitExceeded is stopped by a limit the request itself or the site's policy set, which is a different test from the paging cap and has to be recorded as a separate result rather than folded into the same evidence.
    - Sources: <https://www.rfc-editor.org/rfc/rfc2696.html> · <https://man7.org/linux/man-pages/man1/ldapsearch.1.html>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 21 (supported 21), FP rules 6, chains 1, state mature
+
+```diff
+--- ldap_enum@current
++++ ldap_enum@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ldap_enum-hunting
+ description: Use when hunting LDAP Enumeration in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

@@ -2,6 +2,8 @@
 name: llm-ai
 description: "Canonical LLM/AI security capability: prompt injection (direct and indirect), system-prompt leakage, RAG/vector and embedding weaknesses, model extraction, red-teaming with garak/Promptfoo/PyRIT, guardrails, and agentic tool-invocation hardening. Consolidates 11 sub-skills. Use when hunting or validating LLM/AI-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # LLM-AI — Canonical Capability

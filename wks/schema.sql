@@ -11,13 +11,13 @@ PRAGMA foreign_keys=ON;
 -- -------------------------------------------------------------------
 -- SOURCES: the provenance root. Nothing enters the corpus without one.
 --
--- `access_state` is the recorded REACHABILITY of the page, written by
--- wks.http on every fetch and migrated in by wks/migrate.py. It is the
+-- `access_state` is the recorded REACHABILITY of the page, classified by
+-- wks.transport on every fetch and migrated in by wks/migrate.py. It is the
 -- difference between "we know this page is reachable" and "we only know
 -- somebody declared it", which is the distinction the store could not
 -- previously make: http_status and content_hash were NULL on every row, so
 -- staleness was unmeasurable and a 0.0 stale rate meant "not checked".
--- Vocabulary is closed in wks/http.py ACCESS_STATES and enforced there.
+-- Vocabulary is closed in wks/transport.py ACCESS_STATES and enforced there.
 -- -------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS source (
   id            INTEGER PRIMARY KEY,
@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS source (
   content_hash  TEXT,                       -- sha256[:32] of the PROSE a quote is matched against
   access_state        TEXT NOT NULL DEFAULT 'UNVERIFIED',
                                            -- ACTIVE|RATE_LIMITED|BLOCKED|PAYWALLED
-                                           -- |BROWSER_REQUIRED|STALE|UNVERIFIED (wks/http.py)
+                                           -- |BROWSER_REQUIRED|STALE|UNVERIFIED (wks/transport.py)
   access_checked_at   TEXT,                  -- when access_state was last measured
   access_detail       TEXT,                  -- why: error text, paywall notice, retry budget spent
   last_ok_at          TEXT,                  -- last time this source returned ACTIVE
@@ -99,6 +99,13 @@ CREATE TABLE IF NOT EXISTS item_source (
   locator       TEXT,                       -- anchor within page
   PRIMARY KEY (item_id, source_id)
 );
+-- MEASURED 2026-11-27 (Road to 100 / E2c): quality._is_cwe_definition and
+-- _quote_reused_elsewhere look up item_source by exact quote for EVERY quote
+-- of EVERY item. Without this index each lookup is a full scan of item_source
+-- (6478 rows), so assess_all over 2342 items took ~147s and blew the 90s eval
+-- budget in three suites. The quote is the join key for the cross-class
+-- boilerplate gate; it must be indexed like any other lookup key.
+CREATE INDEX IF NOT EXISTS ix_item_source_quote ON item_source(quote);
 
 -- Per-item quality vector (§15). Ten dimensions, 0..1 each.
 CREATE TABLE IF NOT EXISTS quality (
@@ -116,9 +123,18 @@ CREATE TABLE IF NOT EXISTS quality (
   score            REAL NOT NULL DEFAULT 0, -- weighted mean
   validation_state TEXT NOT NULL DEFAULT 'discovered',
   gate_reasons     TEXT,                    -- JSON: why it is not promoted
-  assessed_at      TEXT NOT NULL
+  assessed_at      TEXT NOT NULL,
+  -- A zero is a MEASURED zero; 'UNCOMPUTED' means nobody ever stored a vector.
+  -- The ten REAL columns predate this distinction and defaulted to 0, so all
+  -- pre-migration rows carry zeros that are NOT assessments. The ledger in
+  -- wks/quality_migration.py adds these two columns to an existing store
+  -- without touching the original scores or timestamps (wks/store.py writes
+  -- COMPUTED only when a real vector is supplied).
+  dims_state       TEXT NOT NULL DEFAULT 'UNCOMPUTED', -- UNCOMPUTED|COMPUTED
+  dims_provenance  TEXT                     -- assessment engine/version, NULL = historical
 );
 CREATE INDEX IF NOT EXISTS ix_quality_state ON quality(validation_state);
+CREATE INDEX IF NOT EXISTS ix_quality_dims_state ON quality(dims_state);
 
 -- ---------------------------------------------------------------------------
 -- QUARANTINE: records that are RETAINED but must not count as live.

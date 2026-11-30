@@ -303,7 +303,7 @@ Not yet researched.
 - **owasp.org** (writeup)
   - <https://owasp.org/API-Security/editions/2023/en/0xa2-broken-authentication/>
   - <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/>
-- **portswigger.net** (docs)
+- **portswigger.net** (taxonomy)
   - <https://portswigger.net/web-security/api-testing>
 - **rfc-editor.org** (writeup)
   - <https://www.rfc-editor.org/rfc/rfc8693.html>

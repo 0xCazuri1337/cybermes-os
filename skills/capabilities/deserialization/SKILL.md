@@ -3,6 +3,8 @@ name: deserialization
 description: "Canonical insecure deserialization capability: Java (ysoserial), PHP (phpggc), Python (pickle/YAML), .NET (ViewState/BinaryFormatter), Ruby (Marshal.load), JNDI/Log4Shell, phar://, node-serialize. Consolidates 2 sub-skills: exploiting-insecure-deserialization, hunt-deserialization. Use when hunting or validating deserialization-related vulnerabilities."
 sources: consolidated, hackerone_public
 report_count: 22
+can_authorize: false
+execution_allowed: false
 ---
 
 # DESERIALIZATION — Canonical Capability

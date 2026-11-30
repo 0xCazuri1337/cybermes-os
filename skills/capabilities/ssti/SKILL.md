@@ -3,6 +3,8 @@ name: ssti
 description: "Canonical Server-Side Template Injection (SSTI) capability: detection and exploitation across Jinja2, Twig, Freemarker, Velocity, Mako, Thymeleaf, Smarty, ERB, Pebble, and client-side template injection (CSTI). Covers arithmetic fingerprinting, engine identification, class-walker/RCE chains, length-constrained and CMS template-editor forms, automated tooling (tplmap, SSTImap), and reporting. Consolidates 2 sub-skills: exploiting-template-injection-vulnerabilities, hunt-ssti. Use when hunting or validating SSTI-related vulnerabilities."
 sources: consolidated
 report_count: 6
+can_authorize: false
+execution_allowed: false
 ---
 
 # SSTI — Canonical Capability

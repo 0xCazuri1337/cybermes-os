@@ -239,6 +239,8 @@ def generate_all(con, *, limit: int | None = None) -> dict:
         written += 1
     if written:
         con.commit()
+    from . import quality as _quality
+    _quality.sync_all_class_status(con)
     return {"written": written, "classes": len(ids)}
 
 

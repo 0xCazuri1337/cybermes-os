@@ -693,3 +693,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  A single flexible endpoint replaces many REST routes, so authorization must hold per resolved object rather than per route.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 30 (supported 30), FP rules 8, chains 1, state mature
+
+```diff
+--- graphql@current
++++ graphql@new
+@@ -1,6 +1,8 @@
+ ---
+ name: graphql-hunting
+ description: Use when hunting GraphQL-Specific Attack Surface in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

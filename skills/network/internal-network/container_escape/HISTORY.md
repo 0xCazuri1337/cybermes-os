@@ -592,3 +592,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** This rule is wrong if a controlled test shows the two behaviours can never co-occur on the same surface, or if the corpus entry for "Creating an unconfined container and then requesting a privileged exec" is out of date. In that case this class needs its false-positive guidance rewritten rather than deleted.
    - Sources: <https://cwe.mitre.org/data/definitions/250.html> · <https://docs.docker.com/engine/security/> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/linux-hardening/containers-namespaces/container-security/authorization-plugins.md>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 29 (supported 29), FP rules 8, chains 1, state mature
+
+```diff
+--- container_escape@current
++++ container_escape@new
+@@ -1,6 +1,8 @@
+ ---
+ name: container_escape-hunting
+ description: Use when hunting Container Escape and Runtime Privilege Escalation in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

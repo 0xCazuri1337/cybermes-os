@@ -1,6 +1,10 @@
 ---
 name: graphql-hunting
 description: Use when hunting GraphQL-Specific Attack Surface in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # GraphQL-Specific Attack Surface — hunting skill

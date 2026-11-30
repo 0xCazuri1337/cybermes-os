@@ -989,3 +989,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  A filter or path expression is built from attacker input, changing the query structure.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 33 (supported 33), FP rules 17, chains 1, state mature
+
+```diff
+--- ldap@current
++++ ldap@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ldap-hunting
+ description: Use when hunting LDAP / XPath / NoSQL-Style Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

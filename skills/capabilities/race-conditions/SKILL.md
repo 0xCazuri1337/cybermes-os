@@ -2,6 +2,8 @@
 name: race-conditions
 description: "Canonical race-conditions capability: hunting and validating TOCTOU/concurrency vulnerabilities — coupon double-redemption, gift-card double-spend, MFA-OTP validate race, account-create race, faucet/crypto double-mint, email-activation race, vote/upvote inflation, password-reset token race, rate-limit bypass via concurrent requests, HTTP/2 single-packet attack. Consolidates 2 sub-skills: exploiting-race-condition-vulnerabilities, hunt-race-condition. Use when hunting or validating race-conditions-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # RACE-CONDITIONS — Canonical Capability

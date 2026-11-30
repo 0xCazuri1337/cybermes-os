@@ -3,6 +3,8 @@ name: command-injection
 description: "Canonical command-injection capability consolidating 2 sub-skills: exploiting-vulnerabilities-with-metasploit-framework, hunt-rce. Use when hunting or validating command-injection-related vulnerabilities."
 sources: consolidated
 version: '2.0'
+can_authorize: false
+execution_allowed: false
 ---
 
 # COMMAND-INJECTION — Canonical Capability

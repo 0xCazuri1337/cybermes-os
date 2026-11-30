@@ -29,7 +29,7 @@ Hard rules from operator profile (cazuri):
 - Deep, autonomous hunting: do not ask questions mid-hunt; dive deep and persist until real bugs are found.
 - Never report a false positive or a lab-manufactured/unproven finding. Ruled-out candidates get documented with proof.
 - Authorized scope only. DoD/BMW/Chewy/Elastic programs: stay in scope; STOP at out-of-scope or other accounts.
-- Never denial-of-service. Prefer test accounts. Use test emails (hazemanwer72@gmail.com) for self-reg where allowed.
+- Never denial-of-service. Prefer test accounts. Use test emails (deathsure445@gmail.com & hazemanwer72@gmail.com) for self-reg where allowed.
 
 ---
 

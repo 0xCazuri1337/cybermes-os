@@ -76,9 +76,15 @@ def _metrics(con: sqlite3.Connection, provenance: dict[str, Any]) -> dict[str, A
     unsupported = by_state.get("under_review", 0) + by_state.get("discovered", 0)
 
     # Duplication: identical claim text, or same claim hash per class.
+    # Active, unmarked rows only -- the same population integrity.py audits.
+    # Counting every status (as this did before) reported 170 groups of which
+    # 166 were superseded history already resolved via dedup_of: a superseded
+    # row is retained audit history (I8), not a live duplicate, and a marked
+    # row is already recorded as a duplicate of its canonical.
     dupes = con.execute(
         """SELECT count(*) n FROM (
              SELECT lower(trim(claim)) c FROM item
+             WHERE status='active' AND dedup_of IS NULL
              GROUP BY lower(trim(claim)) HAVING count(*) > 1)"""
     ).fetchone()["n"]
 

@@ -32,6 +32,10 @@ VERSION = "1.0.0"
 _HEADER = """---
 name: {id}-hunting
 description: Use when hunting {name} in a {surface} target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # {name} — hunting skill
@@ -174,9 +178,12 @@ def render(con: sqlite3.Connection, class_id: str) -> str:
                f"retrieve more with `python -m wks.cli search \"<query>\" "
                f"--class-id {class_id}`\n")
 
-    # Emitted only when the target exists, so a dangling link is impossible.
+    # Emitted only when the targets exist, so a dangling link is impossible.
+    # `except NameError` could not catch the TypeError raised by the old
+    # `None / "HUNT.md"` fallback for an unmapped class: the generator crashed
+    # on exactly the class that needed a graceful stated gap.
     _extra = []
-    try:
+    if _skill_dir is not None and _refuted is not None:
         if (_skill_dir / "HUNT.md").exists():
             _extra.append(
                 "Runbook: [`HUNT.md`](HUNT.md) — every promoted technique "
@@ -188,8 +195,6 @@ def render(con: sqlite3.Connection, class_id: str) -> str:
                 "[`refuted-claims.md`](refuted-claims.md) — read "
                 "before proposing a technique; claims here were examined and "
                 "rejected, with the reasoning.")
-    except NameError:
-        pass          # routing failed above; no sibling links
     if _extra:
         out.append("---\n" + "\n".join(_extra) + "\n")
 

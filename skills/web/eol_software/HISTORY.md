@@ -585,3 +585,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  ## Variants
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 26 (supported 26), FP rules 7, chains 1, state mature
+
+```diff
+--- eol_software@current
++++ eol_software@new
+@@ -1,6 +1,8 @@
+ ---
+ name: eol_software-hunting
+ description: Use when hunting End-of-life and unpatchable platform in a infra target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

@@ -15,6 +15,7 @@ The two constraints that shape this module:
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
 from typing import Any, Callable
 
@@ -124,8 +125,8 @@ def has_capability(con: sqlite3.Connection, role_key: str, level: str
     return True, f"{role_key} holds {want}"
 
 
-def authorize_target(con: sqlite3.Connection, role_key: str, target: str
-                     ) -> dict[str, Any]:
+def authorize_target(con: sqlite3.Connection, role_key: str, target: str, *,
+                     engagement_dir: str | None = None) -> dict[str, Any]:
     """The gate that must pass before an agent acts on a target.
 
     Two conditions, both mandatory:
@@ -167,7 +168,18 @@ def authorize_target(con: sqlite3.Connection, role_key: str, target: str
     # confusion spec §25 exists to prevent. Reproduced: before this, a role
     # declared DESTRUCTIVE dispatched against a target whose grant read
     # "passive research only".
-    allowed = cap_ok and (scope_ok and offensive_ok if needs_exec else True)
+    # P0 engagement gate (spec lines 73-78). A capability grant and a scope
+    # grant are necessary but not sufficient: an offensive dispatch must also
+    # carry a consistent engagement package. This check lives at the gate, not
+    # in each caller, so an undisciplined caller cannot skip it by forgetting.
+    # READ/ANALYZE/WRITE roles are unaffected (needs_exec is False for them).
+    from . import engagement as _engagement
+    eng = (_engagement.check(con, engagement_dir, target) if needs_exec else
+           {"allowed": True, "engaged": None, "consistent": None,
+            "reason": None, "not_required": True})
+
+    allowed = (cap_ok and (scope_ok and offensive_ok if needs_exec else True)
+               and eng["allowed"])
     reason = None
     if not cap_ok:
         reason = cap_why
@@ -176,6 +188,8 @@ def authorize_target(con: sqlite3.Connection, role_key: str, target: str
     elif needs_exec and scope_ok and not offensive_ok:
         reason = (f"scope for {target!r} is authorized for research only; "
                   f"offensive action is not permitted")
+    elif needs_exec and not eng["allowed"]:
+        reason = f"engagement refused: {eng['reason']}"
 
     return {
         "allowed": allowed,
@@ -186,6 +200,8 @@ def authorize_target(con: sqlite3.Connection, role_key: str, target: str
         "scope_ok": scope_ok,
         "offensive_allowed": offensive_ok,
         "scope_detail": scope.get("reason") or scope.get("authorization_ref"),
+        "engagement_ok": bool(eng["allowed"]),
+        "engagement": eng,
         "deny_reason": reason,
         "target": target,
     }
@@ -195,7 +211,8 @@ def dispatch(con: sqlite3.Connection, run_key: str, role_key: str,
              objective: str, *, task_key: str | None = None,
              parent_run_key: str | None = None,
              input_payload: dict[str, Any] | None = None,
-             target: str | None = None) -> dict[str, Any]:
+             target: str | None = None,
+             engagement_dir: str | None = None) -> dict[str, Any]:
     """Create a run after checking depth, role existence, task claim, AND —
     for any role that would execute against something — the capability and
     scope gate.
@@ -222,7 +239,8 @@ def dispatch(con: sqlite3.Connection, run_key: str, role_key: str,
         return {"dispatched": False, "reason": f"unknown role {role_key!r}",
                 "depth": depth}
 
-    gate = authorize_target(con, role_key, target or "")
+    gate = authorize_target(con, role_key, target or "",
+                            engagement_dir=engagement_dir)
     if not gate["allowed"]:
         store.emit_event(con, f"scope_block:{run_key}", "architecture",
                          source="orch.agents", severity="warn",
@@ -266,10 +284,94 @@ def dispatch_validator(con: sqlite3.Connection, finding_key: str,
             "finding_key": finding_key}
 
 
+def _completion_attestation(result: dict[str, Any], *, task_key: str | None,
+                            workdir: str | None, brief: dict | None,
+                            attestation_name: str | None,
+                            require_attestation: bool | None
+                            ) -> dict[str, Any] | None:
+    """F2: require a matching attestation on every task that can act on a target.
+
+    Returns None when no attestation applies (internal, non-hunt maintenance
+    work); otherwise an auditable verdict. Hunt tasks ALWAYS need one, even
+    when the executor was built without a brief -- that is the exact bypass
+    this closes. An attestation embedded by hunt_exec.complete_work is
+    authoritative; with a brief the real file is hash-verified by orch.brief.
+    With NO brief there is nothing to hash-match: any attestation present is
+    self-written by the caller and therefore unverifiable, so the completion
+    is refused. Callers may force the requirement on for any task with
+    ``require_attestation=True``.
+    """
+    embedded = result.get("attestation")
+    needed = require_attestation
+    if needed is None:
+        needed = bool(
+            embedded or brief is not None or workdir is not None
+            or str(task_key or "").strip().lower().startswith("hunt.")
+        )
+    if not needed:
+        return None
+    # F2 residual: no brief means no authoritative hash to compare against,
+    # so an embedded "accepted" dict or a well-formed attestation.txt proves
+    # only that the caller wrote a plausible file. Refuse a completion that
+    # cannot be verified against a brief -- before either caller-supplied
+    # variant is trusted.
+    if brief is None:
+        return {"ok": False, "code": "attestation_unverifiable",
+                "reason": ("no brief supplied to hash-match; a completion "
+                           "attestation is unverifiable without the brief "
+                           "that named the skill")}
+    if isinstance(embedded, dict):
+        ok = bool(embedded.get("accepted", embedded.get("ok", False)))
+        return {
+            "ok": ok,
+            "code": str(embedded.get("code") or
+                        ("ok" if ok else "attestation_missing")),
+            "reason": str(embedded.get("reason") or
+                          embedded.get("code") or "attestation verdict"),
+        }
+
+    from . import brief as _brief
+    root = (workdir or result.get("workdir")
+            or os.environ.get("WKS_HUNT_WORKDIR") or os.getcwd())
+    if brief is not None:
+        kw = {} if attestation_name is None else {
+            "attestation_name": attestation_name}
+        verdict = _brief.verify_completion(root, brief, **kw)
+        return {
+            "ok": bool(verdict.get("accepted")),
+            "code": str(verdict.get("code") or "attestation_missing"),
+            "reason": str(verdict.get("reason") or
+                          verdict.get("code") or "attestation refused"),
+        }
+
+    name = attestation_name or _brief.ATTESTATION_FILENAME
+    path = os.path.join(str(root), name)
+    if not os.path.isfile(path):
+        return {"ok": False, "code": "attestation_missing",
+                "reason": f"no {name} in work dir {root!r}; "
+                          f"task completion refused"}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            fields = _brief.parse_attestation(fh.read())
+    except OSError as exc:
+        return {"ok": False, "code": "attestation_unreadable",
+                "reason": f"cannot read {name}: {type(exc).__name__}: {exc}"}
+    if not fields.get("skill_sha256"):
+        return {"ok": False, "code": "attestation_malformed",
+                "reason": f"{name} carries no skill_sha256"}
+    return {"ok": True, "code": "ok",
+            "reason": "attestation present and well-formed; "
+                      "no brief supplied to hash-match"}
+
+
 def complete_run(con: sqlite3.Connection, run_key: str,
                  result: dict[str, Any], *,
                  artifact_path: str | None = None,
-                 task_key: str | None = None) -> dict[str, Any]:
+                 task_key: str | None = None,
+                 workdir: str | None = None,
+                 brief: dict | None = None,
+                 attestation_name: str | None = None,
+                 require_attestation: bool | None = None) -> dict[str, Any]:
     """Finish a run and, if it carried a task, gate the task on its artifact.
 
     A run that finishes without producing an artifact leaves its task in
@@ -283,6 +385,23 @@ def complete_run(con: sqlite3.Connection, run_key: str,
         return {"ok": ok, "task_key": task_key}
 
     if ok:
+        # F2 (independent review): a hunt completion is NOT acceptable on a
+        # string alone. The executor may have been built without a brief, so
+        # the requirement lives here, on the completion path itself.
+        att = _completion_attestation(
+            result, task_key=task_key, workdir=workdir, brief=brief,
+            attestation_name=attestation_name,
+            require_attestation=require_attestation)
+        if att is not None and not att["ok"]:
+            store.set_status(
+                con, task_key, "retrying",
+                result=f"attestation gate failed: {att['code']}: "
+                       f"{att['reason']}")
+            return {"ok": False, "task_key": task_key, "attestation": att,
+                    "reason": f"{att['code']}: {att['reason']}",
+                    "gate": {"passed": False,
+                             "detail": f"attestation refused: {att['code']}"}}
+
         from . import validate as _v
         # Gate on the artifact THIS run produced. Reading task.result here
         # instead would always be empty (it is written just below), so every
@@ -308,10 +427,11 @@ def complete_run(con: sqlite3.Connection, run_key: str,
         if result.get("superseded"):
             store.set_status(con, task_key, "superseded", result=summary)
             return {"ok": True, "task_key": task_key, "gate": gate,
-                    "superseded": True}
+                    "attestation": att, "superseded": True}
 
         store.set_status(con, task_key, "completed", result=summary)
-        return {"ok": True, "task_key": task_key, "gate": gate}
+        return {"ok": True, "task_key": task_key, "gate": gate,
+                "attestation": att}
 
     attempts = store.bump_attempt(con, run_key)
     store.set_status(con, task_key, "failed",

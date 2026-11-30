@@ -692,3 +692,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** The pipe server never impersonates its client, or no privileged client can reach the pipe.
    - Sources: <https://cwe.mitre.org/data/definitions/269.html> · <https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/windows-hardening/windows-local-privilege-escalation/named-pipe-client-impersonation.md>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 26 (supported 26), FP rules 6, chains 1, state mature
+
+```diff
+--- windows_privesc_service@current
++++ windows_privesc_service@new
+@@ -1,6 +1,8 @@
+ ---
+ name: windows_privesc_service-hunting
+ description: Use when hunting Windows Privilege Escalation via Service and Named-Pipe Abuse in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

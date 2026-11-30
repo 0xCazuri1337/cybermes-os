@@ -861,3 +861,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** ** Bot traffic shows no unauthorised workflow / abnormal API sequence and the persisted total/balance matches the server-recomputed baseline; the echoed client figure is display-only.
    - Sources: <https://deepstrike.io/blog/bot-attack-statistics> · <https://www.imperva.com/resources/reports/Imperva_2025_BadBotReport_v09.pdf>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 37 (supported 37), FP rules 9, chains 2, state mature
+
+```diff
+--- bizlogic@current
++++ bizlogic@new
+@@ -1,6 +1,8 @@
+ ---
+ name: bizlogic-hunting
+ description: Use when hunting Business Logic Flaws in a business target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

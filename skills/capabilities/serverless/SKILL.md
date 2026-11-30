@@ -2,6 +2,8 @@
 name: serverless
 description: "Canonical serverless capability consolidating 3 sub-skills: detecting-serverless-function-injection, performing-serverless-function-security-review, securing-serverless-functions. Use when hunting or validating serverless-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # SERVERLESS — Canonical Capability

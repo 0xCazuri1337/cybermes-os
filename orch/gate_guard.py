@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -64,6 +65,32 @@ CRITICAL_SETTINGS = {
 }
 
 FP_TABLE = "gate_fingerprint"
+
+# Re-baselining is the only legitimate way to move a fingerprint, so the
+# reason has to be a REVIEW RECORD, not a word. A single-character reason is
+# indistinguishable from a caller re-authorizing a tampered gate (review F9).
+_APPROVAL_RE = re.compile(
+    r"(?:review(?:ed)?|approv(?:e|ed|al)|ticket|change|diff)[:#= ]\s*"
+    r"[A-Za-z0-9][A-Za-z0-9._:/-]{3,}", re.IGNORECASE)
+_PLACEHOLDER_RE = re.compile(
+    r"^(?:x+|y+|test|tests|baseline|re-?baseline|tmp|temp|wip|fix|ok|yes|gate)"
+    r"[ .:_-]*$", re.IGNORECASE)
+
+
+def _validate_baseline_reason(reason: Any) -> str:
+    """Return a reviewed reason, or refuse the re-baseline with a clear hint."""
+    text = (str(reason) if reason is not None else "").strip()
+    if not text:
+        raise ValueError("re-baselining the gate requires an explicit reason; "
+                         "an unexplained hash change is indistinguishable from "
+                         "tampering")
+    if len(text) < 10 or _PLACEHOLDER_RE.match(text) or not _APPROVAL_RE.search(text):
+        raise ValueError(
+            "re-baselining requires a non-trivial, reviewed reason carrying an "
+            "approval token (e.g. 'review:GATE-20261127-01 reviewed by owner', "
+            "'approved:<ticket>', 'diff:<sha>'); a bare word cannot authorize "
+            "a fingerprint change")
+    return text
 
 
 def _sha(path: Path) -> str:
@@ -113,11 +140,8 @@ def baseline(con: sqlite3.Connection, *, reason: str) -> dict[str, Any]:
     Refuses without a reason, archives the previous fingerprint, and emits an
     event. A guard that can be re-baselined silently is not a guard.
     """
-    if not (reason or "").strip():
-        raise ValueError("re-baselining the gate requires an explicit reason; "
-                         "an unexplained hash change is indistinguishable from "
-                         "tampering")
     from . import store
+    reason = _validate_baseline_reason(reason)
     _ensure_table(con)
     root = wks_config.root()
     archived = []
@@ -157,8 +181,13 @@ def verify(con: sqlite3.Connection) -> dict[str, Any]:
     """
     _ensure_table(con)
     root = wks_config.root()
-    recorded = {r["file"]: r["sha256"] for r in
-                con.execute(f"SELECT file, sha256 FROM {FP_TABLE}")}
+    # A row with no reason is not evidence of anything: it could have been
+    # written straight into the table by whoever edited the gate file.
+    rows = list(con.execute(
+        f"SELECT file, sha256, reason FROM {FP_TABLE}"))
+    recorded = {r["file"]: r["sha256"] for r in rows
+                if (r["reason"] or "").strip()}
+    reasonless = {r["file"] for r in rows if not (r["reason"] or "").strip()}
 
     changed: list[dict[str, Any]] = []
     missing: list[str] = []
@@ -172,6 +201,12 @@ def verify(con: sqlite3.Connection) -> dict[str, Any]:
         digest = _sha(p)
         if f not in recorded:
             unrecorded.append(f)
+            # Also surface as a change: selfaudit (an independent consumer)
+            # reads changed_files, not ok. An unrecorded gate file must make
+            # that consumer fail too, not just the guard's own return value.
+            changed.append({"file": f, "recorded": "(none)",
+                            "current": digest[:16], "unrecorded": True,
+                            "reasonless": f in reasonless})
             continue
         if recorded[f] != digest:
             changed.append({"file": f, "recorded": recorded[f][:16],
@@ -189,7 +224,9 @@ def verify(con: sqlite3.Connection) -> dict[str, Any]:
                 settings_changed.append({"setting": k, "was": v,
                                          "now": current_settings[k]})
 
-    ok = not changed and not missing
+    # Fail closed: an absent fingerprint is as broken a chain of trust as a
+    # mismatched hash. Every gate file must be recorded and match.
+    ok = not changed and not missing and not unrecorded
     return {
         "ok": ok,
         "changed_files": changed,
@@ -222,9 +259,12 @@ def render(result: dict[str, Any]) -> str:
         for c in result["settings_changed"]:
             lines.append(f"- **{c['setting']}**: {c['was']} -> {c['now']}")
         lines.append("")
-    if result["changed_files"]:
+    # Unrecorded files are reported in their own section below; don't print
+    # them twice as "modified since baseline".
+    modified = [c for c in result["changed_files"] if not c.get("unrecorded")]
+    if modified:
         lines.append("## Files modified since baseline")
-        for c in result["changed_files"]:
+        for c in modified:
             lines.append(f"- `{c['file']}` {c['recorded']} -> {c['current']}")
         lines.append("")
     if result["missing_files"]:
@@ -233,7 +273,7 @@ def render(result: dict[str, Any]) -> str:
             lines.append(f"- `{f}`")
         lines.append("")
     if result["unrecorded_files"]:
-        lines.append("## Not fingerprinted (run gate:baseline)")
+        lines.append("## UNRECORDED — FAILS VERIFICATION (reviewed gate:baseline required)")
         for f in result["unrecorded_files"]:
             lines.append(f"- `{f}`")
     return "\n".join(lines)

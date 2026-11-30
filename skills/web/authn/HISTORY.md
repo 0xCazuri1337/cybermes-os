@@ -1325,3 +1325,46 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** It does not apply where the schemes in use bind the credential to a narrower scope - cookie sessions scoped to a path, a scheme with per-resource tokens, or separate host names or ports per party, which is exactly the mitigation the RFC names. Verify the deployment's actual realm values and host layout before reporting; a site that already separates parties by hostname is not exposed to this, and cookie-based applications do not send a reusable Authorization header at all.
    - Sources: <https://www.rfc-editor.org/rfc/rfc7235.html> · <https://nginx.org/en/docs/http/ngx_http_auth_basic_module.html>
 ```
+
+## 2026-11-05 21:30 — 20 diff lines
+- items: 49 (supported 49), FP rules 8, chains 1, state mature
+
+```diff
+--- authn@current
++++ authn@new
+@@ -125,7 +125,7 @@
+ 
+ - A session-puzzling candidate is confirmed only when a pre-authentication session variable, set before credentials are supplied, still determines the authenticated identity or an authorization decision after login.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Refuted when the post-login session resolves to the principal whose credentials were just presented, the mutated variable is overwritten rather than merged at the authentication transition, and the authorization-gated action denied in the baseline remains denied; a session value that cannot survive authentication cannot produce an authority differential.
+-  - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations> · <https://portswigger.net/web-security/authentication>
++  - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication> · <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations>
+ - An authentication bypass is proven by the credential-free second session carrying the victim's privileges, not by a 200 status, a redirect to a dashboard, or the absence of a login prompt on a single request.  _(merged 1 duplicate row(s))_
+   - **Disproof:** It is not a bypass if the second session carries a different identity, or if the data returned is identical for every anonymous caller (a public or cached shell), or if the privileged resource re-checks the session server-side and returns 401 or 403 on the fresh jar. Also watch for a pre-seeded anonymous session cookie that the server treats as a guest with no privileges - that is a normal unauthenticated path, not an identity claim the product failed to check.
+   - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication> · <https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication>
+@@ -170,7 +170,7 @@
+   - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication>
+ - An authentication variant lets attackers gain access to sensitive data and functionality, because the authentication check can be bypassed or weakened.  _(merged 1 duplicate row(s))_
+   - **Disproof:** Refuted when unauthenticated access is denied and differs from the authenticated baseline, so the variant did not grant access. The distinguishing check is the unauthenticated result versus the baseline.
+-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://portswigger.net/web-security/authentication>
++  - Sources: <https://portswigger.net/web-security/authentication> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
+ 
+ ## Defence bypasses
+ 
+```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 49 (supported 49), FP rules 8, chains 1, state mature
+
+```diff
+--- authn@current
++++ authn@new
+@@ -1,6 +1,8 @@
+ ---
+ name: authn-hunting
+ description: Use when hunting Authentication Failures in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

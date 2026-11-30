@@ -1089,3 +1089,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the CNAME target resolves to a live resource controlled by the owner and serves expected content, showing the record is not dangling.
    - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html> · <https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 29 (supported 29), FP rules 9, chains 1, state mature
+
+```diff
+--- subdomain_takeover@current
++++ subdomain_takeover@new
+@@ -1,6 +1,8 @@
+ ---
+ name: subdomain_takeover-hunting
+ description: Use when hunting Subdomain Takeover in a infra target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

@@ -771,6 +771,104 @@ def run() -> int:
           _PRJ.refresh_class(con, "sqli")["changed"] == [],
           "a second identical refresh must change nothing")
 
+    # --- T24 stored status must equal derived maturity, and gates must fail
+    # --- closed on drift (not silent green) --------------------------------
+    # MEASURED: stored bug_class.status read 67 mature against 70 derived
+    # mature, and nothing wrote the column after the taxonomy seed -- the copy
+    # drifted from its source with zero detection. The invariant is now one
+    # write path: every mutation syncs `status` from `quality.maturity()`.
+    print("T24 stored status syncs from derived maturity; gates fail on drift")
+    # The suite's earlier blocks mutate this class via raw store calls (which
+    # do not sync); establish the invariant first, then test its repair.
+    quality.sync_all_class_status(con)
+    _derived = {g["class_id"]: g["state"] for g in quality.gap_report(con)}
+    _stored = {r["id"]: r["status"] for r in
+               con.execute("SELECT id, status FROM bug_class")}
+    check("stored status equals derived BEFORE deliberate corruption",
+          all(_stored[c] == _derived[c] for c in _derived),
+          str([(c, _stored.get(c), _derived[c]) for c in _derived
+               if _stored.get(c) != _derived[c]])[:200])
+    # Corrupt the stored copy; a bulk sync must repair it.
+    con.execute("UPDATE bug_class SET status='planned' WHERE id='sqli'")
+    con.commit()
+    check("corruption is visible to the sync check",
+          store.get_class(con, "sqli")["status"] != _derived["sqli"],
+          f"stored={store.get_class(con, 'sqli')['status']} "
+          f"derived={_derived['sqli']}")
+    quality.sync_all_class_status(con)
+    _repaired = {r["id"]: r["status"] for r in
+                 con.execute("SELECT id, status FROM bug_class")}
+    check("sync_all_class_status repairs stored == derived",
+          all(_repaired[c] == _derived[c] for c in _derived),
+          str([(c, _repaired.get(c), _derived[c]) for c in _derived
+               if _repaired.get(c) != _derived[c]])[:200])
+    # A partial upsert must not clobber the synced status back to the seed
+    # default (the `status=planned` default was the original drift source).
+    store.upsert_class(con, "sqli", "SQL Injection", "web",
+                       summary="t24 probe")
+    con.commit()
+    check("upsert_class without status preserves the synced status",
+          store.get_class(con, "sqli")["status"] == _derived["sqli"],
+          f"stored={store.get_class(con, 'sqli')['status']}")
+    # A skill regeneration must re-sync: corrupt, regenerate, compare.
+    con.execute("UPDATE bug_class SET status='mature' WHERE id='race'")
+    con.commit()
+    _race_derived = quality.maturity(con, "race")["state"]
+    if _race_derived != "mature":
+        _res_s = _PRJ.refresh_class(con, "race")
+        con.commit()
+        check("projection refresh re-syncs the stored status",
+              store.get_class(con, "race")["status"] == _race_derived,
+              f"stored={store.get_class(con, 'race')['status']} "
+              f"derived={_race_derived} errors={_res_s.get('errors')}")
+    # Skills gate, both directions: clean is 0, stale is 1.
+    from wks import project as _PRJ2
+    con.commit()
+    _PRJ.refresh_class(con, "sqli")
+    con.commit()
+    _rc_clean = _PRJ2.main(["--check"])
+    check("skills-sync --check is 0 on a clean tree", _rc_clean == 0,
+          f"rc={_rc_clean}")
+    _detail = _sk.read_text(encoding="utf-8")
+    try:
+        _sk.write_text(_detail + chr(10) + "<!-- t24 staleness -->" + chr(10),
+                       encoding="utf-8")
+        _rc_stale = _PRJ2.main(["--check"])
+        check("skills-sync --check is 1 on a stale tree (gate goes red)",
+              _rc_stale == 1, f"rc={_rc_stale}")
+    finally:
+        _sk.write_text(_detail, encoding="utf-8")
+    check("skills-sync --check returns to 0 after restore",
+          _PRJ2.main(["--check"]) == 0)
+    # Taxonomy gate, both directions: missing canonical dirs is 1, complete
+    # tree is 0.
+    from wks import domains as _DOM
+    _missing = []
+    for _cid in _derived:
+        try:
+            _rel = _DOM.class_rel(_cid, con)
+        except KeyError:
+            continue
+        _d = _DOM.config_root() / _rel
+        _d.mkdir(parents=True, exist_ok=True)
+        if not (_d / "CLASS.md").exists():
+            (_d / "CLASS.md").write_text("# t24\n", encoding="utf-8")
+            _missing.append(_d)
+    try:
+        con.commit()
+        check("taxonomy --check is 0 on a complete tree",
+              _DOM.main(["--check"]) == 0)
+        if _missing:
+            _victim = _missing[0]
+            (_victim / "CLASS.md").unlink()
+            check("taxonomy --check is 1 when a canonical page is missing",
+                  _DOM.main(["--check"]) == 1)
+    finally:
+        for _d in _missing:
+            _cm = _d / "CLASS.md"
+            if not _cm.exists():
+                _cm.write_text("# t24\n", encoding="utf-8")
+
     con.close()
     print()
     if FAILURES:

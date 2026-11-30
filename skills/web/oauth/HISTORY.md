@@ -655,3 +655,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Downstream checks `act` chain + audience; exchanged token scoped only to intended resource.
    - Sources: <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems> · <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security> · <https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 37 (supported 37), FP rules 7, chains 3, state mature
+
+```diff
+--- oauth@current
++++ oauth@new
+@@ -1,6 +1,8 @@
+ ---
+ name: oauth-hunting
+ description: Use when hunting OAuth 2.0 / OIDC Misconfiguration in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

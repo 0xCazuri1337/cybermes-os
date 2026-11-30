@@ -1450,3 +1450,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  A redirect target is not constrained to a trusted destination.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 38 (supported 38), FP rules 12, chains 1, state mature
+
+```diff
+--- open_redirect@current
++++ open_redirect@new
+@@ -1,6 +1,8 @@
+ ---
+ name: open_redirect-hunting
+ description: Use when hunting Open Redirect in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

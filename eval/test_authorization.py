@@ -16,6 +16,7 @@ observed failing is not a gate.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -44,6 +45,24 @@ def sandbox() -> Path:
     shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns(
         "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
         "*.db-wal", "*.db-shm"))
+    # T1/R1 tightened dispatch: an offensive role needs a consistent P0
+    # engagement package as well as capability + scope. G3's "fully
+    # authorized" case must therefore carry one. The kind matches the `lab`
+    # scope grant written below. No assertion is weakened: G1/G2/G4 still
+    # refuse for their original reasons, and the no-engagement refusal itself
+    # is proved in eval/test_engagement.py.
+    eng = dest / "engagement"
+    eng.mkdir(exist_ok=True)
+    (eng / "engagement.json").write_text(json.dumps({
+        "program": "auth-gate-test", "target": "victim.internal",
+        "kind": "lab",
+        "allowed_hosts": ["victim.internal", "readonly.internal"],
+    }), encoding="utf-8")
+    (eng / "scope.md").write_text(
+        "# Scope\n\nEngagement kind: lab\n"
+        "Hosts: victim.internal, readonly.internal\n", encoding="utf-8")
+    (eng / "authorization.txt").write_text(
+        "kind: lab\nauthorization_ref: ENG-LAB-2026\n", encoding="utf-8")
     return dest
 
 

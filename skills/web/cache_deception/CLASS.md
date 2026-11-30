@@ -297,7 +297,7 @@ Not yet researched.
 
 - **academy.hackthebox.com** (docs)
   - <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations>
-- **cheatsheetseries.owasp.org** (writeup)
+- **cheatsheetseries.owasp.org** (docs)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html>
 - **cwe.mitre.org** (taxonomy)
   - <https://cwe.mitre.org/data/definitions/444.html>

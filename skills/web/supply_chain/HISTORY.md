@@ -1042,3 +1042,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Apache does not class allowlist bypasses like this one as product vulnerabilitie”) does not occur under a test that isolates that control.
    - Sources: <https://securelist.com/vulnerabilities-and-exploits-in-q2-2026/121091/> · <https://www.elastic.co/security-labs/blog/axios-supply-chain-compromise-detections>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 34 (supported 34), FP rules 5, chains 1, state mature
+
+```diff
+--- supply_chain@current
++++ supply_chain@new
+@@ -1,6 +1,8 @@
+ ---
+ name: supply_chain-hunting
+ description: Use when hunting Dependency / Supply-Chain Risk in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

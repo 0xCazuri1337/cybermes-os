@@ -27,6 +27,10 @@ from typing import Any
 
 from . import config, disproof as disproof_module, relevance, store
 
+# Identity of the assessment logic. Stored with every computed vector so a
+# reader can tell which rule set produced a score and re-run it later.
+QUALITY_ENGINE_VERSION = "wks.quality.assess/v2"
+
 # Invented citations: the exact shape found in the quarantined corpus.
 _FABRICATED_REF = re.compile(
     r"^\s*(ref\d*|source\d*|src\d*|cite\d*|n/?a|none|tbd|todo|x{2,}|asdf|"
@@ -567,9 +571,85 @@ def assess(
     else:
         state = "discovered"
 
-    return {"item_id": item_id, "score": score, "state": state,
-            "dims": dims, "reasons": reasons, "tags": sorted(tags),
-            "hosts": sorted(hosts), "publishers": sorted(publishers)}
+    return {
+        "item_id": item_id, "score": score, "state": state,
+        "dims": dims, "reasons": reasons, "tags": sorted(tags),
+        "hosts": sorted(hosts), "publishers": sorted(publishers),
+        "assessed_at": today.isoformat(timespec="seconds"),
+        "engine_version": QUALITY_ENGINE_VERSION,
+    }
+
+
+def persist(con: sqlite3.Connection, verdict: dict[str, Any]) -> None:
+    """Write one verdict through the ONLY persistence path.
+
+    Passing the vector here is what makes all ten dimensions stored instead
+    of silently defaulting to zero. The assessment timestamp is the one the
+    gate computed, not the wall clock at the moment the INSERT happened, so
+    `verify_persistence` can reproduce the same evidence window.
+    """
+    store.set_state(
+        con, int(verdict["item_id"]), verdict["state"], verdict["score"],
+        verdict["reasons"], dims=verdict["dims"],
+        provenance=verdict.get("engine_version", QUALITY_ENGINE_VERSION),
+        assessed_at=verdict.get("assessed_at"),
+    )
+
+
+def verify_persistence(con: sqlite3.Connection, item_id: int) -> dict[str, Any]:
+    """Re-run the gate and read back every stored dimension.
+
+    The gate is re-run at the RECORDED timestamp, so recency and source age
+    are part of the same evidence window. A mismatch is reported by field,
+    never repaired here: a silent rewrite would destroy the audit trail.
+    """
+    row = con.execute("SELECT * FROM quality WHERE item_id=?", (item_id,)).fetchone()
+    if row is None:
+        return {"ok": False, "item_id": item_id,
+                "mismatches": ["no quality row for item"]}
+    keys = list(config.QUALITY_WEIGHTS)
+    cols = {r[1] for r in con.execute("PRAGMA table_info(quality)")}
+    out: dict[str, Any] = {
+        "ok": True, "item_id": item_id, "mismatches": [],
+        "assessed_at": row["assessed_at"],
+        "dims_state": row["dims_state"] if "dims_state" in cols else "LEGACY_SCHEMA",
+        "dims_provenance": (row["dims_provenance"]
+                            if "dims_provenance" in cols else None),
+    }
+    if out["dims_state"] != "COMPUTED":
+        out["ok"] = False
+        out["mismatches"].append(f"dims_state={out['dims_state']} (not COMPUTED)")
+        return out
+    try:
+        when = datetime.fromisoformat(row["assessed_at"])
+    except (TypeError, ValueError):
+        out["ok"] = False
+        out["mismatches"].append("unparseable assessed_at")
+        return out
+    expected = assess(con, item_id, today=when)
+    for key in keys:
+        stored = row[key]
+        got = float(expected["dims"][key])
+        if stored is None or abs(float(stored) - got) > 1e-6:
+            out["mismatches"].append(
+                f"{key}: stored={stored!r} recomputed={got!r}")
+    if abs(float(row["score"]) - float(expected["score"])) > 1e-4:
+        out["mismatches"].append(
+            f"score: stored={row['score']!r} recomputed={expected['score']!r}")
+    if row["validation_state"] != expected["state"]:
+        out["mismatches"].append(
+            f"state: stored={row['validation_state']!r} "
+            f"recomputed={expected['state']!r}")
+    stored_reasons = row["gate_reasons"]
+    try:
+        stored_reasons = json.loads(stored_reasons or "[]")
+    except (TypeError, ValueError):
+        out["mismatches"].append("gate_reasons is not JSON")
+    if stored_reasons != expected["reasons"]:
+        out["mismatches"].append(
+            f"reasons: stored={stored_reasons!r} recomputed={expected['reasons']!r}")
+    out["ok"] = not out["mismatches"]
+    return out
 
 
 def assess_all(con: sqlite3.Connection) -> dict[str, int]:
@@ -577,9 +657,12 @@ def assess_all(con: sqlite3.Connection) -> dict[str, int]:
     counts: dict[str, int] = {}
     for row in con.execute("SELECT id FROM item WHERE status='active'").fetchall():
         r = assess(con, int(row["id"]))
-        store.set_state(con, r["item_id"], r["state"], r["score"], r["reasons"])
+        persist(con, r)
         counts[r["state"]] = counts.get(r["state"], 0) + 1
-    con.commit()
+    # Gate verdicts change the derived maturity state, so the stored copy is
+    # re-synced in the same transaction -- otherwise `status` drifts exactly
+    # the way it did before (67/70).
+    sync_all_class_status(con)
     return counts
 
 
@@ -679,3 +762,52 @@ def gap_report(con: sqlite3.Connection) -> list[dict[str, Any]]:
     for row in con.execute("SELECT id FROM bug_class ORDER BY id").fetchall():
         out.append(maturity(con, row["id"]))
     return sorted(out, key=lambda m: (-m["priority"], m["class_id"]))
+
+
+# ---------------------------------------------------------------------------
+# Stored-status sync: `bug_class.status` mirrors the DERIVED state.
+#
+# `maturity()` is the definition of done, computed from live evidence. The
+# `status` column is a redundant copy of that computation, kept so cheap
+# queries (SQL filters, audits) don't re-run the gate. A redundant copy is
+# only useful while it equals its source -- the measured failure was 67/70
+# stored `mature` against 70/70 derived, with zero drift detection: nothing
+# ever wrote the column after the taxonomy seed, and `upsert_class()`'s
+# default `planned` clobbered it on every partial update. The fix is one
+# write path: every mutation that can change the derived state ends with
+# `sync_class_status` / `sync_all_class_status` below.
+# ---------------------------------------------------------------------------
+
+def sync_class_status(con: sqlite3.Connection, class_id: str) -> str | None:
+    """Copy the derived maturity state into `bug_class.status`.
+
+    Updates the row in place (caller commits). Returns the synced state, or
+    None for an unknown class. `retired` rows are left alone: retirement is a
+    lifecycle decision, not an evidence verdict, and overwriting it with a
+    computed state would silently resurrect retired classes.
+    """
+    row = store.get_class(con, class_id)
+    if row is None:
+        return None
+    if row["status"] == "retired":
+        return "retired"
+    state = maturity(con, class_id)["state"]
+    if state == "unknown":
+        return row["status"]
+    if row["status"] != state:
+        con.execute("UPDATE bug_class SET status=? WHERE id=?",
+                    (state, class_id))
+    return state
+
+
+def sync_all_class_status(con: sqlite3.Connection) -> dict[str, list[str]]:
+    """Sync every class. Commits. Returns the changed ids by new state."""
+    changed: dict[str, list[str]] = {}
+    for row in con.execute("SELECT id FROM bug_class ORDER BY id").fetchall():
+        cid = row["id"]
+        before = store.get_class(con, cid)["status"]
+        after = sync_class_status(con, cid)
+        if after is not None and after != before:
+            changed.setdefault(after, []).append(cid)
+    con.commit()
+    return changed

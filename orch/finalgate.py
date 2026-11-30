@@ -40,6 +40,134 @@ from . import lifecycle as lifecycle_mod
 from . import store, validate as v1
 
 # ---------------------------------------------------------------------------
+# R3: twin-control outcome vocabulary (spec P4/P5).
+#
+# A twin is a pair of evidence rows under one `control_ref` that differ in
+# exactly one dimension: anonymous|session, owner|non-owner, read|write. A
+# pair whose two arms behaved identically has NO POWER to discriminate, so
+# its outcome is `not_applicable` -- never "clean". This tuple is the closed
+# vocabulary; `clean` is deliberately absent because it was the old verdict
+# that a powerless test could earn.
+# ---------------------------------------------------------------------------
+
+TWIN_OUTCOMES = ("proved", "not_applicable", "needs_follow_up", "blocked")
+
+
+def migrate_twin_control(con: sqlite3.Connection) -> dict[str, int]:
+    """Add the twin-control columns to a database that predates them.
+
+    `CREATE TABLE IF NOT EXISTS` in `orch/schema.sql` gives a FRESH database
+    `evidence.control_ref` and `evidence.outcome`; it does NOT add them to an
+    existing database. This runs on every open/gate, is idempotent, and
+    preserves every existing evidence row and value.
+
+    The index is created HERE, never in schema.sql. A prior schema declared an
+    index on a column a live database did not have; `CREATE TABLE IF NOT EXISTS`
+    could not add that column, so the index statement aborted the whole schema
+    script and took the database open with it (see schema.sql:199-212). Only
+    this function knows whether the column is present on an old database.
+    """
+    added: dict[str, int] = {}
+    try:
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(evidence)")}
+    except sqlite3.Error:
+        return added
+    if not cols:
+        return added
+    for name, ddl in (("control_ref", "TEXT"), ("outcome", "TEXT")):
+        if name in cols:
+            continue
+        con.execute(f"ALTER TABLE evidence ADD COLUMN {name} {ddl}")
+        added[f"evidence.{name}"] = 1
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(evidence)")}
+    if "control_ref" in cols:
+        try:
+            con.execute("CREATE INDEX IF NOT EXISTS ix_evidence_control_ref "
+                        "ON evidence(control_ref)")
+        except sqlite3.Error:
+            # An index is an acceleration, not the guarantee. The columns are
+            # the contract; a failure to index must not abort the gate.
+            pass
+    if added:
+        con.commit()
+    return added
+
+
+def set_twin_outcome(con: sqlite3.Connection, evidence_id: int,
+                     outcome: str) -> None:
+    """Record a closed-vocabulary outcome against one twin arm.
+
+    A caller may mark a gap `needs_follow_up` explicitly; the report gate then
+    refuses the finding until that gap is published. `clean` is not a legal
+    value: a test with no power is `not_applicable`, never clean.
+    """
+    if outcome not in TWIN_OUTCOMES:
+        raise ValueError(f"unknown twin outcome {outcome!r}; "
+                         f"expected one of {TWIN_OUTCOMES}")
+    con.execute("UPDATE evidence SET outcome=? WHERE id=?",
+                (outcome, int(evidence_id)))
+    con.commit()
+
+
+def evaluate_twin(con: sqlite3.Connection, control_ref: str) -> dict[str, Any]:
+    """Judge one twin pair from the behaviour its two arms actually recorded.
+
+    The dimension (anonymous|session, owner|non-owner, read|write) is named by
+    `control_ref`; the observable behaviour is each arm's stored response. If
+    both arms returned the same response, the test COULD NOT DISCRIMINATE --
+    it has no power, so the outcome is `not_applicable`, NOT `clean`. A
+    differing response means the control discriminated: `proved`. A missing
+    arm, or an arm that recorded no response, cannot be judged: `blocked`.
+    """
+    migrate_twin_control(con)
+    rows = con.execute(
+        "SELECT id, response_raw FROM evidence WHERE control_ref=? ORDER BY id",
+        (control_ref,)).fetchall()
+    behaviours = [(r["response_raw"] or "").strip() for r in rows]
+    if len(rows) != 2:
+        outcome = "blocked"
+        detail = f"expected exactly two arms for {control_ref!r}, found {len(rows)}"
+    elif not all(behaviours):
+        outcome = "blocked"
+        detail = "an arm recorded no observable response; power cannot be judged"
+    elif behaviours[0] == behaviours[1]:
+        outcome = "not_applicable"
+        detail = "both arms behaved identically; the test had no power"
+    else:
+        outcome = "proved"
+        detail = "the arms differed; the control discriminated"
+    for r in rows:
+        set_twin_outcome(con, int(r["id"]), outcome)
+    return {"control_ref": control_ref, "outcome": outcome, "detail": detail,
+            "arms": [int(r["id"]) for r in rows], "behaviours": behaviours,
+            "note": ("identical arms => not_applicable, never clean; the "
+                     "outcome is derived from stored responses, not a claim")}
+
+
+def twin_report_gate(con: sqlite3.Connection, finding_key: str, *,
+                     published_gaps=()) -> dict[str, Any]:
+    """Refuse a report while any attached row is `needs_follow_up`.
+
+    A gap counts as published only when the caller names its `control_ref` in
+    `published_gaps`; an unpublished follow-up is a blocker. The check is
+    derived from stored outcomes, never from a caller's "clean" assertion.
+    """
+    migrate_twin_control(con)
+    published = {str(g) for g in published_gaps}
+    row = con.execute("SELECT id FROM finding WHERE finding_key=?",
+                      (finding_key,)).fetchone()
+    rows = ([] if not row else con.execute(
+        "SELECT id, control_ref FROM evidence WHERE finding_id=?"
+        " AND outcome='needs_follow_up' ORDER BY id", (row["id"],)).fetchall())
+    blockers = [{"evidence_id": int(r["id"]), "control_ref": r["control_ref"]}
+                for r in rows if (r["control_ref"] or "") not in published]
+    return {"finding_key": finding_key, "report_allowed": not blockers,
+            "blockers": blockers, "published_gaps": sorted(published),
+            "note": ("a report is refused while any row is needs_follow_up "
+                     "unless that gap is published")}
+
+
+# ---------------------------------------------------------------------------
 # §48 gate stages, in order. `critical` marks a stage whose failure means NO
 # REPORT regardless of what the others say.
 # ---------------------------------------------------------------------------
@@ -54,6 +182,7 @@ GATE_STAGES = (
     ("duplicate", True, "the §38 ladder was walked and the verdict is recorded"),
     ("false_positive", True, "the project's FP checklists are answered and pass"),
     ("origin", True, "the finding's origin is eligible to be reported"),
+    ("twin_control", True, "R3/P5: no unpublished needs_follow_up gap is attached"),
     ("report_gate_7", True, "all 7 report-completeness questions answered (orch/reportgate7.py)"),
     ("impact", False, "L6: impact is stated and consistent with severity"),
     ("retest", False, "§40 retest recorded where one was warranted"),
@@ -82,6 +211,7 @@ RETURN_TO = {
     # cannot make test output into a reportable finding. It is ABANDONED
     # as a reporting candidate, and the record is retained.
     "origin": "ABANDONED",
+    "twin_control": "TESTING",
     "report_gate_7": "TESTING",
     "impact": "TESTING",
     "retest": "RETESTED",
@@ -119,6 +249,7 @@ _FEEDBACK_FOR_FAILED_STAGE = {
     "evidence": "informative",
     "impact": "informative",
     "report_gate_7": "informative",
+    "twin_control": "informative",
     "retest": "informative",
 }
 
@@ -182,6 +313,10 @@ def _ensure(con: sqlite3.Connection) -> None:
     from . import lifecycle as _lifecycle
     _agentkit._ensure(con)
     _lifecycle._ensure(con)
+    # R3: the gate must be able to read twin-control outcomes on a database
+    # whose evidence table predates the columns. Migration is idempotent and
+    # changes no existing verdict logic.
+    migrate_twin_control(con)
 
 
 def gate(con: sqlite3.Connection, finding_key: str, *,
@@ -189,12 +324,18 @@ def gate(con: sqlite3.Connection, finding_key: str, *,
          claimant_run: str | None = None,
          validator_run: str | None = None,
          report_gate7: dict[str, Any] | None = None,
-         fp_answers: dict[str, Any] | None = None) -> dict[str, Any]:
+         fp_answers: dict[str, Any] | None = None,
+         published_gaps=(),
+         report_gate7_version: int | None = None) -> dict[str, Any]:
     """The FINAL REPORT GATE. Derived from stored state; the caller cannot lie.
 
     Every stage returns `(passed, detail)` and every failure names where the
     finding goes next. A finding that passes every CRITICAL stage is
     `report_ready`; anything else is `no_report` with the return state.
+
+    `published_gaps` names the control_refs whose needs_follow_up gap has been
+    published. `report_gate7_version` defaults to v2, which adds the runnable
+    PoC question Q8; pass VERSION_V1 only for legacy callers.
     """
     _ensure(con)
     lc = lifecycle_mod.FindingLifecycle(con)
@@ -292,15 +433,43 @@ def gate(con: sqlite3.Connection, finding_key: str, *,
     # that was never checked.
     stages["false_positive"]["outcome"] = fp_result.get("outcome")
 
-    # The 7-question REPORT GATE (Wave 1). Answers may be passed explicitly
+    # THE TWIN-CONTROL GATE (R3/P5).
+    #
+    # `twin_report_gate` used to be a library function with no production
+    # caller: a finding carrying an attached needs_follow_up evidence row
+    # could clear every other stage and still reach a report. The stage is
+    # CRITICAL and derives its answer from stored evidence outcomes, never
+    # from a caller's "clean" assertion. Publication is per control_ref.
+    tw = twin_report_gate(con, finding_key, published_gaps=published_gaps)
+    rec("twin_control", tw["report_allowed"],
+        ("all attached twin controls resolved"
+         if tw["report_allowed"] else
+         f"{len(tw['blockers'])} unpublished needs_follow_up gap(s): "
+         f"{[b['control_ref'] for b in tw['blockers']]}"))
+    stages["twin_control"]["blockers"] = tw["blockers"]
+
+    # The 7-question REPORT GATE (Wave 1), now with the scoped Q8 runnable-PoC
+    # question live on the production path. Answers may be passed explicitly
     # (recorded first) or read from stored rows; either way, any unanswered
     # question fails this CRITICAL stage, so report_ready is impossible with
     # an incomplete report. Fail-closed: no answers at all -> NO_REPORT.
     if report_gate7 is not None:
-        reportgate7.record(con, finding_key, report_gate7)
-    rg7 = reportgate7.check(con, finding_key)
+        reportgate7.record(con, finding_key, report_gate7,
+                           version=(reportgate7.VERSION_V2 if report_gate7_version is None
+                                    else report_gate7_version))
+    rg_version = (reportgate7.VERSION_V2 if report_gate7_version is None
+                  else report_gate7_version)
+    rg7 = reportgate7.check(con, finding_key, version=rg_version)
     rec("report_gate_7", rg7["passed"], rg7["detail"])
     stages["report_gate_7"]["unanswered"] = rg7["unanswered"]
+    stages["report_gate_7"]["version"] = rg_version
+    # The top-level field is the historical v1 list, kept for callers that
+    # count only the seven original questions; v2 unanswered (including Q8)
+    # is surfaced separately.
+    v1_stored = {q: rg7.get("stored", {})[q]
+                 for q in reportgate7.QIDS if q in rg7.get("stored", {})}
+    rg7_v1 = reportgate7.evaluate(v1_stored, version=reportgate7.VERSION_V1)
+    stages["report_gate_7"]["unanswered_v1"] = rg7_v1["unanswered"]
 
     failed = [n for n in CRITICAL_STAGES if not stages[n]["passed"]]
     other_failed = [n for n, _, _ in GATE_STAGES
@@ -325,7 +494,10 @@ def gate(con: sqlite3.Connection, finding_key: str, *,
         # can tell a MISSING finding from a finding that FAILED validation
         # without reaching into `stages`.
         "outcome": fp_result.get("outcome"),
-        "report_gate7_unanswered": rg7["unanswered"],
+        "report_gate7_unanswered": rg7_v1["unanswered"],
+        "report_gate7_v2_unanswered": rg7["unanswered"],
+        "twin_report_allowed": tw["report_allowed"],
+        "twin_blockers": tw["blockers"],
         "stages": stages,
         "failed_critical": failed,
         "failed_other": other_failed,
@@ -353,7 +525,9 @@ def apply_gate(con: sqlite3.Connection, finding_key: str, result: dict[str, Any]
                  reproduced=bool(result.get("reproduced")),
                  claimant_run=result.get("claimant_run"),
                  validator_run=result.get("validator_run"),
-                 report_gate7=_rg7, fp_answers=_fp)
+                 report_gate7=_rg7, fp_answers=_fp,
+                 published_gaps=result.get("published_gaps", ()),
+                 report_gate7_version=result.get("report_gate7_version"))
     lc = lifecycle_mod.FindingLifecycle(con)
     if fresh["report_ready"]:
         # MEASURED DEFECT: this called `lc.transition(finding_key,

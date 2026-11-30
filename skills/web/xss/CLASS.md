@@ -968,6 +968,7 @@ Not yet researched.
   - <https://cheatsheetseries.owasp.org/cheatsheets/Nextjs_Security_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Prototype_Pollution_Prevention_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html>
+  - <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html>
   - <https://cheatsheetseries.owasp.org/cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.html>
 - **chs.us** (research)
   - <https://chs.us/guides/xss/>
@@ -1044,7 +1045,7 @@ Not yet researched.
 - **snyk.io** (writeup)
   - <https://snyk.io/blog/security-implications-cors-node-js/>
   - <https://snyk.io/blog/thymeleaf-injection/>
-- **sonarsource.com** (writeup)
+- **sonarsource.com** (docs)
   - <https://www.sonarsource.com/blog/mxss-the-vulnerability-hiding-in-your-code/>
 - **swisskyrepo.github.io** (dataset)
   - <https://swisskyrepo.github.io/PayloadsAllTheThings/XSS%20Injection/>

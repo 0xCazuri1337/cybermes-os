@@ -728,6 +728,36 @@ def verify_hook(con: sqlite3.Connection, *, lesson_key: str,
 # 5. update
 # ---------------------------------------------------------------------------
 
+def approved_skill_target(con: sqlite3.Connection, class_id: str
+                          ) -> tuple[str | None, str | None]:
+    """The ONE skill a recorded approval sanctions for this class.
+
+    Approval lives in the maturation record's promotion history (a recorded
+    human approver), never in a lesson. A skill write without this evidence
+    is refused: methodology may be REVIEWED without approval, but it may not
+    be WRITTEN into the skill an agent loads. A promotion request still
+    PENDING is a contradiction and also refuses the write.
+    """
+    rows = con.execute(
+        """SELECT id, skill_ref, promotion_history_json FROM maturation_record
+           WHERE class_id=? AND stage IN ('APPROVED_PROMOTION','VERSIONED_UPDATE')
+           ORDER BY updated_at DESC""", (class_id,)).fetchall()
+    for r in rows:
+        try:
+            history = json.loads(r["promotion_history_json"] or "[]")
+        except (TypeError, ValueError):
+            continue
+        if not any(h.get("approved_by") for h in history if isinstance(h, dict)):
+            continue
+        req = con.execute(
+            "SELECT approval_status FROM promotion_request WHERE maturation_id=?",
+            (r["id"],)).fetchone()
+        if req is not None and req["approval_status"] not in ("APPROVED", "APPLIED"):
+            continue  # a pending request contradicts an approval: fail closed
+        return r["skill_ref"], r["id"]
+    return None, None
+
+
 def update_hook(con: sqlite3.Connection, *, lesson_key: str | None = None,
                 class_id: str | None = None) -> dict[str, Any]:
     """Refresh the canonical projection after a lesson changed a class.
@@ -782,6 +812,7 @@ def update_hook(con: sqlite3.Connection, *, lesson_key: str | None = None,
     # Written through the knowledge owner, because `item` is a WKS table.
     # The claim is the lesson's own text: a lesson is a lesson because it
     # says something falsifiable, and the body carries the elaboration.
+    from wks import store as wks_store
     item_id = None
     projection_error = None
     if lesson_key and row is not None:
@@ -831,6 +862,35 @@ def update_hook(con: sqlite3.Connection, *, lesson_key: str | None = None,
                     item_id = None
         except Exception as exc:  # noqa: BLE001 - reported, never swallowed
             projection_error = f"{type(exc).__name__}: {exc}"
+
+    # APPROVAL GATE. A verified lesson may become knowledge; it may not by
+    # itself rewrite the skill. Only a maturation record with a recorded human
+    # approval for THIS class's skill_ref may reach the projection.
+    skill_ref, mat_id = approved_skill_target(con, class_id)
+    cls = wks_store.get_class(con, class_id)
+    expected = str((cls["skill_path"] if cls is not None else None) or
+                   f"skills/{class_id}/SKILL.md")
+    if not skill_ref or class_id not in str(skill_ref):
+        return {"ok": False, "updated": False, "class_id": class_id,
+                "item_id": item_id,
+                "reason": ("no approved promotion for this skill; "
+                           "methodology sync refused"),
+                "errors": errors if 'errors' in locals() else []}
+    if str(skill_ref) != expected and str(skill_ref).split("/")[-2:] != expected.split("/")[-2:]:
+        return {"ok": False, "updated": False, "class_id": class_id,
+                "item_id": item_id,
+                "reason": f"approved skill_ref {skill_ref!r} does not match "
+                          f"the class skill {expected!r}", "errors": []}
+    # A lesson whose corpus projection failed must not refresh the skill:
+    # otherwise an agent loads a playbook that looks updated while the
+    # underlying evidence never landed.
+    if lesson_key and (projection_error is not None or item_id is None):
+        return {"ok": False, "updated": False, "class_id": class_id,
+                "item_id": item_id,
+                "reason": ("lesson could not enter the corpus; skill refresh "
+                           "refused"),
+                "errors": [f"lesson projection failed: {projection_error}"]
+                if projection_error else []}
 
     from wks import project
     # THE PROJECTION WRITES TO WKS TABLES.
@@ -918,6 +978,17 @@ def after_triage(con: sqlite3.Connection, *, lesson_key: str,
     new_score = max(0.0, min(1.0, float(row["score"] or 0.0) + delta))
     fkey = _key("feedback", lesson_key, fb, notes)
     now = _now()
+    # Idempotence: a score delta belongs to a NEW piece of feedback. The
+    # finalgate calls after_triage on every run; applying the delta again
+    # drove a 0.6 lesson to 0.1 and then 0.0 from one feedback row.
+    seen = con.execute(
+        "SELECT 1 FROM lesson_feedback WHERE feedback_key=?", (fkey,)
+    ).fetchone()
+    if seen is not None:
+        return {"ok": True, "feedback_type": fb,
+                "score": float(row["score"] or 0.0),
+                "previous_score": float(row["score"] or 0.0), "delta": 0.0,
+                "duplicate_feedback": True}
     con.execute(
         "INSERT INTO lesson_feedback(feedback_key, lesson_key, feedback_type,"
         " notes, provenance, created_at) VALUES (?,?,?,?,?,?)"
@@ -926,9 +997,16 @@ def after_triage(con: sqlite3.Connection, *, lesson_key: str,
          json.dumps(provenance or {}, default=str), now))
     con.execute("UPDATE lesson SET score=?, updated_at=? WHERE lesson_key=?",
                 (new_score, now, lesson_key))
-    if fb == "false_positive":
+    if fb in ("false_positive", "ineligible_origin"):
         con.execute("UPDATE lesson SET state='rejected', updated_at=?"
                     " WHERE lesson_key=?", (now, lesson_key))
+        # The orchestration-side link must agree with the lesson verdict.
+        # It is an ORCH-owned table, so the crossing is explicit.
+        from wks import ownership as _ownership
+        with _ownership.owner_write(con, _ownership.ORCH):
+            con.execute(
+                "UPDATE finding_lesson SET outcome='rejected' WHERE lesson_key=?",
+                (lesson_key,))
     con.commit()
     return {"ok": True, "feedback_type": fb, "score": new_score,
             "previous_score": float(row["score"] or 0.0), "delta": delta}

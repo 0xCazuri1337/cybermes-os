@@ -1365,3 +1365,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  An XML parser resolves external or entity-expanded content the attacker controls.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 46 (supported 46), FP rules 8, chains 1, state mature
+
+```diff
+--- xxe@current
++++ xxe@new
+@@ -1,6 +1,8 @@
+ ---
+ name: xxe-hunting
+ description: Use when hunting XML External Entity Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

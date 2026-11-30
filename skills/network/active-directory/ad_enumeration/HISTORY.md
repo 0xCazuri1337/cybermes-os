@@ -1057,3 +1057,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Refuted when coercion of a domain controller does not yield relayable authentication, or when LDAP signing and channel binding reject the relayed authentication to the second DC. Settle it by attempting the coercion and relay and observing whether a computer object with delegation rights is created on the target DC; if coercion fails or the relay is rejected, the takeover chain does not complete.
    - Sources: <https://cloud.google.com/blog/topics/threat-intelligence/defending-against-active-exploitation-of-citrix-netscaler-adc-and-gateway-appliances> · <https://www.blackhillsinfosec.com/bypass-ntlm-message-integrity-check-drop-the-mic>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 37 (supported 37), FP rules 8, chains 1, state mature
+
+```diff
+--- ad_enumeration@current
++++ ad_enumeration@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ad_enumeration-hunting
+ description: Use when hunting Active Directory Enumeration in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

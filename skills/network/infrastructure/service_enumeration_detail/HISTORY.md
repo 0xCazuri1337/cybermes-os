@@ -814,3 +814,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Wrong if every open port corresponds to a documented service with its expected banner; then the scan discovered nothing beyond the known inventory.
    - Sources: <https://attack.mitre.org/techniques/T1046/> · <https://nmap.org/docs.html>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 26 (supported 26), FP rules 7, chains 1, state mature
+
+```diff
+--- service_enumeration_detail@current
++++ service_enumeration_detail@new
+@@ -1,6 +1,8 @@
+ ---
+ name: service_enumeration_detail-hunting
+ description: Use when hunting Service-Specific Configuration Assessment in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

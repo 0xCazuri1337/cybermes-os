@@ -40,7 +40,13 @@ CREATE TABLE IF NOT EXISTS hypothesis (
   statement   TEXT NOT NULL,        -- falsifiable: "if X then Y"
   class_id    TEXT,                 -- NULL when behaviour is UNKNOWN (§30)
   disproof    TEXT,                 -- the observation that would refute it
-  origin      TEXT NOT NULL,        -- surface|knowledge|finding|research|agent
+  -- THE WRITTEN DIFFERENTIAL. A disproof says what WOULD refute a claim; the
+  -- differential says what was actually OBSERVED to differ between two
+  -- otherwise comparable conditions. Without it a hypothesis is a guess with
+  -- a falsifier attached, and a row can leave `open` on an unverified hunch.
+  -- `set_status` refuses to move an open row until this is written.
+  differential TEXT,
+  origin      TEXT NOT NULL,        -- surface|knowledge|finding|research|agent|observation
   basis       TEXT,                 -- JSON: the observations that produced it
   status      TEXT NOT NULL DEFAULT 'open',
       -- open|testing|validated|invalidated|refuted|unknown_researching
@@ -67,10 +73,56 @@ CREATE TABLE IF NOT EXISTS unknown_behaviour (
 STATUSES = ("open", "testing", "validated", "invalidated", "refuted",
             "unknown_researching")
 
+DIFFERENTIAL_INDEX = "ix_hyp_differential"
+
+# The five generators added for the differential layer. Every one emits a row
+# with BOTH a disproof and a written differential, so each result can leave
+# `open` through the normal gate.
+DIFFERENTIAL_GENERATORS = (
+    "from_error_codes",
+    "from_dual_paths",
+    "from_out_of_order_transitions",
+    "from_claim_sources",
+    "from_anonymous_data_class",
+)
+
+# There is deliberately NO `CREATE INDEX ... ON hypothesis(differential)` in
+# SCHEMA. `CREATE TABLE IF NOT EXISTS` does not add a column to a table that
+# already exists, so on the live 79-table database that index statement would
+# fail with "no such column: differential" and abort the whole script — the
+# same column/index mismatch documented in orch/schema.sql for `control_ref`.
+# The index is created by migrate_differential(), the code that actually adds
+# the column, after it has confirmed the column is present.
+
+
+def migrate_differential(con: sqlite3.Connection) -> dict[str, int]:
+    """Add `hypothesis.differential` to an existing database, idempotently.
+
+    A fresh database already has the column from SCHEMA; on an old one this
+    ALTER is the only change. The index is created here (not in SCHEMA) so the
+    old shape cannot abort schema application. Every existing row keeps its
+    `disproof` and every other value: the new column starts NULL, which is
+    fail-closed for the `set_status` gate.
+    """
+    added: dict[str, int] = {}
+    cols = {r[1] for r in con.execute("PRAGMA table_info(hypothesis)")}
+    if not cols:
+        return added  # no hypothesis table yet; SCHEMA creates it fresh
+    if "differential" not in cols:
+        con.execute("ALTER TABLE hypothesis ADD COLUMN differential TEXT")
+        added["hypothesis.differential"] = 1
+    con.execute(
+        f"CREATE INDEX IF NOT EXISTS {DIFFERENTIAL_INDEX}"
+        " ON hypothesis(differential)")
+    if added:
+        con.commit()
+    return added
+
 
 def _ensure(con: sqlite3.Connection) -> None:
     con.executescript(SCHEMA)
     con.commit()
+    migrate_differential(con)
 
 
 # ---------------------------------------------------------------------------
@@ -216,12 +268,17 @@ class HypothesisEngine:
     # ------------------------------------------------------------- authoring
     def propose(self, statement: str, *, class_id: str | None,
                 disproof: str, origin: str, basis: dict[str, Any] | None = None,
-                confidence: float = 0.0) -> str:
+                confidence: float = 0.0,
+                differential: str | None = None) -> str:
         """Record a hypothesis. A hypothesis without a disproof is REFUSED.
 
         The refusal is the point: §35/I3 says a test that cannot fail proves
         nothing, and a hypothesis with no falsifier is a claim. Returning a
         key here would put it in the graph and eventually in a report.
+
+        `differential` is optional at creation time — a manually proposed
+        hypothesis may start as a bare idea — but `set_status` will not let
+        it leave `open` until one is written.
         """
         if not (disproof or "").strip():
             raise ValueError(
@@ -231,21 +288,49 @@ class HypothesisEngine:
             raise ValueError("hypothesis refused: statement too short to be "
                              "falsifiable")
         k = f"hyp.{self.hunt_id}.{abs(hash(statement)) % (10 ** 10)}"
+        diff = (differential or "").strip()
         self.con.execute(
             "INSERT OR REPLACE INTO hypothesis(hyp_key, hunt_id, statement,"
-            " class_id, disproof, origin, basis, status, confidence,"
-            " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            " class_id, disproof, differential, origin, basis, status,"
+            " confidence, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (k, self.hunt_id, statement.strip(), class_id, disproof.strip(),
-             origin, json.dumps(basis or {}, default=str), "open",
+             diff or None, origin, json.dumps(basis or {}, default=str), "open",
              float(confidence), store.now(), store.now()))
         self.con.commit()
         return k
+
+    def set_differential(self, hyp_key: str, differential: str) -> None:
+        """Write the observed differential that promotes a guess to a test.
+
+        A blank differential is refused: clearing it must not silently reopen
+        the gate for a row that already left `open`.
+        """
+        diff = (differential or "").strip()
+        if not diff:
+            raise ValueError("refused: a differential must name an observation")
+        cur = self.con.execute(
+            "UPDATE hypothesis SET differential=?, updated_at=? WHERE hyp_key=?",
+            (diff, store.now(), hyp_key))
+        if cur.rowcount != 1:
+            raise ValueError(f"no hypothesis {hyp_key!r}")
+        self.con.commit()
 
     def set_status(self, hyp_key: str, status: str, *, confidence: float | None = None
                    ) -> None:
         if status not in STATUSES:
             raise ValueError(f"unknown hypothesis status {status!r}; "
                              f"known: {STATUSES}")
+        row = self.con.execute(
+            "SELECT status, differential FROM hypothesis WHERE hyp_key=?",
+            (hyp_key,)).fetchone()
+        if row is None:
+            raise ValueError(f"no hypothesis {hyp_key!r}")
+        if row["status"] == "open" and status != "open" and not (
+                row["differential"] or "").strip():
+            raise ValueError(
+                "hypothesis cannot leave status=open without a written "
+                "differential: name the observation that differed between "
+                "the two comparable conditions (use set_differential)")
         self.con.execute(
             "UPDATE hypothesis SET status=?, confidence=COALESCE(?, confidence),"
             " updated_at=? WHERE hyp_key=?",
@@ -413,6 +498,187 @@ class HypothesisEngine:
                        "class_id": r["class_id"]},
                 confidence=0.4))
         return made
+
+    # ------------------------------------- W1 differential generators
+    def from_error_codes(self, observations: list[dict[str, Any]]) -> list[str]:
+        """Two different codes for ONE parameter are an observable difference.
+
+        A single 404 says nothing; a 404 for one value and a 403 for another
+        value of the same parameter says the server distinguished the two —
+        that difference is the differential, and it is written on the row.
+        """
+        made: list[str] = []
+        groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for o in observations:
+            ep = str(o.get("endpoint") or "")
+            param = str(o.get("parameter") or "")
+            if ep and param:
+                groups.setdefault((ep, param), []).append(o)
+        for (ep, param), rows in sorted(groups.items()):
+            codes = {str(r.get("error_code") or r.get("status") or "?")
+                     for r in rows}
+            if len(codes) < 2:
+                continue
+            a, b = rows[0], rows[-1]
+            diff = (
+                f"{param} on {ep}: input={a.get('input', '?')} -> "
+                f"{a.get('error_code', '?')}/{a.get('status', '?')} vs "
+                f"input={b.get('input', '?')} -> "
+                f"{b.get('error_code', '?')}/{b.get('status', '?')}")
+            made.append(self.propose(
+                f"distinct error codes {sorted(codes)} for {param} on {ep} may "
+                f"disclose whether an object exists or is authorized, so the "
+                f"response difference is attributable to caller input rather "
+                f"than to transport noise",
+                class_id="authz",
+                disproof=(f"refuted if both inputs on {ep} return the same code "
+                          f"and status when the session, headers and timing "
+                          f"are held constant"),
+                origin="observation", basis={"endpoint": ep, "parameter": param,
+                                             "observations": rows},
+                differential=diff, confidence=0.6))
+        return made
+
+    def from_dual_paths(self, observations: list[dict[str, Any]]) -> list[str]:
+        """Two routes to the same resource may not share an authorization check."""
+        made: list[str] = []
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for o in observations:
+            resource = str(o.get("resource") or "")
+            if resource:
+                groups.setdefault(resource, []).append(o)
+        for resource, rows in sorted(groups.items()):
+            paths = {str(r.get("path") or "") for r in rows if r.get("path")}
+            if len(paths) < 2:
+                continue
+            a, b = rows[0], rows[-1]
+            diff = (
+                f"{resource}: path={a.get('path')} auth={a.get('auth')} "
+                f"status={a.get('status')} vs path={b.get('path')} "
+                f"auth={b.get('auth')} status={b.get('status')}")
+            made.append(self.propose(
+                f"two distinct paths to {resource} ({', '.join(sorted(paths))}) "
+                f"may enforce different authorization, so the weaker path "
+                f"reaches a resource the stronger path protects",
+                class_id="authz",
+                disproof=(f"refuted if every path to {resource} gives the same "
+                          f"status and body to an anonymous caller and to a "
+                          f"low-privilege session"),
+                origin="observation",
+                basis={"resource": resource, "observations": rows},
+                differential=diff, confidence=0.6))
+        return made
+
+    def from_out_of_order_transitions(
+            self, observations: list[dict[str, Any]]) -> list[str]:
+        """A state machine that accepts a backward step has a guard gap."""
+        made: list[str] = []
+        groups: dict[str, list[dict[str, Any]]] = {}
+        for o in observations:
+            wf = str(o.get("workflow") or "")
+            if wf:
+                groups.setdefault(wf, []).append(o)
+        for wf, rows in sorted(groups.items()):
+            declared = [str(s) for s in (rows[0].get("declared_order") or [])]
+            rank: dict[str, int] = ({s: i for i, s in enumerate(declared)}
+                                    if declared else {})
+            if not rank:
+                for i, r in enumerate(rows):
+                    for state in (r.get("from"), r.get("to")):
+                        if state and str(state) not in rank:
+                            rank[str(state)] = i
+            backward = []
+            for r in rows:
+                frm, to = str(r.get("from") or ""), str(r.get("to") or "")
+                if (frm in rank and to in rank and rank[to] < rank[frm]):
+                    backward.append((frm, to))
+            if not backward:
+                continue
+            frm, to = backward[0]
+            seq = sorted(rank.items(), key=lambda kv: kv[1])
+            diff = (f"declared order {seq}; observed transition {frm}->{to} "
+                    f"moves to a state ranked earlier than its source")
+            made.append(self.propose(
+                f"the {wf} workflow accepts the out-of-order transition "
+                f"{frm}->{to}, so a guarded step can be skipped or reversed "
+                f"without the check the declared order implies",
+                class_id="bizlogic",
+                disproof=(f"refuted if replaying {frm}->{to} from the expected "
+                          f"preceding state returns 400/409 and leaves the "
+                          f"stored state unchanged"),
+                origin="observation",
+                basis={"workflow": wf, "declared_order": declared,
+                       "backward": backward, "observations": rows},
+                differential=diff, confidence=0.55))
+        return made
+
+    def from_claim_sources(self, observations: list[dict[str, Any]]) -> list[str]:
+        """A bundle, config or prior report can claim surface we never saw."""
+        made: list[str] = []
+        seen: set[tuple[str, str]] = set()
+        for o in observations:
+            kind = str(o.get("source_kind") or "claim")
+            claim = str(o.get("claim") or "").strip()
+            ep = str(o.get("endpoint") or "").strip()
+            key = (kind, ep)
+            if not claim or not ep or key in seen or o.get("observed") is True:
+                continue
+            seen.add(key)
+            diff = (f"{kind} claim '{claim[:120]}' names {ep}; the observed "
+                    f"surface has no corroborating endpoint")
+            made.append(self.propose(
+                f"the {kind} claim '{claim[:120]}' points at {ep}, so an "
+                f"undocumented route may be reachable even though it is "
+                f"absent from the observed surface",
+                class_id="authz",
+                disproof=(f"refuted if a request to {ep} is indistinguishable "
+                          f"from a random same-shape path (same code, body "
+                          f"and timing) on the deployed target"),
+                origin="observation",
+                basis={"source_kind": kind, "claim": claim, "endpoint": ep},
+                differential=diff, confidence=0.4))
+        return made
+
+    def from_anonymous_data_class(
+            self, observations: list[dict[str, Any]]) -> list[str]:
+        """An anonymous route returning a typed object is a data-class leak."""
+        made: list[str] = []
+        for o in observations:
+            ep = str(o.get("endpoint") or "").strip()
+            auth = str(o.get("auth") or "").strip().lower()
+            data_class = str(o.get("data_class") or "").strip()
+            if not ep or not data_class:
+                continue
+            if auth not in ("", "none", "anonymous", "unauthenticated"):
+                continue
+            fields = [str(f) for f in (o.get("fields") or [])]
+            diff = (f"anonymous request to {ep} returns data class "
+                    f"{data_class} with fields {fields}")
+            made.append(self.propose(
+                f"the anonymous endpoint {ep} returns a structured "
+                f"{data_class} object with fields {fields}, so unauthenticated "
+                f"callers may receive data intended for an authenticated "
+                f"principal",
+                class_id="authz",
+                disproof=(f"refuted if an anonymous request to {ep} returns "
+                          f"401/403 or a response with none of the "
+                          f"{data_class} fields"),
+                origin="observation",
+                basis={"endpoint": ep, "data_class": data_class,
+                       "fields": fields},
+                differential=diff, confidence=0.55))
+        return made
+
+    def generate_differentials(
+            self, observations: dict[str, list[dict[str, Any]]]
+    ) -> dict[str, list[str]]:
+        """Run all five generators over fixture observations.
+
+        Returns a keyed result so a caller can show WHICH observation kind
+        produced a hypothesis instead of reporting an unattributed total.
+        """
+        return {name: getattr(self, name)(list(observations.get(name) or []))
+                for name in DIFFERENTIAL_GENERATORS}
 
     # ------------------------------------------ §30 the dual path
     def open_unknown(self, description: str, *, signals: list[str] | None = None,

@@ -2,6 +2,8 @@
 name: clickjacking
 description: "Canonical clickjacking capability consolidating 2 sub-skills: hunt-clickjacking, performing-clickjacking-attack-test. Use when hunting or validating clickjacking/UI-redressing vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # CLICKJACKING — Canonical Capability

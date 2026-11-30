@@ -402,18 +402,36 @@ def do_maintenance(con: sqlite3.Connection, row: sqlite3.Row) -> dict[str, Any]:
     readiness = dag.refresh_readiness(con)
     reordered = priority.reorder_tasks(con)
 
+    # Atomic rerender + drift gates (same unit as wks.cycle): the markdown /
+    # skill / methodgen loops above are per-artifact passes; the tree the
+    # agent loads is only correct once ALL projections are re-rendered as one
+    # unit and both `skills-sync --check` and `taxonomy --check` pass. A
+    # maintenance run that ends drifted returns ok=False -- a stale skill the
+    # model loads is not a green maintenance task.
+    from wks import cycle as _wks_cycle
+    rr = _wks_cycle.atomic_rerender(con)
+    gates = rr["gates"]
+    gates_ok = all(gates[k] for k in ("skills_ok", "taxonomy_ok", "status_ok"))
+
     changed = (len(written) + len(skills) + orphans["recovered"]
                + len(cycles["fixed"]) + reordered)
     return {
-        "ok": True,
-        "summary": (f"maintenance: re-gated {sum(counts.values())} item(s) "
+        "ok": gates_ok,
+        "summary": ((f"maintenance: re-gated {sum(counts.values())} item(s) "
                     f"({promoted} promoted), rewrote {len(written)} class "
                     f"doc(s), updated {len(skills)} skill(s), rebuilt index, "
                     f"readiness {readiness}, recovered "
-                    f"{orphans['recovered']} orphan(s); {changed} change(s)"),
+                    f"{orphans['recovered']} orphan(s); {changed} change(s)")
+                    if gates_ok else
+                    (f"maintenance: PROJECTION GATES FAILED "
+                     f"(skills problems={gates['skills_problems']}, "
+                     f"taxonomy rc={gates['taxonomy_rc']}, "
+                     f"status drift={len(gates['status_drift'])}); "
+                     f"changed={changed}")),
         "changed": changed,
         "detail": {"markdown": written, "skills": skills,
-                   "readiness": readiness, "orphans": orphans},
+                   "readiness": readiness, "orphans": orphans,
+                   "gates": gates, "rerender": rr["refresh"]},
     }
 
 

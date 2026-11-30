@@ -849,3 +849,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Wrong if the trust under assessment is one-way in the opposite direction or no foreign principal is accepted by the trusting domain; then modifying it grants no cross-boundary acceptance.
    - Sources: <https://attack.mitre.org/techniques/T1484/> · <https://attack.mitre.org/techniques/T1484/002/> · <https://www.rfc-editor.org/rfc/rfc4120.html>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 28 (supported 28), FP rules 7, chains 1, state mature
+
+```diff
+--- ad_trust_abuse@current
++++ ad_trust_abuse@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ad_trust_abuse-hunting
+ description: Use when hunting Active Directory Trust Abuse in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

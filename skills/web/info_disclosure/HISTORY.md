@@ -912,3 +912,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (info_disclosure.validation.differential_response_comparison) states the full boundary.
    - Sources: <https://capec.mitre.org/data/definitions/118.html> · <https://checkmarx.com/blog/api-security-exposed-api-endpoint-leaks-over-11-million-telco-customers-data/>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 36 (supported 36), FP rules 7, chains 3, state mature
+
+```diff
+--- info_disclosure@current
++++ info_disclosure@new
+@@ -1,6 +1,8 @@
+ ---
+ name: info_disclosure-hunting
+ description: Use when hunting Information Disclosure in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

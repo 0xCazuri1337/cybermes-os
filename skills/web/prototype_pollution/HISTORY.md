@@ -1321,3 +1321,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  Caller input reaches a property write path that mutates a shared prototype.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 39 (supported 39), FP rules 8, chains 1, state mature
+
+```diff
+--- prototype_pollution@current
++++ prototype_pollution@new
+@@ -1,6 +1,8 @@
+ ---
+ name: prototype_pollution-hunting
+ description: Use when hunting Prototype Pollution in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

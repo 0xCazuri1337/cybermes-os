@@ -3,6 +3,8 @@ name: ssrf
 description: "Canonical SSRF capability: hunting, validating, and exploiting Server-Side Request Forgery across cloud metadata (AWS/GCP/Azure), internal networks, blind/OOB cases, protocol handlers, filter bypasses, and SSRF-to-RCE chains. Consolidates 4 sub-skills: exploiting-server-side-request-forgery, hunt-ssrf, performing-blind-ssrf-exploitation, performing-ssrf-vulnerability-exploitation. Use when hunting or validating SSRF-related vulnerabilities."
 sources: consolidated
 report_count: 34
+can_authorize: false
+execution_allowed: false
 ---
 
 # SSRF — Canonical Capability

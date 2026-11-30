@@ -2,6 +2,8 @@
 name: business-logic
 description: "Canonical business-logic capability: price/quantity manipulation, workflow bypass, race conditions, privilege escalation via business processes, and CAPTCHA bypass. Consolidates 4 sub-skills. Use when hunting or validating business-logic-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # BUSINESS-LOGIC — Canonical Capability

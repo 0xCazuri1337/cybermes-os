@@ -302,7 +302,27 @@ def test_update_writes_lesson_to_corpus():
               state == "verified")
         # Seed the class so the projection can render it.
         from wks import store as wks_store
-        wks_store.upsert_class(con, "sqli", "SQL Injection", "web", status="planned")
+        wks_store.upsert_class(con, "sqli", "SQL Injection", "web", status="planned",
+                               skill_path="skills/web/sqli/SKILL.md")
+        con.commit()
+        # A verified lesson is NOT an approval to rewrite an agent's skill.
+        r_unapproved = le_engine.update_hook(con, lesson_key=key, class_id="sqli")
+        check("skill refresh refused without approval",
+              r_unapproved.get("ok") is False
+              and "no approved promotion" in r_unapproved.get("reason", ""))
+        # Seed the recorded approval so the projection is attempted and
+        # refused for the reason this test measures: a scratch db must not
+        # rewrite the canonical skill tree.
+        import json as _json
+        con.execute(
+            """INSERT INTO maturation_record
+               (id,gap_key,title,detail,skill_ref,class_id,stage,
+                promotion_history_json,status,created_at,updated_at)
+               VALUES ('MAT-e2e-approval','GAP-e2e-approval','sync','sync',
+                       'skills/web/sqli/SKILL.md','sqli','APPROVED_PROMOTION',
+                       ?,'open','2026-01-01T00:00:00','2026-01-01T00:00:00')""",
+            (_json.dumps([{"approved_by": "e2e-owner",
+                           "at": "2026-01-01T00:00:00"}]),))
         con.commit()
         # update_hook: (1) lesson -> item projection (item landed in the db),
         # (2) refresh_class projection -> REFUSED for a non-canonical store

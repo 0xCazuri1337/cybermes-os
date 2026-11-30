@@ -3,6 +3,8 @@ name: prototype-pollution
 description: "Canonical Prototype Pollution capability: client-side (DOM XSS) and server-side (Node.js RCE/auth bypass) prototype pollution via unsafe merge/clone/extend. Consolidates exploiting-prototype-pollution-in-javascript. Use when hunting or validating prototype pollution."
 sources: consolidated
 report_count: 1
+can_authorize: false
+execution_allowed: false
 ---
 
 # Prototype Pollution — Canonical Capability

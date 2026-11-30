@@ -839,3 +839,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** If a request carrying the attacker-controlled kid value arrives at the designated server and the response influences the key actually used for verification, the header is dereferenced and the finding is real.
    - Sources: <https://datatracker.ietf.org/doc/html/rfc8725> · <https://www.ietf.org/archive/id/draft-ietf-oauth-v2-1-13.html> · <https://portswigger.net/web-security/jwt>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 40 (supported 40), FP rules 22, chains 2, state mature
+
+```diff
+--- jwt@current
++++ jwt@new
+@@ -1,6 +1,8 @@
+ ---
+ name: jwt-hunting
+ description: Use when hunting JWT / Token Validation Failures in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

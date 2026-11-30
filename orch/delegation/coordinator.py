@@ -19,9 +19,17 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError
 from pathlib import Path
 
 from wks import config as wks_config
+from ..process import call_bounded, run_bounded
 
-ROOT = Path("C:/Users/Administrator/.hermes/cyber")
-DELEG_DIR = ROOT / "reports/unified_hunting_architecture/delegation"
+# Paths are resolved per call, never frozen at import: a test that relocates
+# the tree with WKS_ROOT must not keep writing to the host's real repo just
+# because this module happened to be imported first.
+def _root() -> Path:
+    return wks_config.root()
+
+
+def _deleg_dir() -> Path:
+    return _root() / "reports/unified_hunting_architecture/delegation"
 
 SEVERITY_RANK = {"info": 0, "low": 1, "medium": 2, "high": 3,
                  "critical": 4}
@@ -293,7 +301,7 @@ class Coordinator:
     def __init__(self, plan: dict, contracts: list[dict]):
         self.plan = plan
         self.contracts = {c["agent_id"]: c for c in contracts}
-        self.locks = TargetLock(DELEG_DIR / "registry.json")
+        self.locks = TargetLock(_deleg_dir() / "registry.json")
         self.dedupe = DedupeRegistry()
         self.results: dict = {}
 
@@ -302,54 +310,35 @@ class Coordinator:
         c = self.contracts[agent_id]
         self.locks.acquire(self.plan["target"], agent_id)
         try:
-            # Hard timeout: execute_contract has no internal clock, so
-            # run it on a worker thread and cap the wait at the
-            # contract timeout. A timed-out worker may linger (sqlite
-            # write in flight); the timeout result is still honest.
+            # In-process contracts cannot be forcibly cancelled in CPython.
+            # call_bounded reports that honestly: a timed-out worker may still
+            # be writing, so no success is inferred and the reason names the
+            # bound that was exceeded. The daemon thread cannot hold the CLI
+            # open after the parent has declared the timeout.
             t0 = time.time()
-            # Daemon thread (not ThreadPoolExecutor): the executor's
-            # atexit join would keep the CLI process alive until the
-            # worker finishes, defeating the hard timeout. A daemon
-            # thread lets the process exit honestly on timeout.
-            import queue
-            box: queue.Queue = queue.Queue(maxsize=1)
 
-            def _worker():
-                try:
-                    box.put(execute_contract(c, self.plan["target"]))
-                except Exception as exc:  # noqa: BLE001
-                    box.put({"_error": f"{type(exc).__name__}: {exc}"})
-
-            worker = threading.Thread(target=_worker, daemon=True)
-            worker.start()
-            try:
-                res = box.get(timeout=c["timeout_seconds"])
-                if "_error" in res:
-                    return {
-                        "agent_id": agent_id, "owner": agent_id,
-                        "parent_task_id": c.get("parent_task_id", ""),
-                        "subtask_id": c["subtask_id"],
-                        "status": "failed", "hunt_id": "",
-                        "tool_attempt_count": 0, "findings": [],
-                        "evidence_ids": [], "observations": 0,
-                        "failure_reason": res["_error"],
-                        "duration_ms": round(
-                            (time.time() - t0) * 1000, 2),
-                        "parent_validation": {}}
-            except queue.Empty:
+            def _fail(status: str, reason: str) -> dict:
                 return {
-                        "agent_id": agent_id, "owner": agent_id,
-                        "parent_task_id": c.get("parent_task_id", ""),
-                        "subtask_id": c["subtask_id"],
-                        "status": "timeout", "hunt_id": "",
-                        "tool_attempt_count": 0, "findings": [],
-                        "evidence_ids": [], "observations": 0,
-                        "failure_reason": (
-                            f"single-agent hunt exceeded "
-                            f"{c['timeout_seconds']}s contract timeout"),
-                        "duration_ms": round(
-                            (time.time() - t0) * 1000, 2),
-                        "parent_validation": {}}
+                    "agent_id": agent_id, "owner": agent_id,
+                    "parent_task_id": c.get("parent_task_id", ""),
+                    "subtask_id": c["subtask_id"],
+                    "status": status, "hunt_id": "",
+                    "tool_attempt_count": 0, "findings": [],
+                    "evidence_ids": [], "observations": 0,
+                    "failure_reason": reason,
+                    "duration_ms": round((time.time() - t0) * 1000, 2),
+                    "parent_validation": {}}
+
+            call = call_bounded(execute_contract, timeout=c["timeout_seconds"],
+                                args=(c, self.plan["target"]),
+                                label=f"agent:{agent_id}")
+            if call["timed_out"]:
+                return _fail("timeout", call["error"])
+            if not call["ok"]:
+                return _fail("failed", call["error"])
+            res = call["value"]
+            if not isinstance(res, dict):
+                return _fail("failed", "execute_contract returned a non-dict result")
             # duplicate-work prevention on real findings (parent-side,
             # deterministic order)
             findings = []
@@ -373,11 +362,10 @@ class Coordinator:
         parallelism requires isolation. The lab target is shared and
         read-only for recon/probe."""
         import os
-        import subprocess
         import sys
         c = self.contracts[agent_id]
         safe = agent_id.replace(":", "_").replace("/", "_")
-        db_file = DELEG_DIR / self.plan["task_id"] / f"{safe}.db"
+        db_file = _deleg_dir() / self.plan["task_id"] / f"{safe}.db"
         db_file.parent.mkdir(parents=True, exist_ok=True)
         contract_file = db_file.with_suffix(".contract.json")
         result_file = db_file.with_suffix(".agent.json")
@@ -395,32 +383,47 @@ class Coordinator:
         create_fixture_db(db_file)
         env = dict(os.environ)
         env["WKS_DB"] = str(db_file)
-        env["PYTHONPATH"] = str(ROOT)
-        env["WKS_ROOT"] = str(ROOT)
+        env["PYTHONPATH"] = str(_root())
+        env["WKS_ROOT"] = str(_root())
         t0 = time.time()
         self.locks.acquire(self.plan["target"], agent_id)
         try:
-            proc = subprocess.run(
+            pr = run_bounded(
                 [sys.executable, "-m", "orch.delegation.cli", "run-agent",
-                 "--contract", str(contract_file), "--out",
-                 str(result_file)],
-                capture_output=True, text=True, env=env,
-                cwd=str(ROOT), timeout=c["timeout_seconds"])
-            if result_file.exists():
+                 "--contract", str(contract_file), "--out", str(result_file)],
+                timeout=c["timeout_seconds"], env=env, cwd=_root(),
+                label=f"agent:{agent_id}")
+            timed_out = pr["timed_out"] or pr["cancelled"]
+            partial = pr["stderr_tail"] or pr["stdout"][-300:]
+            # A result file written before a hang is NOT a completed agent.
+            # The old code accepted it and reported success from a run that
+            # never terminated — the exact "incomplete work reported as
+            # successful" failure this runner exists to prevent.
+            if result_file.exists() and not timed_out:
                 res = json.loads(result_file.read_text("utf-8"))
             else:
-                res = {"agent_id": agent_id, "owner": agent_id,
-                       "parent_task_id": c.get("parent_task_id", ""),
-                       "subtask_id": c["subtask_id"], "status": "failed",
-                       "hunt_id": "", "tool_attempt_count": 0,
-                       "findings": [], "evidence_ids": [],
-                       "observations": 0,
-                       "failure_reason": (
-                           f"exit {proc.returncode}: "
-                           f"{(proc.stderr or proc.stdout)[-300:]}"),
-                       "duration_ms": round(
-                           (time.time() - t0) * 1000, 2),
-                       "parent_validation": {}}
+                reason = pr["error"] or f"exit {pr['returncode']}"
+                if timed_out:
+                    reason = (f"agent exceeded {c['timeout_seconds']}s bound; "
+                              f"no result accepted even if a file was written")
+                res = {
+                    "agent_id": agent_id, "owner": agent_id,
+                    "parent_task_id": c.get("parent_task_id", ""),
+                    "subtask_id": c["subtask_id"],
+                    "status": "timeout" if timed_out else "failed",
+                    "hunt_id": "", "tool_attempt_count": 0,
+                    "findings": [], "evidence_ids": [],
+                    "observations": 0,
+                    "failure_reason": f"{reason}: {partial[-300:]}",
+                    "duration_ms": pr["duration_ms"],
+                    "parent_validation": {}}
+            res["execution"] = {
+                "timed_out": timed_out, "cancelled": pr["cancelled"],
+                "returncode": pr["returncode"], "kill_action": pr["kill_action"],
+                "stderr_tail": pr["stderr_tail"],
+                "duration_ms": pr["duration_ms"],
+                "timeout_s": pr["timeout_s"],
+            }
             res.setdefault("started_at", t0)
             res.setdefault("finished_at", time.time())
             res["isolated_db"] = str(db_file)

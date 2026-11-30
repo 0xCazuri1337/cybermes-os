@@ -1,6 +1,10 @@
 ---
 name: pass_the_hash-hunting
 description: Use when hunting Pass-the-Hash and Ticket Replay in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Pass-the-Hash and Ticket Replay — hunting skill

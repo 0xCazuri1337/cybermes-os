@@ -21,9 +21,13 @@ from .coordinator import Coordinator
 from .planner import DelegationPlanner
 from . import telemetry
 
-ROOT = Path("C:/Users/Administrator/.hermes/cyber")
-OUT = ROOT / "reports/unified_hunting_architecture/delegation"
-OUT.mkdir(parents=True, exist_ok=True)
+from wks import config as _wks_config
+
+
+def _out_dir() -> Path:
+    out = _wks_config.root() / "reports/unified_hunting_architecture/delegation"
+    out.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def _strip_manifests(plan):
@@ -36,11 +40,11 @@ def _do_plan(task) -> dict:
     planner = DelegationPlanner()
     plan, manifests = _strip_manifests(planner.plan(task))
     contracts = build_contracts(plan, task)
-    (OUT / f"{task['task_id']}.plan.json").write_text(
+    (_out_dir() / f"{task['task_id']}.plan.json").write_text(
         json.dumps(plan, indent=2), "utf-8")
-    (OUT / f"{task['task_id']}.contracts.json").write_text(
+    (_out_dir() / f"{task['task_id']}.contracts.json").write_text(
         json.dumps(contracts, indent=2), "utf-8")
-    (OUT / f"{task['task_id']}.manifests.json").write_text(
+    (_out_dir() / f"{task['task_id']}.manifests.json").write_text(
         json.dumps(manifests, indent=2), "utf-8")
     return plan
 
@@ -51,12 +55,12 @@ def _do_run(task) -> dict:
     contracts = build_contracts(plan, task)
     for name, data in (("plan", plan), ("contracts", contracts),
                        ("manifests", manifests)):
-        (OUT / f"{task['task_id']}.{name}.json").write_text(
+        (_out_dir() / f"{task['task_id']}.{name}.json").write_text(
             json.dumps(data, indent=2), "utf-8")
     run = Coordinator(plan, contracts).run()
     telemetry.append(telemetry.delegation_record(plan, run, contracts))
     rec = {"task_id": task["task_id"], "plan": plan, "run": run}
-    (OUT / f"{task['task_id']}.result.json").write_text(
+    (_out_dir() / f"{task['task_id']}.result.json").write_text(
         json.dumps(rec, indent=2, default=str), "utf-8")
     return rec
 
@@ -160,7 +164,7 @@ def _verify(args) -> int:
             "contradictions": run["reconciliation"]["contradictions"],
             "merged": run["reconciliation"]["total_findings_merged"],
         })
-    (OUT / "verification_summary.json").write_text(
+    (_out_dir() / "verification_summary.json").write_text(
         json.dumps(results, indent=2), "utf-8")
     print(json.dumps(results, indent=2))
     return 0

@@ -2,6 +2,8 @@
 name: cloud
 description: "Canonical cloud security capability: AWS, Azure, GCP, and Kubernetes hardening, enumeration, exploitation, and remediation. Consolidates 26 sub-skills. Use when hunting or validating cloud-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # CLOUD — Canonical Capability

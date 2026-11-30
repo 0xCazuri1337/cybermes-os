@@ -501,7 +501,13 @@ def resolve_for_surface(con: sqlite3.Connection, hunt_id: str, node: dict[str, A
     scenario = scenario_for(node)
     node_key = str(node.get("node_key") or node.get("name") or "")
 
-    registry_mod = _load_resolver()
+    try:
+        registry_mod = _load_resolver()
+    except Exception as exc:  # noqa: BLE001 - a missing resolver is a deferral
+        return {"ok": False, "scenario": scenario, "applied": [],
+                "deferred": [{"reason": f"resolver unavailable: "
+                                       f"{type(exc).__name__}: {exc}"}],
+                "error": "resolver unavailable"}
     try:
         registry = registry_mod.load_registry()
     except Exception as exc:  # noqa: BLE001 - a missing registry is a deferral

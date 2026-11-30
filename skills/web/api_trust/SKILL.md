@@ -1,6 +1,10 @@
 ---
 name: api_trust-hunting
 description: Use when hunting API-to-API Trust Failures in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # API-to-API Trust Failures — hunting skill
@@ -71,7 +75,7 @@ A backend assumes its caller is trusted because the caller is internal, and the 
   - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc8707.html> · <https://www.rfc-editor.org/rfc/rfc9068.html>
 - An API trust boundary failure is proven when an access token minted for one audience is accepted by a sibling API, because the resource server is not validating the audience claim.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when API B rejects the token minted for audience A with 401 or 403 while accepting a token minted for its own audience, so the audience claim is validated The distinguishing check is the response from API B to the audience-A token versus the response from API B to an audience-B token If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 - Trusting a client-supplied forwarding header is proved when X-Forwarded-For or X-Forwarded-Host changes the server's authorization or routing decision - a 403 becomes a 200, an IP allowlist admits a value the tester supplied, or a generated URL host changes - and not when the header is merely echoed or reflected into a response body.  _(merged 1 duplicate row(s))_
   - **Disproof:** The claim is false if omitting the header produces the same decision, because then the header is inert on that path. It is also false when the value appears only as escaped text in a response body with no effect on any server-side decision, which is reflection rather than trust. Crucially, it is false where a real proxy overwrites the header before the app sees it - the correct pattern is that the proxy appends to the chain and the application reads only the trusted entry, so a test that races a second hop is measuring the wrong layer; establish whether a trusted proxy exists and rewrites the header before reporting. And an endpoint that is public regardless of source IP gives no allowlist decision to subvert, so the pass condition must be an authorization outcome that differs between the two requests.
   - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For>
@@ -80,7 +84,7 @@ A backend assumes its caller is trusted because the caller is internal, and the 
 
 - An API trust boundary failure is proven when a machine-to-machine client credentials token reaches a user-scoped API path and returns user data, rather than being rejected as non-user.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the service token is rejected at the user-facing endpoint with 401 or 403 where the user token succeeds, so the trust boundary is enforced The distinguishing check is the response from the user-facing endpoint to the service token versus the response to a user token for the same resource If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 
 ## False-positive rules (when to reject it)
 
@@ -107,22 +111,22 @@ A backend assumes its caller is trusted because the caller is internal, and the 
 
 - An API trust variant calls an internal API endpoint directly, so the service trusts the gateway's authorization and executes the protected operation for a request that never passed the gateway check.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the direct request is denied by the service's own check and only the gateway-mediated request succeeds, showing the service enforces authorization itself.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 - An API trust variant changes the Content-Type header to a different format, so the API parses the same payload through a different parser and reaches injection behaviour that the expected JSON parser does not exhibit.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the XML form is rejected or handled identically to the JSON baseline, showing the API validates content type and parses only the expected format.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 - An API trust variant forges propagated user context in a service-to-service call, so a receiving service accepts an asserted user identity that the calling service never authenticated.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the receiving service rejects or ignores the forged identity and acts on its own authenticated context, so propagated identity is verified not trusted The distinguishing check is the data returned for the forged-identity call versus the data returned for the original call with the genuine identity If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 - An API trust variant mints a token for any registered client under a permissive per-application access policy, so a client the target never intended to authorize still receives a usable token.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the ungranted client is refused a token while the granted client succeeds, so issuance is grant-based The distinguishing check is the token issuance response for the ungranted client versus the response for the granted client If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 - An API trust variant requires each microservice to carry a key pair to authenticate to recipient services via mTLS, because trust is established by the key pair.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the invalid key pair is accepted and the response matches the valid baseline, so API trust did not check the key. The distinguishing check is the invalid-key response versus the baseline.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 - An API trust variant spoofs a forwarding header that marks the caller as internal, causing an external request to be treated as a trusted internal service call.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the spoofed forwarding header is stripped or ignored and the response matches the external baseline denial, so internal caller identity is not taken from the header The distinguishing check is the response to the request with the internal forwarding header versus the response to the identical request without it If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/api-testing>
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
 
 ## Rejected before you report
 

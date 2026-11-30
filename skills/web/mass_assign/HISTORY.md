@@ -875,3 +875,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Application for using LLMs allows modification of a sensitive variable using mas”) does not occur under a test that isolates that control.
    - Sources: <https://cwe.mitre.org/data/definitions/915.html> · <https://owasp.org/API-Security/editions/2023/en/0xa3-broken-object-property-level-authorization/>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 25 (supported 25), FP rules 10, chains 1, state mature
+
+```diff
+--- mass_assign@current
++++ mass_assign@new
+@@ -1,6 +1,8 @@
+ ---
+ name: mass_assign-hunting
+ description: Use when hunting Mass Assignment / Excessive Data Exposure in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

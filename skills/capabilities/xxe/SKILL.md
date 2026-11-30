@@ -3,6 +3,8 @@ name: xxe
 description: "Canonical XML External Entity (XXE) capability: classic file-read XXE, blind OOB XXE, XXE-to-SSRF, XXE via file uploads (SVG/DOCX/XLSX/PPTX), SAML/SOAP XXE, XPath injection, XML billion-laughs DoS. Consolidates 3 sub-skills: hunt-xxe, testing-for-xml-injection-vulnerabilities, testing-for-xxe-injection-vulnerabilities. Use when hunting or validating xxe-related vulnerabilities."
 sources: consolidated, hackerone_public
 report_count: 10
+can_authorize: false
+execution_allowed: false
 ---
 
 # XXE — Canonical Capability

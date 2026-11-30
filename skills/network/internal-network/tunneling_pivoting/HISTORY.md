@@ -895,3 +895,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  A tunnel carries one protocol inside another, so reachability that policy forbids directly can be reintroduced by a host that both sides accept.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 29 (supported 29), FP rules 7, chains 1, state mature
+
+```diff
+--- tunneling_pivoting@current
++++ tunneling_pivoting@new
+@@ -1,6 +1,8 @@
+ ---
+ name: tunneling_pivoting-hunting
+ description: Use when hunting Tunneling and Pivoting in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

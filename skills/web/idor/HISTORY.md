@@ -1110,3 +1110,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** A hunt that only issues single-id probes, or that never maps roles to endpoints, refutes this pairing as the thing that actually produces IDOR coverage.
    - Sources: <https://portswigger.net/web-security/access-control/idor> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 37 (supported 37), FP rules 5, chains 2, state mature
+
+```diff
+--- idor@current
++++ idor@new
+@@ -1,6 +1,8 @@
+ ---
+ name: idor-hunting
+ description: Use when hunting IDOR / BOLA (Object-Level Authorization) in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

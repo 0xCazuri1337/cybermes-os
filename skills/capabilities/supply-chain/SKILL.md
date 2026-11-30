@@ -2,6 +2,8 @@
 name: supply-chain
 description: "Canonical supply-chain capability. Use when hunting or validating supply-chain on any target."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # Supply-Chain — Canonical Capability

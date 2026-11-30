@@ -2,6 +2,8 @@
 name: identity
 description: "Canonical identity capability: hunting, validating, and exploiting authentication, authorization, account-takeover, and session-management weaknesses. Consolidates 18 sub-skills: accounttakeover-hunter, hunt-ato, hunt-brute-force, hunt-forgot-password, hunt-mfa-bypass, hunting-credential-stuffing-attacks, auth-hunter, bypassing-authentication-with-forced-browsing, hunt-auth-bypass, authorization-hunter, detecting-broken-object-property-level-authorization, exploiting-broken-function-level-authorization, exploiting-idor-vulnerabilities, hunt-idor, idor-hunter, testing-api-for-broken-object-level-authorization, testing-for-broken-access-control, hunt-session. Use when hunting or validating identity-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # IDENTITY — Canonical Capability

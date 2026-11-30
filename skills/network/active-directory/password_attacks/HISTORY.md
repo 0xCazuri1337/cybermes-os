@@ -915,3 +915,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  ## Tests
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 23 (supported 23), FP rules 6, chains 1, state mature
+
+```diff
+--- password_attacks@current
++++ password_attacks@new
+@@ -1,6 +1,8 @@
+ ---
+ name: password_attacks-hunting
+ description: Use when hunting Password Attacks against Active Directory in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

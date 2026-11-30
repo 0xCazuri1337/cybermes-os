@@ -753,3 +753,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  RDP authenticates the session and, without network level authentication, authenticates the client to the server as well, so reachable RDP is reachable access.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 30 (supported 30), FP rules 7, chains 1, state mature
+
+```diff
+--- rdp@current
++++ rdp@new
+@@ -1,6 +1,8 @@
+ ---
+ name: rdp-hunting
+ description: Use when hunting RDP Abuse in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

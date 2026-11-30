@@ -2,6 +2,8 @@
 name: host-header
 description: "Canonical host-header capability: Host Header Injection hunting and validation — password reset poisoning, cache poisoning, SSRF/routing, path-override ACL bypass, OAuth/OIDC poisoning, virtual host enumeration. Consolidates 2 sub-skills. Use when hunting or validating host-header-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # HOST-HEADER — Canonical Capability

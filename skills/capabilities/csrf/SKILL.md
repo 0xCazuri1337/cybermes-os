@@ -2,6 +2,8 @@
 name: csrf
 description: "Canonical CSRF capability: hunting, validating, and simulating Cross-Site Request Forgery across form, JSON, GraphQL, WebSocket, OAuth/SAML, and BFF surfaces. Consolidates 2 sub-skills: hunt-csrf, performing-csrf-attack-simulation. Use when hunting or validating CSRF-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # CSRF — Canonical Capability

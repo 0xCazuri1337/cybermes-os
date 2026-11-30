@@ -198,7 +198,10 @@ def cmd_cycle(args) -> int:
     r = cycle.run_cycle(con, max_items=args.max_items)
     print(r["summary"])
     con.close()
-    return 0
+    # A cycle that leaves the tree drifted is not a green cycle: the exit
+    # code records the projection gates so callers (cron, CI) fail loudly
+    # instead of archiving a stale projection as success.
+    return 0 if r.get("gates_ok", True) else 1
 
 
 def cmd_skills_sync(args) -> int:

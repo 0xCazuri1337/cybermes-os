@@ -1,6 +1,10 @@
 ---
 name: authn-hunting
 description: Use when hunting Authentication Failures in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Authentication Failures — hunting skill
@@ -125,7 +129,7 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
 
 - A session-puzzling candidate is confirmed only when a pre-authentication session variable, set before credentials are supplied, still determines the authenticated identity or an authorization decision after login.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the post-login session resolves to the principal whose credentials were just presented, the mutated variable is overwritten rather than merged at the authentication transition, and the authorization-gated action denied in the baseline remains denied; a session value that cannot survive authentication cannot produce an authority differential.
-  - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations> · <https://portswigger.net/web-security/authentication>
+  - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication> · <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations>
 - An authentication bypass is proven by the credential-free second session carrying the victim's privileges, not by a 200 status, a redirect to a dashboard, or the absence of a login prompt on a single request.  _(merged 1 duplicate row(s))_
   - **Disproof:** It is not a bypass if the second session carries a different identity, or if the data returned is identical for every anonymous caller (a public or cached shell), or if the privileged resource re-checks the session server-side and returns 401 or 403 on the fresh jar. Also watch for a pre-seeded anonymous session cookie that the server treats as a guest with no privileges - that is a normal unauthenticated path, not an identity claim the product failed to check.
   - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication> · <https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication>
@@ -170,7 +174,7 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
   - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication>
 - An authentication variant lets attackers gain access to sensitive data and functionality, because the authentication check can be bypassed or weakened.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when unauthenticated access is denied and differs from the authenticated baseline, so the variant did not grant access. The distinguishing check is the unauthenticated result versus the baseline.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://portswigger.net/web-security/authentication>
+  - Sources: <https://portswigger.net/web-security/authentication> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
 
 ## Defence bypasses
 

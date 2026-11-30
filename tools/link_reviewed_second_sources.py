@@ -155,8 +155,7 @@ def main(argv: list[str] | None = None) -> int:
                 if ev["host"] in set(entry.get("unlink_hosts") or []):
                     store.unlink_source(con, item["id"], ev["id"])
             result = quality.assess(con, item["id"])
-            store.set_state(con, item["id"], result["state"],
-                            result["score"], result["reasons"])
+            quality.persist(con, result)
             report["rows"].append({
                 "item_key": c["item_key"],
                 "before": c["old_state"],

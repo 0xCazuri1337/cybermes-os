@@ -640,3 +640,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** The bypass fails when the limiter keys on account or session rather than IP alone, validates or ignores forwarded headers, or combines the header with a session-bound counter so the header is only one factor in the key.
    - Sources: <https://cyber-security.wiki/docs/application-security/Web-Rate-Limiting/> · <https://github.com/aw-junaid/bug-bounty/blob/main/resources/cheatsheets/API%20Security.md> · <https://havbay.gitbook.io/0xhavbay/web-security/http-attacks/parameter-pollution>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 32 (supported 32), FP rules 6, chains 1, state mature
+
+```diff
+--- rate_limit@current
++++ rate_limit@new
+@@ -1,6 +1,8 @@
+ ---
+ name: rate_limit-hunting
+ description: Use when hunting Rate limiting and throttling in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

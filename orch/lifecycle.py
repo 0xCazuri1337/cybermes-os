@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import uuid
 from typing import Any, Iterable
 
 from . import store
@@ -287,7 +288,18 @@ class FindingLifecycle:
             raise ValueError(f"unknown lifecycle state {to_state!r}; known: "
                              f"{LIFECYCLE}")
         cur = self.state(finding_key)
+        inferred = self.con.execute(
+            "SELECT 1 FROM finding_state WHERE finding_key=?",
+            (finding_key,)).fetchone() is None
         if to_state == cur:
+            # A legacy `finding.status='validated'` with no finding_state row
+            # infers VALIDATED. Taking the no-op branch BEFORE the promotion
+            # gate let that inferred state be written with no evidence at all.
+            # A real no-op (a state this machine already recorded) stays cheap;
+            # an inferred one must satisfy the same gate as a fresh promotion.
+            if inferred:
+                self._check_promotion(finding_key, "OBSERVED", to_state, reason,
+                                      evidence_ids)
             self._write(finding_key, to_state, changed_by, reason,
                         levels_failed, evidence_ids)
             self._history(finding_key, cur, to_state, changed_by, reason,
@@ -398,10 +410,17 @@ class FindingLifecycle:
     def queue_revalidation(self, finding_key: str, *, reason: str,
                            levels_failed: Iterable[str] = (),
                            evidence_ids: Iterable[int] = ()) -> str:
-        """Weak evidence is QUEUED, never discarded (§37)."""
-        key = f"rq.{finding_key}"
+        """Weak evidence is QUEUED, never discarded or overwritten (§37).
+
+        The key includes a random suffix and the INSERT is plain: a second
+        queue for the same finding is a NEW observation, not a rewrite of the
+        first one. The old `rq.<finding>` + INSERT OR REPLACE overwrote the
+        reason and reset the state, which destroyed the audit trail of why
+        the finding was revalidated.
+        """
+        key = f"rq.{finding_key}.{uuid.uuid4().hex[:12]}"
         self.con.execute(
-            "INSERT OR REPLACE INTO revalidation_queue(rq_key, hunt_id,"
+            "INSERT INTO revalidation_queue(rq_key, hunt_id,"
             " finding_key, reason, levels_failed, evidence_ids, state,"
             " queued_at) VALUES (?,?,?,?,?,?,'queued',?)",
             (key, self.hunt_id, finding_key, reason,

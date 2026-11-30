@@ -2,6 +2,8 @@
 name: jwt
 description: "Canonical JWT capability: hunting, validating, and exploiting JSON Web Token cryptographic and claim-handling weaknesses across APIs, OAuth/OIDC, and SSO. Consolidates 5 sub-skills: exploiting-jwt-algorithm-confusion-attack, hunt-jwt-crypto, performing-jwt-none-algorithm-attack, testing-for-json-web-token-vulnerabilities, testing-jwt-token-security. Use when hunting or validating JWT-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # JWT — Canonical Capability

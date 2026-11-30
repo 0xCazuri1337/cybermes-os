@@ -1127,3 +1127,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Wrong if the host resolves the name through DNS or a static entry and never sends authentication material to the poisoner; then poisoning captured nothing and no relay material exists.
    - Sources: <https://attack.mitre.org/techniques/T1557/001/> · <https://specterops.io/blog/2025/04/08/the-renaissance-of-ntlm-relay-attacks-everything-you-need-to-know/>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 32 (supported 32), FP rules 7, chains 1, state mature
+
+```diff
+--- ad_ntlm@current
++++ ad_ntlm@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ad_ntlm-hunting
+ description: Use when hunting NTLM Authentication Weaknesses in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

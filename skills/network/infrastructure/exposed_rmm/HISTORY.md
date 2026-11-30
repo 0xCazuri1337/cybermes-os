@@ -582,3 +582,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Would be wrong where an unpatched build sits behind an MFA-enforced control plane, since the bypass then needs the second factor.
    - Sources: <https://www.rapid7.com/blog/post/2024/02/20/etr-high-risk-vulnerabilities-in-connectwise-screenconnect/> · <https://netlas.io/blog/weaponized_rmm/>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 17 (supported 17), FP rules 8, chains 1, state mature
+
+```diff
+--- exposed_rmm@current
++++ exposed_rmm@new
+@@ -1,6 +1,8 @@
+ ---
+ name: exposed_rmm-hunting
+ description: Use when hunting Remote Monitoring and Management Abuse in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

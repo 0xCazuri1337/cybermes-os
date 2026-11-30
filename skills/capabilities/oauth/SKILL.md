@@ -2,6 +2,8 @@
 name: oauth
 description: "Canonical OAuth capability: hunting, validating, and exploiting OAuth 2.0/OIDC misconfigurations, token theft, SAML SSO, deep-link abuse, consent-grant attacks, scope minimization, and Entra ID detection. Consolidates 14 sub-skills: attacking-oauth-with-device-code-phishing, configuring-oauth2-authorization-flow, detecting-oauth-token-theft, detecting-suspicious-oauth-application-consent, exploiting-deeplink-vulnerabilities, exploiting-oauth-misconfiguration, hunt-oauth, hunt-saml, hunting-saas-sso-token-abuse, oauth-browser-probe, oauth-fragment-redirect, oauth-hunter, performing-oauth-scope-minimization-review, testing-oauth2-implementation-flaws. Use when hunting or validating OAuth-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # OAUTH — Canonical Capability

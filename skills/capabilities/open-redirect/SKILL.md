@@ -3,6 +3,8 @@ name: open-redirect
 description: "Canonical open-redirect capability: unvalidated redirects, bypass techniques (protocol-relative, userinfo, encoding, CRLF, javascript/data URIs), DOM-based redirects, OAuth redirect_uri token theft -> ATO, phishing chains, server-side redirect -> SSRF, and broken-link hijacking/subdomain takeover. Consolidates 3 sub-skills: exploiting-broken-link-hijacking, hunt-open-redirect, testing-for-open-redirect-vulnerabilities. Use when hunting or validating open-redirect-related vulnerabilities."
 sources: consolidated
 report_count: 28
+can_authorize: false
+execution_allowed: false
 ---
 
 # OPEN-REDIRECT — Canonical Capability

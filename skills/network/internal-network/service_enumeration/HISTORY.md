@@ -672,3 +672,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the scan lists no services on the target and matches the empty baseline, showing service enumeration does not reveal the services.
    - Sources: <https://attack.mitre.org/techniques/T1046/> · <https://nmap.org/docs.html>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 25 (supported 25), FP rules 6, chains 1, state mature
+
+```diff
+--- service_enumeration@current
++++ service_enumeration@new
+@@ -1,6 +1,8 @@
+ ---
+ name: service_enumeration-hunting
+ description: Use when hunting Service Enumeration and Fingerprinting in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

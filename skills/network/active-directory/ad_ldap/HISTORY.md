@@ -1053,3 +1053,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  - A Go authentication routine that does not escape the user name and allows LDAP injection creates an AD LDAP variant where the injected query changes the directory result.  _(merged 1 duplicate row(s))_
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 26 (supported 26), FP rules 6, chains 1, state mature
+
+```diff
+--- ad_ldap@current
++++ ad_ldap@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ad_ldap-hunting
+ description: Use when hunting LDAP as an Attack Surface in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

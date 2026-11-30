@@ -247,8 +247,7 @@ def main() -> int:
     for key in add_plan:
         item = _item(con, key)
         verdict = quality.assess(con, int(item["id"]))
-        store.set_state(con, int(item["id"]), verdict["state"],
-                        verdict["score"], verdict["reasons"])
+        quality.persist(con, verdict)
         after[key] = verdict["state"]
         changed.append((key, before.get(key), verdict["state"],
                         verdict["reasons"]))

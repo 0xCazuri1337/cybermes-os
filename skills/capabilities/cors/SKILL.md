@@ -3,6 +3,8 @@ name: cors
 description: "Canonical CORS capability: origin reflection, null-origin trust, subdomain-regex bypass, preflight (OPTIONS) gating, postMessage origin checks, and CSP bypass techniques. Consolidates 3 sub-skills: hunt-cors, testing-cors-misconfiguration, performing-content-security-policy-bypass. Use when hunting or validating CORS/CSP-related vulnerabilities."
 sources: consolidated
 report_count: 19
+can_authorize: false
+execution_allowed: false
 ---
 
 # CORS — Canonical Capability

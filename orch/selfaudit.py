@@ -119,11 +119,58 @@ def _f_scope_denies(con) -> tuple[bool, str]:
 
 
 def _f_knowledge_gate_alive(con) -> tuple[bool, str]:
-    """The knowledge engine must still gate. If this fails, nothing the
-    orchestrator produces can be trusted as knowledge."""
+    """The knowledge gate must still GATE. If this is broken, nothing the
+    orchestrator produces can be trusted as knowledge.
+
+    This is a LIVENESS smoke check, not a re-gating of the corpus. It runs the
+    real gate (`quality.assess` + `store.set_state`) against ONE active item,
+    which is enough to prove the gate is callable, returns a valid verdict,
+    and can persist it through the exact path `assess_all` uses.
+
+    Why one item, not all: the previous implementation called
+    `quality.assess_all(con)` on every audit. With the per-quote cross-class
+    scans (now indexed by `ix_item_source_quote`) that is O(items x quotes x
+    corpus) and measured ~147s over 2342 items — long enough to blow the 90s
+    eval budget in three suites. Full-corpus re-gating belongs to ingestion;
+    a liveness probe must stay bounded regardless of corpus size.
+
+    Honesty: a broken gate STILL fails this check. `quality.assess` raising,
+    returning a malformed verdict, or `store.set_state` refusing it all
+    propagate and are turned into FAILURE by `_check`. An empty corpus is the
+    one legitimate no-op — there is nothing to gate, which is not the same as
+    a broken gate.
+    """
     from wks import quality
-    counts = quality.assess_all(con)
-    return True, f"gate re-assessed {sum(counts.values())} item(s)"
+    from wks import config as wc
+    from wks import store as wstore
+
+    row = con.execute(
+        "SELECT id FROM item WHERE status='active' ORDER BY id LIMIT 1"
+    ).fetchone()
+    if row is None:
+        return True, "knowledge gate importable; 0 active items to assess"
+
+    item_id = int(row["id"])
+    verdict = quality.assess(con, item_id)
+    # A returned-but-malformed verdict is a broken gate, not a pass. Assert
+    # the shape the gate promises rather than trusting that a call returned.
+    required = ("score", "state", "dims", "reasons", "tags")
+    if any(k not in verdict for k in required):
+        return False, f"gate returned a malformed verdict for item {item_id}"
+    score = float(verdict["score"])
+    if not (-1e-9 <= score <= 1.0 + 1e-9):
+        return False, f"gate score out of range: {score}"
+    if verdict["state"] not in wc.STATES:
+        return False, f"gate state outside vocabulary: {verdict['state']}"
+    if len(verdict["dims"]) != 10:
+        return False, (f"gate returned {len(verdict['dims'])} dimensions, "
+                       f"expected 10")
+    # Exercise the write half too: a gate that can score but cannot record is
+    # broken. persist() is the same write path assess_all and ingest use, and
+    # it is the only path that stores all ten dimensions.
+    quality.persist(con, verdict)
+    return True, (f"gate assessed one item ({item_id}) -> {verdict['state']} "
+                  f"({score:.3f}); verdict persisted")
 
 
 def _f_retrieval_alive(con) -> tuple[bool, str]:

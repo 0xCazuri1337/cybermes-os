@@ -20,6 +20,83 @@ from typing import Any
 from . import config, evalm, pipeline, quality, retrieval, store
 
 
+def _taxonomy_build(check: bool) -> int:
+    """Run the taxonomy generator (write or check) as a module import.
+
+    `tools/taxonomy/taxonomy_write.py` is the owner of the taxonomy tree;
+    importing its `build()` here avoids a second, divergent spelling of the
+    render path. Falls back to a non-zero error code on any exception so the
+    gate can never fail open.
+    """
+    import importlib.util
+    try:
+        script = config.root() / "tools" / "taxonomy" / "taxonomy_write.py"
+        spec = importlib.util.spec_from_file_location("taxonomy_write", script)
+        if spec is None or spec.loader is None:
+            return 2
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return int(mod.build(check))
+    except Exception as e:  # noqa: BLE001
+        print(f"taxonomy build failed: {type(e).__name__}: {e}")
+        return 2
+
+
+def projection_gates(con: sqlite3.Connection) -> dict[str, Any]:
+    """The two drift gates plus stored-status equality. Never raises.
+
+    skills: `wks.project.drift` (skills-sync --check) must be empty.
+    taxonomy: `taxonomy_write --check` must return 0.
+    Mirrors `tools/rerender_gate.sh`; a silent pass here would certify the
+    tree clean while the agent loads yesterday's evidence.
+    """
+    from . import project as _project
+    try:
+        drift = _project.drift(con)
+    except Exception as e:  # noqa: BLE001
+        drift = [{"kind": "render_error", "class_id": "?",
+                  "detail": f"{type(e).__name__}: {e}"}]
+    tax_rc = _taxonomy_build(True)
+    derived = {g["class_id"]: g["state"] for g in quality.gap_report(con)}
+    stored = {r["id"]: r["status"] for r in
+              con.execute("SELECT id, status FROM bug_class")}
+    status_drift = sorted(cid for cid, st in derived.items()
+                          if stored.get(cid) != st)
+    return {
+        "skills_ok": not drift,
+        "skills_problems": len(drift),
+        "taxonomy_ok": tax_rc == 0,
+        "taxonomy_rc": tax_rc,
+        "status_ok": not status_drift,
+        "status_drift": status_drift,
+    }
+
+
+def atomic_rerender(con: sqlite3.Connection) -> dict[str, Any]:
+    """Re-render every derived artifact as ONE unit, then run the gates.
+
+    Bounded per-pass work (`max_items`) is a scheduling heuristic; the cycle
+    still ends with a full refresh so `skills-sync --check` and `taxonomy
+    --check` describe the tree the agent loads, not the classes the budget
+    happened to touch. Order: project refresh -> taxonomy write -> status
+    sync -> gates. Any residual drift is REPORTED via `gates`; the caller
+    decides the exit code.
+    """
+    from . import project as _project
+    refresh = _project.refresh_all(con)
+    tax_write_rc = _taxonomy_build(False)
+    synced = quality.sync_all_class_status(con)
+    gates = projection_gates(con)
+    return {
+        "refresh": {"classes": refresh["classes"],
+                    "changed": refresh["changed"],
+                    "errors": refresh["errors"]},
+        "taxonomy_write_rc": tax_write_rc,
+        "status_synced": synced,
+        "gates": gates,
+    }
+
+
 def run_cycle(con: sqlite3.Connection, *, max_items: int = 5) -> dict[str, Any]:
     started = datetime.now(timezone.utc)
     # Microsecond precision + a collision guard. A second-resolution key meant
@@ -138,6 +215,32 @@ def run_cycle(con: sqlite3.Connection, *, max_items: int = 5) -> dict[str, Any]:
     # 8. retrieval index
     retrieval.rebuild_index(con)
 
+    # 7d. atomic rerender + drift gates. Runs AFTER the bounded passes, so
+    # the tree the agent loads is fully re-rendered as one unit and both
+    # `skills-sync --check` and `taxonomy --check` are verified before the
+    # cycle claims completion. A silent stale projection is the exact failure
+    # these gates exist to prevent: `changed` reporting "nothing" while 65
+    # classes still carry yesterday's skill files.
+    try:
+        _rr = atomic_rerender(con)
+    except Exception as e:  # noqa: BLE001
+        _rr = {"refresh": {"errors": [f"{type(e).__name__}: {e}"]},
+               "gates": {"skills_ok": False, "skills_problems": -1,
+                         "taxonomy_ok": False, "taxonomy_rc": 2,
+                         "status_ok": False, "status_drift": []}}
+    if _rr["refresh"]["errors"]:
+        lines.append(f"- rerender errors: {'; '.join(_rr['refresh']['errors'][:3])}")
+    _gates = _rr["gates"]
+    if _gates["skills_ok"] and _gates["taxonomy_ok"] and _gates["status_ok"]:
+        changes.append("atomic rerender: skills + taxonomy + status gates green")
+    else:
+        lines.append("")
+        lines.append("## Projection gates FAILED (drift)")
+        lines.append(f"- skills problems: {_gates['skills_problems']}")
+        lines.append(f"- taxonomy rc: {_gates['taxonomy_rc']}")
+        if _gates["status_drift"]:
+            lines.append(f"- status drift: {', '.join(_gates['status_drift'][:10])}")
+
     # 9-10. quality checks + evaluation
     m = evalm.metrics(con)
     probe = evalm.retrieval_probe(con)
@@ -176,9 +279,13 @@ def run_cycle(con: sqlite3.Connection, *, max_items: int = 5) -> dict[str, Any]:
     lines.append(f"- not mature: {', '.join(remaining[:25]) or 'none'}")
 
     summary = "\n".join(lines)
+    gates_ok = all(_gates[k] for k in ("skills_ok", "taxonomy_ok", "status_ok"))
     metrics_blob = {"metrics": m, "retrieval_probe": probe,
-                    "changed": changes, "gaps": gaps}
-    store.finish_run(con, run_key, summary, metrics_blob)
+                    "changed": changes, "gaps": gaps,
+                    "projection_gates": _gates,
+                    "rerender": _rr["refresh"]}
+    store.finish_run(con, run_key, summary, metrics_blob,
+                     status="complete" if gates_ok else "failed")
 
     # Machine-readable report (§31)
     out = config.runtime_dir() /  f"{run_key}.json"
@@ -204,7 +311,8 @@ def run_cycle(con: sqlite3.Connection, *, max_items: int = 5) -> dict[str, Any]:
         )
     con.commit()
     return {"run_key": run_key, "summary": summary, "metrics": m,
-            "probe": probe, "changed": changes}
+            "probe": probe, "changed": changes, "gates": _gates,
+            "gates_ok": gates_ok}
 
 
 def main(max_items: int = 5) -> int:
@@ -212,7 +320,7 @@ def main(max_items: int = 5) -> int:
     r = run_cycle(con, max_items=max_items)
     print(r["summary"])
     con.close()
-    return 0
+    return 0 if r.get("gates_ok", True) else 1
 
 
 if __name__ == "__main__":

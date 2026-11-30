@@ -736,6 +736,7 @@ Not yet researched.
 - **owasp.org** (cheatsheet)
   - <https://owasp.org/www-community/attacks/csrf>
 - **portswigger.net** (docs)
+  - <https://portswigger.net/web-security/clickjacking>
   - <https://portswigger.net/web-security/cross-site-scripting/dangling-markup>
   - <https://portswigger.net/web-security/csrf>
   - <https://portswigger.net/web-security/csrf/bypassing-samesite-restrictions>

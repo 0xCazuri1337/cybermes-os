@@ -3,6 +3,8 @@ name: nosqli
 description: "Canonical NoSQL injection capability: MongoDB operator injection ($ne, $gt, $regex, $exists, $in), $where JavaScript injection, URL/parameter injection, blind regex data extraction, CouchDB/Redis/Elasticsearch abuse, and auth bypass. Consolidates 2 sub-skills: exploiting-nosql-injection-vulnerabilities, hunt-nosqli. Use when hunting or validating NoSQLi-related vulnerabilities."
 sources: consolidated
 report_count: 14
+can_authorize: false
+execution_allowed: false
 ---
 
 # NOSQLI — Canonical Capability

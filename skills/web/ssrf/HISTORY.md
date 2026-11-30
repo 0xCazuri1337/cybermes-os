@@ -1044,3 +1044,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Refuted if a filename containing encoded newlines adds no headers to the outbound request because the request line is percent-encoded, or if the metadata endpoint answers identically regardless of the injected headers.
    - Sources: <https://datatracker.ietf.org/doc/html/rfc9110> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/ssrf-server-side-request-forgery/README.md>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 62 (supported 62), FP rules 21, chains 2, state mature
+
+```diff
+--- ssrf@current
++++ ssrf@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ssrf-hunting
+ description: Use when hunting Server-Side Request Forgery in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

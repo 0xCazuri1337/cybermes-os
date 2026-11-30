@@ -801,3 +801,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (race.fp.verify_concurrency_reached_origin) states the full boundary.
    - Sources: <https://cwe.mitre.org/data/definitions/367.html> · <https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/> · <https://portswigger.net/web-security/race-conditions>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 32 (supported 32), FP rules 5, chains 2, state mature
+
+```diff
+--- race@current
++++ race@new
+@@ -1,6 +1,8 @@
+ ---
+ name: race-hunting
+ description: Use when hunting Race Conditions / TOCTOU in a business target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

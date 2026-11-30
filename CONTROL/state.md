@@ -51,6 +51,14 @@ provenance-integrity work added `eval/test_p2_provenance_integrity.py`
 (8 tests, 40 checks); the compliance matrix for it is in "Compliance
 matrix — provenance integrity" below.
 
+MEASURED 2026-11-05 (correction, LaneC forensics): the 65/65 claim above is
+stale, not fabricated. `ea62891` had 65 files + `eval/run_all.py` (discovery
+glob); commit `3328b50` tree-sync deleted `run_all.py` and 51 suites; current
+`eval/` holds **14** files on disk (59 repo-wide including skills tests).
+Orch-side suites (`orchestrator/scheduler/executor/isolation/ownership`) are
+uncovered until restored-or-retired. Live suite count is the disk glob, not
+this historical snapshot.
+
 | Suite | Checks | Covers |
 |---|---|---|
 | SPINE | 59 | store/dag/scope/validation |

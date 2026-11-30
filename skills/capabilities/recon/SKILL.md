@@ -2,6 +2,8 @@
 name: recon
 description: "Canonical recon capability consolidating 29 sub-skills across attack-surface, OSINT, scope-triage, secrets, and subdomain discovery. Use when hunting or validating reconnaissance, asset discovery, OSINT, subdomain enumeration, source/secret leaks, and attack-surface mapping."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # RECON — Canonical Capability

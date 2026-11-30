@@ -12,6 +12,8 @@ human approver. VERSIONED_UPDATE writes skill_version_ledger and guards the
 from __future__ import annotations
 import hashlib, json, sqlite3
 from pathlib import Path
+
+from wks import config as _wks_config
 from typing import Any, Callable
 from .store import ensure_schema, now, stable_id, cap_count
 
@@ -116,7 +118,7 @@ def advance(con, mat_id: str, to_stage: str, *, evidence: dict | None = None,
         # version before = sha of skill file if exists
         before_hash = None
         p = Path(skill_ref) if skill_ref and not str(skill_ref).startswith(("http",)) else None
-        root = Path("C:/Users/Administrator/.hermes/cyber")
+        root = _wks_config.root()
         cand = p if (p and p.is_absolute()) else (root / str(skill_ref) if skill_ref else None)
         if cand and cand.exists():
             before_hash = hashlib.sha256(cand.read_bytes()).hexdigest()[:16]
@@ -134,10 +136,32 @@ def create_promotion_request(con, mat_id: str, *, skill_ref=None, version_after_
     if rec["stage"] != "SKILL_UPDATE_PROPOSAL":
         return {"ok": False, "error": f"promotion request requires SKILL_UPDATE_PROPOSAL, currently {rec['stage']}"}
     pid = stable_id("PROM", mat_id)
-    con.execute("INSERT OR REPLACE INTO promotion_request(id,maturation_id,skill_ref,stage,approval_status,version_after_proposed,baseline_cap_before,created_at) VALUES (?,?,?,?,?,?,?,?)",
-                (pid, mat_id, skill_ref or rec.get("skill_ref"), "SKILL_UPDATE_PROPOSAL", "PENDING", version_after_proposed, rec.get("baseline_cap_count"), now()))
+    # A decided request is an audit record: INSERT OR REPLACE used to reset an
+    # APPROVED request to PENDING and wipe approved_by/decided_at on a repeat
+    # run. Refuse to touch a decided request, and update only the proposal
+    # fields while it is still pending.
+    existing = con.execute(
+        "SELECT approval_status, created_at FROM promotion_request WHERE id=?",
+        (pid,)).fetchone()
+    if existing is not None and existing["approval_status"] != "PENDING":
+        return {"ok": False, "id": pid,
+                "error": f"promotion request already {existing['approval_status']}; "
+                         "a decided request is immutable",
+                "approval_status": existing["approval_status"]}
+    con.execute(
+        """INSERT INTO promotion_request(id,maturation_id,skill_ref,stage,
+              approval_status,version_after_proposed,baseline_cap_before,created_at)
+           VALUES (?,?,?,?,'PENDING',?,?,?)
+           ON CONFLICT(id) DO UPDATE SET
+              skill_ref=excluded.skill_ref, stage=excluded.stage,
+              version_after_proposed=excluded.version_after_proposed,
+              baseline_cap_before=excluded.baseline_cap_before""",
+        (pid, mat_id, skill_ref or rec.get("skill_ref"), "SKILL_UPDATE_PROPOSAL",
+         version_after_proposed, rec.get("baseline_cap_count"),
+         (existing["created_at"] if existing is not None else now())))
     con.commit()
-    return {"ok": True, "id": pid, "approval_status": "PENDING", "maturation_id": mat_id}
+    return {"ok": True, "id": pid, "approval_status": "PENDING",
+            "maturation_id": mat_id}
 
 def ledger_for(con, mat_id: str):
     ensure_schema(con)

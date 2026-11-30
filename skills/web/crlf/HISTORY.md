@@ -932,3 +932,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  User input reaches a header or line boundary the protocol treats as a delimiter.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 29 (supported 29), FP rules 8, chains 1, state mature
+
+```diff
+--- crlf@current
++++ crlf@new
+@@ -1,6 +1,8 @@
+ ---
+ name: crlf-hunting
+ description: Use when hunting CRLF / Header Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

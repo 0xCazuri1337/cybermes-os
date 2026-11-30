@@ -44,7 +44,7 @@ def _sandbox_con():
 class PlannerCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.planner = LoadPlanner()
+        cls.planner = LoadPlanner(ROOT)
 
 
 # ---------------------------------------------------------------- routing
@@ -147,7 +147,7 @@ def _task(subtasks, tid="task"):
 
 class TestDelegation(unittest.TestCase):
     def test_11_parallel_disjoint(self):
-        planner = DelegationPlanner()
+        planner = DelegationPlanner(ROOT)
         task = _task([
             {"id": "a", "objective": "SQLi test", "class_ids": ["sqli"],
              "keywords": ["sql"], "conflict_risk": "low", "mutates_target": False,
@@ -168,7 +168,7 @@ class TestDelegation(unittest.TestCase):
         self.assertEqual(r.duplicates_prevented, 1)
 
     def test_13_contradictory_high_risk(self):
-        planner = DelegationPlanner()
+        planner = DelegationPlanner(ROOT)
         task = _task([
             {"id": "a", "objective": "exploit", "class_ids": ["sqli"],
              "keywords": ["sql"], "conflict_risk": "high", "mutates_target": False,
@@ -181,7 +181,7 @@ class TestDelegation(unittest.TestCase):
         self.assertEqual(plan["mode"], "sequential")
 
     def test_14_single(self):
-        planner = DelegationPlanner()
+        planner = DelegationPlanner(ROOT)
         task = _task([
             {"id": "a", "objective": "SQLi test", "class_ids": ["sqli"],
              "keywords": ["sql"], "conflict_risk": "low", "mutates_target": False,

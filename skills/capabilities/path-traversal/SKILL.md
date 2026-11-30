@@ -3,6 +3,8 @@ name: path-traversal
 description: "Canonical path-traversal capability: LFI/RFI, directory traversal read/write/delete, PHP filter-chain RCE, php:// / data:// / zip:// / phar:// wrappers, log/session/upload poisoning, Apache CVE-2021-41773/42013, PHP-CGI CVE-2024-4577, Zip Slip, ImageMagick coder sinks. Consolidates 2 sub-skills: hunt-lfi, performing-directory-traversal-testing. Use when hunting or validating path-traversal-related vulnerabilities."
 sources: hackerone_public, synacktiv_research, portswigger_research
 report_count: 24
+can_authorize: false
+execution_allowed: false
 ---
 
 # PATH-TRAVERSAL — Canonical Capability

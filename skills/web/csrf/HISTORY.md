@@ -971,3 +971,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** The state-changing endpoint requires a secret, unpredictable CSRF token per session, issues a custom request header the attacker cannot set cross-origin, verifies Origin or Referer against its own domain, or the session cookie is set with SameSite=Strict and no sibling-subdomain bypass is available.
    - Sources: <https://cwe.mitre.org/data/definitions/352.html> · <https://portswigger.net/web-security/csrf>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 45 (supported 45), FP rules 12, chains 1, state mature
+
+```diff
+--- csrf@current
++++ csrf@new
+@@ -1,6 +1,8 @@
+ ---
+ name: csrf-hunting
+ description: Use when hunting Cross-Site Request Forgery in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

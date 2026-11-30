@@ -1083,3 +1083,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (smuggling.fp_rule.a_400_on_a_conflicting_te_cl_request_is_the_spec_mandated_outcome_not_a_failed_attack) states the full boundary.
    - Sources: <https://portswigger.net/web-security/request-smuggling> · <https://tomcat.apache.org/tomcat-9.0-doc/config/http.html> · <https://www.rfc-editor.org/rfc/rfc9112.html>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 33 (supported 33), FP rules 11, chains 1, state mature
+
+```diff
+--- smuggling@current
++++ smuggling@new
+@@ -1,6 +1,8 @@
+ ---
+ name: smuggling-hunting
+ description: Use when hunting Request Smuggling / HTTP Desync in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

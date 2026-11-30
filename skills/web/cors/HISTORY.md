@@ -1061,3 +1061,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** The claim is false if the evidence set includes two independent observations: the raw OPTIONS exchange itself plus a browser-side trace (DevTools network panel or HAR) showing the subsequent cross-origin request either issuing a fresh preflight or reusing a cached one, which establishes what the user agent actually did rather than what the server would have answered.
    - Sources: <https://expressjs.com/en/resources/middleware/cors.html> · <https://fetch.spec.whatwg.org/>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 49 (supported 49), FP rules 11, chains 1, state mature
+
+```diff
+--- cors@current
++++ cors@new
+@@ -1,6 +1,8 @@
+ ---
+ name: cors-hunting
+ description: Use when hunting CORS Misconfiguration in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

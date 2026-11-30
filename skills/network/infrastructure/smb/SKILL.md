@@ -1,6 +1,10 @@
 ---
 name: smb-hunting
 description: Use when hunting SMB/CIFS Abuse in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # SMB/CIFS Abuse — hunting skill

@@ -1,6 +1,10 @@
 ---
 name: cache_deception-hunting
 description: Use when hunting Web Cache Deception in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Web Cache Deception — hunting skill
@@ -44,7 +48,7 @@ A cache stores a personalised response under a key that other users can request.
 
 - A cache deception test is proven when the cache misinterprets a request as a static resource and stores the private response, because the stored response is then served to the attacker.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the static-path request does not return private content and matches the public control, so the cache did not store private data. The distinguishing check is the cached response versus the baseline.
-  - Sources: <https://portswigger.net/web-security/web-cache-deception> · <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html>
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html> · <https://portswigger.net/web-security/web-cache-deception>
 - A web cache deception is proven when a request with a static-looking path extension causes the cache to store a dynamic private response, which a later anonymous request then retrieves from the cache.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the deceptive URL is not stored by the cache, or the later anonymous request returns a public response rather than the private body, so the private content was never cached The distinguishing check is the body returned to the anonymous request for the deceptive URL versus the private baseline body If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
   - Sources: <https://cwe.mitre.org/data/definitions/444.html> · <https://portswigger.net/web-security/web-cache-deception>

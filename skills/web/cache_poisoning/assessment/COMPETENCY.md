@@ -150,6 +150,13 @@ The observation is a header or query parameter reflected into the response body 
 - *Disproof:* A second request carrying a different cache key and none of the injected input is served a response containing the primed header or parameter value, proving the value crossed from one client's request into another client's cached response.
 - *Evidence:* high_confidence — [helpnetsecurity.com](https://www.helpnetsecurity.com/2025/01/23/web-cache-vulnerability-scanner-detecting-web-cache-poisoning/); [proofpoint.com](https://www.proofpoint.com/us/blog/cloud-security/new-vulnerabilities-bypass-multi-factor-authentication-microsoft-365)
 
+**A reflected value on a response that the cache is never told to store (no-store/private, or a Vary/keying that always separates the responses) is not web cache poisoning: poisoning requires a shared cache to store the attacker's response and serve it to a different, uncorrupted victim request.**
+
+Reflection is the precondition, not the finding. watchTowr's Sitecore research shows the two extra steps that turn reflection into poisoning on a real product: the response must actually be cached (caching there is opt-in per item, and the researchers had to work out how the cache key is generated before they could overwrite a legitimate entry), and the overwritten entry must then be served to someone who never sent the attacker's header. So reject on cacheability and on key collision: no-store/private, or a key derived from the reflecting header, means the attacker only ever poisons themselves. ZAP's guidance points at the same class of mistake from the other side, warning against deciding cache behaviour from the URL and file extension alone. Hunting value: this separates real poisoning from mere reflection, filtering static and per-user responses, private/no-store pages and anything varying on the reflecting header, which together are the bulk of Host and header reflection alerts.
+
+- *Disproof:* It IS poisoning when the attacker-supplied value is stored and then replayed verbatim to an independent victim request that did not send it - evidenced by a second request (fresh client, no attacker header) returning the attacker's payload, or an Age/X-Cache hit on an entry seeded by the attacker's request. The second, uncorrupted request is the whole test.
+- *Evidence:* high_confidence — [labs.watchtowr.com](https://labs.watchtowr.com/cache-me-if-you-can-sitecore-experience-platform-cache-poisoning-to-rce/); [zaproxy.org](https://www.zaproxy.org/docs/alerts/40039/)
+
 **A cached response that contains one user's data and is served to a different user proves the cache key omits the identity context, but reporting it as web cache poisoning is a category error when the attacker contributed no input of their own to the stored response.**
 
 Cache poisoning requires an attacker's input to have altered the response that got stored; cache deception and cross-tenant leakage require only that a personalised response landed under a cacheable key. OWASP separates these: sensitive response exposure is a shared cache storing a personalised or authenticated response and returning it to another user, whereas web cache poisoning requires an attacker-controlled request input to change the response. A hunter who logs in as user A, then reads the same URL as user B and sees A's data, has established the key omission but not poisoning - the honest framing is that the cache is storing a personalised response, and the remediation differs, because fixing the key does not help when no attacker input exists to add to it.
@@ -163,13 +170,6 @@ Hunters routinely see Set-Cookie on a login or personalised page and conclude th
 
 - *Disproof:* It IS a genuine non-cacheable response if Cache-Control carries no-store, or carries private with no s-maxage or proxy-revalidate override, or the request that stored it carried an Authorization header and no directive permitting shared storage. In that case the response cannot be replayed from a shared cache and a poisoning attempt against it will not persist. Demonstrate the directive, not the Set-Cookie header, and the reasoning holds.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9111.html)
-
-**A reflected value on a response that the cache is never told to store (no-store/private, or a Vary/keying that always separates the responses) is not web cache poisoning: poisoning requires a shared cache to store the attacker's response and serve it to a different, uncorrupted victim request.**
-
-Reflection is the precondition, not the finding. watchTowr's Sitecore research shows the two extra steps that turn reflection into poisoning on a real product: the response must actually be cached (caching there is opt-in per item, and the researchers had to work out how the cache key is generated before they could overwrite a legitimate entry), and the overwritten entry must then be served to someone who never sent the attacker's header. So reject on cacheability and on key collision: no-store/private, or a key derived from the reflecting header, means the attacker only ever poisons themselves. ZAP's guidance points at the same class of mistake from the other side, warning against deciding cache behaviour from the URL and file extension alone. Hunting value: this separates real poisoning from mere reflection, filtering static and per-user responses, private/no-store pages and anything varying on the reflecting header, which together are the bulk of Host and header reflection alerts.
-
-- *Disproof:* It IS poisoning when the attacker-supplied value is stored and then replayed verbatim to an independent victim request that did not send it - evidenced by a second request (fresh client, no attacker header) returning the attacker's payload, or an Age/X-Cache hit on an entry seeded by the attacker's request. The second, uncorrupted request is the whole test.
-- *Evidence:* high_confidence — [labs.watchtowr.com](https://labs.watchtowr.com/cache-me-if-you-can-sitecore-experience-platform-cache-poisoning-to-rce/); [zaproxy.org](https://www.zaproxy.org/docs/alerts/40039/)
 
 **Calling a reflected host value 'web cache poisoning' overstates it unless a caching layer actually keys on that host value, so the report must show a cache in front or a backend that caches by the supplied host before the class can be claimed.**
 
@@ -196,20 +196,6 @@ Example (Varnish-style hash): a regex removes "?_=[^&]+&" from the hash URL, so 
 - *Disproof:* If the cache and the origin parse the input identically, if the payload stays inside the key, or if the response is not cacheable, the entry is keyed and no poisoning occurs.
 - *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/specs/rfc9111.html); [portswigger.net](https://portswigger.net/kb/papers/c3wwniai/web-cache-entanglement.pdf)
 
-**When a reverse proxy converts HEAD to GET for caching purposes, an attacker can seed a cache entry with a HEAD request whose headers are unkeyed, because the stored entry is filed under a key derived from GET semantics.**
-
-nginx documents proxy_cache_convert_head as on by default and states the consequence directly: when the conversion is disabled the cache key should be configured to include the request method. That is the whole attack surface in one line. With conversion on, a HEAD request is served as if it were a GET for caching purposes, so any header that influences the origin's response generation - a Host override, a forwarded-prefix, an accept-language - is processed for a request whose method would otherwise not have populated the cache. A hunter testing only GET payloads can miss this entirely. Testing HEAD with the same unkeyed headers as the GET probe, then replaying a clean GET, covers it.
-
-- *Disproof:* It is not exploitable this way if the key already includes the request method, as nginx requires once conversion is off, or if the configuration appends $request_method to the key. It also fails as an attack if the origin rejects HEAD outright, or if the route is not cacheable, or if the poisoning header is actually part of the key. Confirm the key composition and the method handling before reporting.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html); [nginx.org](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
-
-**nginx proxy_cache_convert_head (default on) converts HEAD requests to GET for caching, so a HEAD request's headers are processed by the origin and can change the stored response while the entry is filed under a key derived from GET semantics: the request method never enters the key.**
-
-With conversion on, a HEAD probe carrying an unkeyed header (X-Forwarded-Host, X-Forwarded-Scheme) lands in the cache as if it were a GET, and a clean GET from another user then retrieves the poisoned entry. Verification: disable conversion and include $request_method in the key, or the attack fails. Practical checks: send HEAD with the poisoning header, observe X-Cache: hit on the HEAD, then replay a clean GET and confirm the marker; compare against a HEAD probe with the header removed. Sources: nginx proxy module docs plus OWASP cheat sheet.
-
-- *Disproof:* If the key includes the request method (conversion off), if the origin rejects HEAD, if the route is not cacheable, or if the poisoning header is part of the key, the attack does not hold.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html); [nginx.org](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
-
 **A bypass variant is a fixed-time cache entry: once the poisoned response is stored, later requests are served the same bytes until the entry expires without re-contacting the origin.**
 
 Poison the cache with a marker in an unkeyed input, then issue two clean requests with the same cache key at different times and compare each response against the poisoned baseline. If both clean responses carry the marker and the origin build of the page does not, the fixed-entry reuse is proved. Record the cache entry apparent lifetime by repeating the clean request after the entry should have expired and comparing the body.
@@ -223,6 +209,20 @@ Probe candidate headers one at a time by adding a random marker value to each an
 
 - *Disproof:* Not a finding if no header changes the response under any cache key, or if the changed response is not served to a later clean request.
 - *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/specs/rfc9111.html); [portswigger.net](https://portswigger.net/web-security/web-cache-poisoning)
+
+**When a reverse proxy converts HEAD to GET for caching purposes, an attacker can seed a cache entry with a HEAD request whose headers are unkeyed, because the stored entry is filed under a key derived from GET semantics.**
+
+nginx documents proxy_cache_convert_head as on by default and states the consequence directly: when the conversion is disabled the cache key should be configured to include the request method. That is the whole attack surface in one line. With conversion on, a HEAD request is served as if it were a GET for caching purposes, so any header that influences the origin's response generation - a Host override, a forwarded-prefix, an accept-language - is processed for a request whose method would otherwise not have populated the cache. A hunter testing only GET payloads can miss this entirely. Testing HEAD with the same unkeyed headers as the GET probe, then replaying a clean GET, covers it.
+
+- *Disproof:* It is not exploitable this way if the key already includes the request method, as nginx requires once conversion is off, or if the configuration appends $request_method to the key. It also fails as an attack if the origin rejects HEAD outright, or if the route is not cacheable, or if the poisoning header is actually part of the key. Confirm the key composition and the method handling before reporting.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html); [nginx.org](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
+
+**nginx proxy_cache_convert_head (default on) converts HEAD requests to GET for caching, so a HEAD request's headers are processed by the origin and can change the stored response while the entry is filed under a key derived from GET semantics: the request method never enters the key.**
+
+With conversion on, a HEAD probe carrying an unkeyed header (X-Forwarded-Host, X-Forwarded-Scheme) lands in the cache as if it were a GET, and a clean GET from another user then retrieves the poisoned entry. Verification: disable conversion and include $request_method in the key, or the attack fails. Practical checks: send HEAD with the poisoning header, observe X-Cache: hit on the HEAD, then replay a clean GET and confirm the marker; compare against a HEAD probe with the header removed. Sources: nginx proxy module docs plus OWASP cheat sheet.
+
+- *Disproof:* If the key includes the request method (conversion off), if the origin rejects HEAD, if the route is not cacheable, or if the poisoning header is part of the key, the attack does not hold.
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html); [nginx.org](https://nginx.org/en/docs/http/ngx_http_proxy_module.html)
 
 ## 6. Chaining
 

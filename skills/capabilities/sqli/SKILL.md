@@ -3,6 +3,8 @@ name: sqli
 description: "Canonical SQL injection (SQLi) capability: error-, union-, blind boolean-, time-based-, stacked-query-, second-order-, ORM/raw-fragment-, and NoSQL-adjacent SQLi across MySQL, PostgreSQL, MSSQL, Oracle, SQLite, BigQuery. Covers detection, fingerprinting, exploitation, sqlmap automation, WAF bypass, and reporting. Consolidates 4 sub-skills: exploiting-sql-injection-vulnerabilities, exploiting-sql-injection-with-sqlmap, hunt-sqli, performing-second-order-sql-injection. Use when hunting or validating SQLi-related vulnerabilities."
 sources: github, hackerone_public, portswigger_research, owasp_wstg
 report_count: 29
+can_authorize: false
+execution_allowed: false
 ---
 
 # SQLI — Canonical Capability

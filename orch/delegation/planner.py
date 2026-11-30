@@ -33,8 +33,11 @@ import time
 from pathlib import Path
 
 from orch.loadplan.planner import LoadPlanner
+from wks import config as _wks_config
 
-ROOT = Path("C:/Users/Administrator/.hermes/cyber")
+
+def _root() -> Path:
+    return _wks_config.root()
 
 OVERLAP_PARALLEL_MAX = 0.30
 
@@ -73,8 +76,8 @@ def _manifest_paths(manifest: dict | None) -> set:
 
 
 class DelegationPlanner:
-    def __init__(self, root: Path = ROOT):
-        self.root = Path(root)
+    def __init__(self, root: Path | None = None):
+        self.root = Path(root or _root())
         self.loads = LoadPlanner(self.root)
 
     def manifests_for(self, subtasks: list[dict], budget_tokens: int = 80000):

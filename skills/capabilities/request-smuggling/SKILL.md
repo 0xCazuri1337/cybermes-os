@@ -3,6 +3,8 @@ name: request-smuggling
 description: "Canonical request-smuggling capability: HTTP request smuggling (CL.TE, TE.CL, TE.TE, H2.CL, H2.TE desync) and HTTP Parameter Pollution (HPP) for WAF/validation bypass. Consolidates 3 sub-skills: exploiting-http-request-smuggling, hunt-http-smuggling, performing-http-parameter-pollution-attack. Use when hunting or validating request-smuggling/HPP vulnerabilities."
 sources: consolidated
 report_count: 12
+can_authorize: false
+execution_allowed: false
 ---
 
 # REQUEST-SMUGGLING — Canonical Capability

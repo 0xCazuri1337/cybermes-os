@@ -1449,3 +1449,37 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  ## Variants
  
 ```
+
+## 2026-11-05 19:41 — 11 diff lines
+- items: 105 (supported 105), FP rules 28, chains 1, state mature
+
+```diff
+--- xss@current
++++ xss@new
+@@ -251,7 +251,7 @@
+   - Sources: <https://cwe.mitre.org/data/definitions/79.html> · <https://portswigger.net/web-security/cross-site-scripting/reflected>
+ - User input echoed verbatim into a response served with Content-Type: application/json, text/plain, or application/octet-stream is not reflected XSS unless the browser can be made to parse that response as HTML: XSS requires the payload to reach an HTML or script execution context, not merely to be reflected.  _(merged 1 duplicate row(s))_
+   - **Disproof:** It IS XSS if the same parameter also lands in an HTML response, if the Content-Type is absent or set to a sniffable value so a browser renders it as HTML, or if the API output is later written into the DOM through an unsafe sink (innerHTML, document.write, eval). Test the sink path, not the echo.
+-  - Sources: <https://www.zaproxy.org/docs/alerts/200002-1/> · <https://www.sonarsource.com/blog/mxss-the-vulnerability-hiding-in-your-code/>
++  - Sources: <https://www.sonarsource.com/blog/mxss-the-vulnerability-hiding-in-your-code/> · <https://www.zaproxy.org/docs/alerts/200002-1/>
+ 
+ ## Evidence requirements
+ 
+```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 105 (supported 105), FP rules 28, chains 1, state mature
+
+```diff
+--- xss@current
++++ xss@new
+@@ -1,6 +1,8 @@
+ ---
+ name: xss-hunting
+ description: Use when hunting Cross-Site Scripting in a client target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

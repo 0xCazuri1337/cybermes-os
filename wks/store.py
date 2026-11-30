@@ -6,6 +6,7 @@ quality.py so there is exactly one gate to audit.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 from datetime import datetime, timezone
@@ -351,7 +352,7 @@ def upsert_class(
     owasp: str | None = None,
     aliases: Iterable[str] | None = None,
     summary: str | None = None,
-    status: str = "planned",
+    status: str | None = None,
     methodology: str | None = None,
     skill_path: str | None = None,
 ) -> None:
@@ -372,6 +373,14 @@ def upsert_class(
     classes carried `["[", "]"]` and the architecture auditor reported
     "class resolves to domains" with no obvious cause.
     """
+    # An omitted status must preserve the stored value on update, not reset
+    # it to the seed default: `status=planned` on every partial update was
+    # the mechanism that kept derived-mature classes stored `planned`
+    # (67/70). Only a brand-new class defaults to `planned`.
+    if status is None:
+        _existing = con.execute("SELECT status FROM bug_class WHERE id=?",
+                                (class_id,)).fetchone()
+        status = _existing["status"] if _existing is not None else "planned"
     if isinstance(aliases, str):
         alias_list = [aliases] if aliases.strip() else []
     elif aliases is None:
@@ -391,8 +400,7 @@ def upsert_class(
                aliases=COALESCE(excluded.aliases, bug_class.aliases),
                summary=COALESCE(excluded.summary, bug_class.summary),
                methodology=COALESCE(excluded.methodology, bug_class.methodology),
-               skill_path=COALESCE(excluded.skill_path, bug_class.skill_path),
-               status=excluded.status,
+               status=COALESCE(excluded.status, bug_class.status),
                last_reviewed=excluded.last_reviewed""",
         (class_id, name, surface, cwe, owasp,
          json.dumps(alias_list) if alias_list is not None else None,
@@ -570,15 +578,70 @@ def item_evidence(con: sqlite3.Connection, item_id: int) -> list[sqlite3.Row]:
 @_ownership.as_owner(_ownership.WKS)
 def set_state(
     con: sqlite3.Connection, item_id: int, state: str,
-    score: float, reasons: list[str],
+    score: float, reasons: list[str], *,
+    dims: dict[str, float] | None = None,
+    dims_state: str | None = None,
+    provenance: str | None = None,
+    assessed_at: str | None = None,
 ) -> None:
+    """Record a gate verdict, INCLUDING the ten dimensions when supplied.
+
+    The five positional arguments are unchanged, so every existing caller
+    (tests, migrations, one-off repairs) keeps working. A caller that passes
+    `dims` gets the complete vector persisted and the row marked COMPUTED;
+    a caller that does not is recorded as UNCOMPUTED unless that row already
+    held a computed vector, which is preserved. This is the missing-vs-zero
+    distinction: a historical 0.0 is never upgraded into an assessment.
+
+    `assessed_at` and `dims_provenance` let the assessment be reproduced:
+    `quality.verify_persistence` re-runs the gate at the recorded timestamp
+    and compares the stored vector against the freshly computed one.
+    """
     if state not in config.STATES:
         raise ValueError(f"unknown state {state!r}")
+    cols = {r[1] for r in con.execute("PRAGMA table_info(quality)")}
+    assignments = ["validation_state=?", "score=?", "gate_reasons=?", "assessed_at=?"]
+    params: list[Any] = [state, round(float(score), 4), json.dumps(reasons),
+                         assessed_at or now()]
+
+    if dims is not None:
+        expected = set(config.QUALITY_WEIGHTS)
+        if set(dims) != expected:
+            raise ValueError(
+                "quality dimensions must be exactly the ten configured keys; "
+                f"missing={sorted(expected - set(dims))} "
+                f"extra={sorted(set(dims) - expected)}")
+        for key, value in dims.items():
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise ValueError(f"dimension {key} is not numeric: {value!r}")
+            if not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0:
+                raise ValueError(f"dimension {key} outside 0..1: {value!r}")
+        if dims_state not in (None, "COMPUTED"):
+            raise ValueError("dims supplied with a non-COMPUTED dims_state")
+        if "dims_state" in cols:
+            assignments.append("dims_state=?")
+            params.append("COMPUTED")
+        if "dims_provenance" in cols:
+            assignments.append("dims_provenance=?")
+            params.append(provenance or "wks.quality.assess")
+        for key in config.QUALITY_WEIGHTS:
+            assignments.append(f"{key}=?")
+            params.append(float(dims[key]))
+        # A vector and a score that disagree is one of the two values being
+        # invented. Refuse to store it; the gate is the only score authority.
+        recomputed = sum(dims[k] * w for k, w in config.QUALITY_WEIGHTS.items())
+        if abs(recomputed - float(score)) > 1e-3:
+            raise ValueError(
+                f"score {score} disagrees with the weighted dimension vector "
+                f"{recomputed:.6f}")
+    elif "dims_state" in cols:
+        # Legacy five-argument callers do not erase an existing assessment.
+        assignments.append(
+            "dims_state=CASE WHEN dims_state='COMPUTED' THEN dims_state "
+            "ELSE 'UNCOMPUTED' END")
+    params.append(item_id)
     con.execute(
-        """UPDATE quality SET validation_state=?, score=?, gate_reasons=?, assessed_at=?
-           WHERE item_id=?""",
-        (state, round(score, 4), json.dumps(reasons), now(), item_id),
-    )
+        f"UPDATE quality SET {', '.join(assignments)} WHERE item_id=?", params)
 
 
 # --------------------------------------------------------------------------

@@ -43,10 +43,17 @@ def sandbox() -> Path:
     # DB family, then materialise a consistent, self-contained wks.db with
     # sqlite's online backup API from a read-only source connection. Reading
     # the source read-only also avoids creating sidecars in the canonical db/.
-    shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns(
-        "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
-        "*.db", "*.db-wal", "*.db-shm", "*.db-journal", "wks.db.*",
-        "*.db.bak"))
+    # Copy ONLY the code+schema the sandbox imports. The old whole-tree copy
+    # walked .git, backups/, reports/ and research/ (thousands of files) and
+    # grew past 280s as those trees grew — a test-harness hang that looked
+    # like a scheduler hang. The DB is materialised separately below.
+    for name in ("wks", "orch", "learning_engine", "db"):
+        src_dir = ROOT / name
+        if src_dir.is_dir():
+            shutil.copytree(src_dir, dest / name, ignore=shutil.ignore_patterns(
+                "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
+                "*.db", "*.db-wal", "*.db-shm", "*.db-journal", "wks.db.*",
+                "*.db.bak"))
     (dest / "db").mkdir(parents=True, exist_ok=True)
     source = (ROOT / "db" / "wks.db").resolve()
     src = sqlite3.connect(source.as_uri() + "?mode=ro", uri=True)

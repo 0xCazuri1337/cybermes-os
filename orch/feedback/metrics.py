@@ -4,6 +4,7 @@ from __future__ import annotations
 import json, sqlite3
 from pathlib import Path
 from .store import ensure_schema
+from wks import config as _wks_config
 
 def _safe(fn, default=None):
     try: return fn()
@@ -35,7 +36,7 @@ def compute_metrics(con, dataset: str | None = None) -> dict:
         "applied": con.execute("SELECT COUNT(*) c FROM hunt_skill_resolution WHERE applied=1").fetchone()["c"],
     })
     # loadplan telemetry
-    tel_path = Path("C:/Users/Administrator/.hermes/cyber/reports/unified_hunting_architecture/telemetry/load_telemetry.jsonl")
+    tel_path = _wks_config.root() / "reports/unified_hunting_architecture/telemetry/load_telemetry.jsonl"
     load_stats = {"measured": False, "records": 0}
     if tel_path.exists():
         recs = [json.loads(l) for l in tel_path.read_text(encoding="utf-8").splitlines() if l.strip()]

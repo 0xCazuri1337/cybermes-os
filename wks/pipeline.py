@@ -418,7 +418,10 @@ def ingest_claim(
                           locator=s.get("locator"))
     con.commit()
     verdict = quality.assess(con, item_id)
-    store.set_state(con, item_id, verdict["state"], verdict["score"], verdict["reasons"])
+    quality.persist(con, verdict)
+    # The gate verdict changes the derived maturity state; keep the stored
+    # `status` copy in sync on the same path the evidence was ingested.
+    quality.sync_class_status(con, class_id)
     con.commit()
     verdict["injection_findings"] = findings
     return verdict

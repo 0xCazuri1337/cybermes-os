@@ -1062,3 +1062,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  The persistent channel inherits origin, authorisation and message-validation weaknesses of its upgrade request.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 31 (supported 31), FP rules 12, chains 1, state mature
+
+```diff
+--- websocket@current
++++ websocket@new
+@@ -1,6 +1,8 @@
+ ---
+ name: websocket-hunting
+ description: Use when hunting WebSocket Weaknesses in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

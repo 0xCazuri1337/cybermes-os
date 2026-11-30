@@ -1334,3 +1334,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  ## Rejected before you report
  
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 68 (supported 68), FP rules 8, chains 1, state mature
+
+```diff
+--- path_traversal@current
++++ path_traversal@new
+@@ -1,6 +1,8 @@
+ ---
+ name: path_traversal-hunting
+ description: Use when hunting Path Traversal / File Inclusion in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

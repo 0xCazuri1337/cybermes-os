@@ -129,8 +129,7 @@ def main(argv: list[str] | None = None) -> int:
                               quote=source["quote"])
         con.commit()
         verdict = quality.assess(con, int(row["id"]))
-        store.set_state(con, int(row["id"]), verdict["state"],
-                        verdict["score"], verdict["reasons"])
+        quality.persist(con, verdict)
         con.commit()
         result["status"] = "applied"
         result["validation_state"] = verdict["state"]

@@ -2,6 +2,8 @@
 name: html-injection
 description: "Canonical html-injection capability consolidating 1 sub-skill: hunt-html-injection. Use when hunting or validating HTML injection vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # HTML-INJECTION — Canonical Capability

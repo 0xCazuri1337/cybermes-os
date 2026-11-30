@@ -757,3 +757,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  ## Variants
  
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 40 (supported 40), FP rules 7, chains 1, state mature
+
+```diff
+--- windows_privesc_token@current
++++ windows_privesc_token@new
+@@ -1,6 +1,8 @@
+ ---
+ name: windows_privesc_token-hunting
+ description: Use when hunting Windows Privilege Escalation via Token Manipulation in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

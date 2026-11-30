@@ -409,8 +409,7 @@ def _link_lesson(con: sqlite3.Connection, finding_key: str, lesson_key: str,
             "INSERT INTO finding_lesson(finding_key,lesson_key,outcome,"
             "recorded_at) VALUES (?,?,?,?) "
             "ON CONFLICT(finding_key) DO UPDATE SET "
-            "lesson_key=excluded.lesson_key, outcome=excluded.outcome, "
-            "recorded_at=excluded.recorded_at",
+            "lesson_key=excluded.lesson_key, outcome=excluded.outcome",
             (finding_key, lesson_key, outcome, _now()))
         con.commit()
         return

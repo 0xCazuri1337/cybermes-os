@@ -1023,3 +1023,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  ## Validation bar (how to prove it)
  
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 21 (supported 21), FP rules 7, chains 1, state mature
+
+```diff
+--- pass_the_hash@current
++++ pass_the_hash@new
+@@ -1,6 +1,8 @@
+ ---
+ name: pass_the_hash-hunting
+ description: Use when hunting Pass-the-Hash and Ticket Replay in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

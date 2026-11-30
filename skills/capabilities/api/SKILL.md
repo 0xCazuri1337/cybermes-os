@@ -2,6 +2,8 @@
 name: api
 description: "Canonical API security capability: REST/GraphQL/gRPC/SOAP/WebSocket API discovery, authorization, injection, business logic, and framework-specific hunting. Consolidates 35 sub-skills. Use when hunting or validating API-related vulnerabilities."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # API — Canonical Capability

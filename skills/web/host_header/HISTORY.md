@@ -1055,3 +1055,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** If both Host values return responses from the same backend and any generated absolute URL ignores the supplied Host, the routing trust boundary does not exist and there is no host_header impact to report.
    - Sources: <https://httpwg.org/specs/rfc9110.html> · <https://googleprojectzero.blogspot.com/2020/10/enter-the-vault-auth-issues-hashicorp-vault.html>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 37 (supported 37), FP rules 11, chains 1, state mature
+
+```diff
+--- host_header@current
++++ host_header@new
+@@ -1,6 +1,8 @@
+ ---
+ name: host_header-hunting
+ description: Use when hunting Host Header Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

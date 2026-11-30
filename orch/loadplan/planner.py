@@ -39,8 +39,18 @@ import re
 import time
 from pathlib import Path
 
-# Native Windows path (WKS_ROOT rule: MSYS paths silently resolve wrong).
-DEFAULT_ROOT = Path("C:/Users/Administrator/.hermes/cyber")
+from wks import config as _wks_config
+
+
+# Resolved per call: a relocated (sandboxed) tree must not read the host's
+# real reports just because this module was imported first.
+def default_root() -> Path:
+    return _wks_config.root()
+
+
+# Kept as an alias for callers that used the previous private name.
+_default_root = default_root
+
 REPORT_DIR = "reports/unified_hunting_architecture"
 
 _TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_\-]{2,}")
@@ -63,8 +73,8 @@ def _est_tokens(nbytes: int) -> int:
 
 
 class LoadPlanner:
-    def __init__(self, root: Path = DEFAULT_ROOT):
-        self.root = Path(root)
+    def __init__(self, root: Path | None = None):
+        self.root = Path(root or _default_root())
         self.base = self.root / REPORT_DIR
         self.inventory = json.loads(
             (self.base / "SKILL_INVENTORY.json").read_text(encoding="utf-8"))
@@ -328,6 +338,12 @@ class LoadPlanner:
             status = "degraded"
         if not entries:
             status = "degraded"  # empty selection is never a clean "ok"
+        # A dependency edge to a path that is not in the inventory is
+        # unloadable even though it never reaches `entries`. It used to be
+        # recorded only in `skipped`, leaving status "ok" and letting a
+        # manifest with a dangling dependency claim to be complete.
+        if any(s.get("status") == "unresolvable" for s in skipped):
+            status = "degraded"
         budget_warn = total_tokens > budget_tokens
         if budget_warn:
             status = "over_budget" if status == "ok" else status

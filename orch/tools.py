@@ -19,9 +19,12 @@ This module is the registry that makes those real rather than aspirational:
 
 Burp (§14) and Browser (§15) are treated as core capabilities with real
 adapters rather than as prose. WSL (§16) is an adapter that reports honestly
-when WSL is absent — on this host it is absent, and a registry that claims
-otherwise would be the exact "guessed URL looks configured" defect the rest of
-this system is built to avoid.
+what availability it can prove on THIS host; it does not hard-code a past
+observation.
+
+Every child process in this module goes through `orch.process.run_bounded`:
+one place owns the timeout bound, process-tree cancellation, partial-output
+collection and the "never report a half-done run as success" rule.
 
 No adapter here can act without an authorization verdict from
 `orch.authz`. `ToolRegistry.run` takes the verdict, not a boolean.
@@ -36,6 +39,7 @@ import subprocess
 from typing import Any, Callable
 
 from . import authz, store
+from .process import run_bounded
 
 # ---------------------------------------------------------------------------
 
@@ -123,12 +127,11 @@ class CurlAdapter(Adapter):
         if data:
             cmd += ["--data-binary", data]
         cmd.append(url)
-        try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout + 10)
-        except subprocess.TimeoutExpired:
-            return {"ok": False, "error": "timeout", "url": url}
-        return {"ok": p.returncode == 0, "url": url, "raw": p.stdout[:200000],
-                "stderr": p.stderr[:2000], "tool": self.name,
+        res = run_bounded(cmd, timeout=timeout + 10, label=f"curl {method}")
+        return {"ok": res["ok"], "url": url, "raw": res["stdout"],
+                "stderr": res["stderr_tail"], "tool": self.name,
+                "timed_out": res["timed_out"], "error": res["error"],
+                "returncode": res["returncode"],
                 "provenance": f"curl {method} {url}"}
 
 
@@ -221,14 +224,11 @@ class WslAdapter(Adapter):
         exe = shutil.which("wsl")
         if not exe:
             return False, "wsl.exe not on PATH: WSL tooling unavailable here"
-        try:
-            p = subprocess.run([exe, "--status"], capture_output=True,
-                               text=True, timeout=15)
-        except (OSError, subprocess.TimeoutExpired) as e:
-            return False, f"wsl present but not usable: {type(e).__name__}: {e}"
-        if p.returncode != 0:
-            return False, f"wsl --status returned {p.returncode}: " \
-                          f"{(p.stderr or p.stdout or '')[:200]}"
+        res = run_bounded([exe, "--status"], timeout=15, label="wsl status")
+        if not res["ok"]:
+            detail = res["error"] or f"exit {res['returncode']}"
+            return False, (f"wsl present but not usable: {detail}: "
+                           f"{res['stderr_tail'][:200]}")
         return True, f"wsl available at {exe}"
 
     def run(self, *, distro: str = "", command: str = "", **kw
@@ -241,9 +241,11 @@ class WslAdapter(Adapter):
         if distro:
             argv += ["-d", distro]
         argv += ["--", command]
-        p = subprocess.run(argv, capture_output=True, text=True, timeout=120)
-        return {"ok": p.returncode == 0, "tool": self.name,
-                "stdout": p.stdout[:100000], "stderr": p.stderr[:4000],
+        res = run_bounded(argv, timeout=kw.get("timeout", 120), label="wsl run")
+        return {"ok": res["ok"], "tool": self.name,
+                "stdout": res["stdout"][:100000], "stderr": res["stderr_tail"],
+                "timed_out": res["timed_out"], "error": res["error"],
+                "returncode": res["returncode"],
                 "provenance": f"wsl {' '.join(argv[1:])}"}
 
 

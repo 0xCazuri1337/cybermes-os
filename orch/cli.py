@@ -161,6 +161,7 @@ def _demo_run(args) -> int:
     import shutil
     import tempfile
 
+    prior_root = os.environ.get("WKS_ROOT")
     tmp = Path(tempfile.mkdtemp(prefix="orch-demo-"))
     # config.db_path() resolves <root>/db/wks.db, so the copy must land in
     # <root>/db/ — copying to <root>/wks.db yields a database that silently
@@ -183,7 +184,10 @@ def _demo_run(args) -> int:
             print(f"  [{e['status']:10}] {e['task_key']}")
         demo_con.close()
     finally:
-        os.environ["WKS_ROOT"] = "C:/Users/Administrator/.hermes/cyber"
+        if prior_root is None:
+            os.environ.pop("WKS_ROOT", None)
+        else:
+            os.environ["WKS_ROOT"] = prior_root
     print("Real database was NOT modified.")
     return 0
 

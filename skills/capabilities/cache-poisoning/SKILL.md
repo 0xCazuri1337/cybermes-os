@@ -2,6 +2,8 @@
 name: cache-poisoning
 description: "Canonical cache-poisoning capability consolidating 4 sub-skills: hunt-cache-poison, performing-web-cache-deception-attack, performing-web-cache-poisoning-attack, webcache-hunter. Use when hunting or validating cache-poisoning, web cache deception, CDN cache-key misconfiguration, or cache-based DoS/XSS/ATO."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # CACHE-POISONING — Canonical Capability

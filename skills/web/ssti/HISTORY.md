@@ -976,3 +976,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  Untrusted input is compiled by the template engine rather than treated as data, so the engine's expression language executes.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 32 (supported 32), FP rules 11, chains 1, state mature
+
+```diff
+--- ssti@current
++++ ssti@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ssti-hunting
+ description: Use when hunting Server-Side Template Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

@@ -1105,3 +1105,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** ** If the quoted-cookie command payload and its unquoted twin are both blocked by the WAF, or both fail to produce a unique echo marker / OOB callback, the cookie parser discrepancy is not exploitable for command injection on that stack.
    - Sources: <https://cwe.mitre.org/data/definitions/78.html> · <https://portswigger.net/research/bypassing-wafs-with-the-phantom-version-cookie> · <https://portswigger.net/web-security/os-command-injection>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 37 (supported 37), FP rules 10, chains 1, state mature
+
+```diff
+--- cmd@current
++++ cmd@new
+@@ -1,6 +1,8 @@
+ ---
+ name: cmd-hunting
+ description: Use when hunting OS Command Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

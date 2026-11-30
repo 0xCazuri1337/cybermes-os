@@ -1,6 +1,10 @@
 ---
 name: tunneling_pivoting-hunting
 description: Use when hunting Tunneling and Pivoting in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Tunneling and Pivoting — hunting skill

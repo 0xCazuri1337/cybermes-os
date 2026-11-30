@@ -101,7 +101,7 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
   `high_confidence` · score 0.9365 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (authn.bypass.device_code_grant_accepted_by_a_non_intended_endpoint) states the full boundary.
   sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://www.talosintelligence.com/vulnerability_reports/TALOS-2025-2242> · <https://www.proofpoint.com/us/blog/threat-insight/access-granted-phishing-device-code-authorization-account-takeover>
 - **Default password authentication is proved by logging in with a factory default password and receiving an authenticated session.**  
-  `high_confidence` · score 0.924 · disproved by: Refuted when the default password is rejected and the account requires a changed password before any session.
+  `high_confidence` · score 0.908 · disproved by: Refuted when the default password is rejected and the account requires a changed password before any session.
   sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication>
 - **To decide this case, observe: What refutes the finding is the case where the pre-login variable is cosmetic (a theme, a locale, a cart id that is re-keyed to the authenticated user) and the post-login session resolves solely from the credential that was just presented.**  
   `high_confidence` · score 0.869 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (authn.fp_rule.preauth_session_variable_is_not_bypass) states the full boundary.
@@ -114,7 +114,7 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
 
 - **A session-puzzling candidate is confirmed only when a pre-authentication session variable, set before credentials are supplied, still determines the authenticated identity or an authorization decision after login.**  
   `high_confidence` · score 0.94 · disproved by: Refuted when the post-login session resolves to the principal whose credentials were just presented, the mutated variable is overwritten rather than merged at the authentication transition, and the authorization-gated action denied in the baseline remains denied; a session value that cannot survive authentication cannot produce an authority differential.
-  sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations> · <https://portswigger.net/web-security/authentication>
+  sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication> · <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations>
 - **An authentication bypass is proven by the credential-free second session carrying the victim's privileges, not by a 200 status, a redirect to a dashboard, or the absence of a login prompt on a single request.**  
   `high_confidence` · score 0.9365 · disproved by: It is not a bypass if the second session carries a different identity, or if the data returned is identical for every anonymous caller (a public or cached shell), or if the privileged resource re-checks the session server-side and returns 401 or 403 on the fresh jar. Also watch for a pre-seeded anonymous session cookie that the server treats as a guest with no privileges - that is a normal unauthenticated path, not an identity claim the product failed to check.
   sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication> · <https://developer.mozilla.org/en-US/docs/Web/HTTP/Authentication>
@@ -148,15 +148,15 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
 
 ## Variant
 
+- **An authentication variant lets attackers gain access to sensitive data and functionality, because the authentication check can be bypassed or weakened.**  
+  `high_confidence` · score 0.924 · disproved by: Refuted when unauthenticated access is denied and differs from the authenticated baseline, so the variant did not grant access. The distinguishing check is the unauthenticated result versus the baseline.
+  sources: <https://portswigger.net/web-security/authentication> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
 - **A password transmission variant requires passwords only over TLS, because sending passwords over unencrypted transport exposes them.**  
   `high_confidence` · score 0.924 · disproved by: Refuted when plain HTTP login is blocked and the result matches the blocked control, so passwords required TLS. The distinguishing check is the plain login result versus the baseline.
   sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
 - **An authentication variant guesses passwords at scale, so a login endpoint that does not throttle repeated requests allows an attacker to brute-force a weak password and enter another user's account.**  
-  `high_confidence` · score 0.924 · disproved by: Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the burst is throttled or locked out and no guessed password authenticates, showing brute force is prevented.
+  `high_confidence` · score 0.908 · disproved by: Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the burst is throttled or locked out and no guessed password authenticates, showing brute force is prevented.
   sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://portswigger.net/web-security/authentication>
-- **An authentication variant lets attackers gain access to sensitive data and functionality, because the authentication check can be bypassed or weakened.**  
-  `high_confidence` · score 0.894 · disproved by: Refuted when unauthenticated access is denied and differs from the authenticated baseline, so the variant did not grant access. The distinguishing check is the unauthenticated result versus the baseline.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://portswigger.net/web-security/authentication>
 - **A SAML relying party that validates a signature without pinning which element the signature must cover is vulnerable to XML signature wrapping, where a forged unsigned assertion is supplied alongside a legitimately signed one.**  
   `high_confidence` · score 0.8475 · disproved by: If the relying party rejects any document whose signature does not cover the assertion it consumes, and a wrapped variant yields no session, wrapping is not present.
   sources: <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/> · <https://developer.okta.com/docs/concepts/saml/>

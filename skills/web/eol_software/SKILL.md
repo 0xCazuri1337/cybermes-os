@@ -1,6 +1,10 @@
 ---
 name: eol_software-hunting
 description: Use when hunting End-of-life and unpatchable platform in a infra target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # End-of-life and unpatchable platform — hunting skill

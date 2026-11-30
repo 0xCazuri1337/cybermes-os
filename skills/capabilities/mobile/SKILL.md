@@ -2,6 +2,8 @@
 name: mobile
 description: "Canonical mobile capability. Use when hunting or validating mobile on any target."
 sources: consolidated
+can_authorize: false
+execution_allowed: false
 ---
 
 # Mobile — Canonical Capability

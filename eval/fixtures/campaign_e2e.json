@@ -1,0 +1,85 @@
+{
+  "fixture": {
+    "id": "CAMPAIGN-E2E-CANARY-2026-11-27",
+    "classification": "SYNTHETIC_TEST_FIXTURE_CANARY",
+    "is_real_vulnerability": false,
+    "warning": "SYNTHETIC FIXTURE / CANARY for pipeline proof only. NOT a real vulnerability. No live target, no credentials, no network traffic. Every value below is invented for a bounded integration test."
+  },
+  "target": "canary-fixture.internal",
+  "hunt_id": "e2e-canary-h1",
+  "engagement": {
+    "program": "e2e fixture lab program",
+    "target": "canary-fixture.internal",
+    "kind": "lab",
+    "allowed_hosts": ["canary-fixture.internal"],
+    "authorization_ref": "FIXTURE-AUTH-E2E-2026-11-27"
+  },
+  "surface_observations": [
+    {"kind": "host", "name": "canary-fixture.internal", "source": "fixture-canary"},
+    {"kind": "service", "name": "fixture-web", "host": "canary-fixture.internal", "source": "fixture-canary"},
+    {"kind": "identity", "name": "fixture-anonymous", "source": "fixture-canary"},
+    {"kind": "identity", "name": "fixture-session-user", "source": "fixture-canary"},
+    {"kind": "endpoint", "name": "GET /api/orders/{id}", "method": "GET", "path": "/api/orders/{id}", "object": "order", "owner_field": "id", "declared_auth": "fixture-session-user", "observed_anonymous_status": 401, "params": ["id"], "host": "canary-fixture.internal", "service": "fixture-web", "source": "fixture-canary"},
+    {"kind": "endpoint", "name": "GET /api/public/health", "method": "GET", "path": "/api/public/health", "object": "health", "declared_auth": "fixture-anonymous", "observed_anonymous_status": 200, "host": "canary-fixture.internal", "service": "fixture-web", "source": "fixture-canary"}
+  ],
+  "js_bundle": {
+    "target": "canary-fixture.internal",
+    "files": [
+      {"path": "static/fixture-app.js", "source": "function loadOrder(id) {\n  fetch(\"/api/orders/${id}\");\n  document.getElementById(\"out\").innerHTML = location.hash;\n}\n"},
+      {"path": "static/fixture-admin.js", "source": "const ADMIN_EXPORT = \"/admin/v1/export\";\neval(document.cookie);\n"}
+    ]
+  },
+  "hypothesis": {
+    "statement": "The canary endpoint GET /api/orders/{id} may accept an object reference that is not bound to the caller identity, so a session holder can read another principal's order",
+    "class_id": "idor",
+    "disproof": "Refuted if swapping the id to an order owned by a second canary principal returns 403/404 or byte-identical data in both twin arms.",
+    "differential": "Twin control twin-canary-own-vs-other: id=own returns CANARY_OWN_ORDER while id=other returns CANARY_OTHER_ORDER on the owned canary, with distinct response signatures recorded by an independent verifier.",
+    "origin": "fixture-canary"
+  },
+  "dispatch": {
+    "task_key": "E2E-CANARY-H1.idor.probe",
+    "run_key": "e2e-canary.run.1",
+    "role_key": "e2e-canary-hunter",
+    "skill_name": "fixture-idor-canary",
+    "skill_text": "# fixture-idor-canary\nSYNTHETIC FIXTURE SKILL. Read before probing canary object references. Stay inside the fixture scope. Research, not intrusion. NOT A REAL VULNERABILITY.\n",
+    "objective": "Reproduce the canary object-reference differential against the owned fixture target only",
+    "coverage_row": "WEB/idor canary surface_node=fixture-web hypothesis=E2E-CANARY-H1",
+    "scope_ref": "FIXTURE-AUTH-E2E-2026-11-27"
+  },
+  "proof": {
+    "control_ref": "twin-canary-own-vs-other",
+    "scheme": "https",
+    "host": "canary-fixture.internal",
+    "path": "/api/orders/{id}",
+    "control_query": "id=own",
+    "trigger_query": "id=other",
+    "control_body": "CANARY_OWN_ORDER",
+    "trigger_body": "CANARY_OTHER_ORDER",
+    "claim_execution_id": "e2e-canary-claim-exec",
+    "claim_performed_by": "e2e-canary-claimant",
+    "verify_execution_id": "e2e-canary-verify-exec",
+    "verify_performed_by": "e2e-canary-verifier",
+    "primitive": "unauth",
+    "tier": "owned_canary"
+  },
+  "finding": {
+    "finding_key": "FIXTURE-CANARY-IDOR-0001",
+    "title": "[FIXTURE/CANARY] Cross-principal order read on owned canary",
+    "severity": "info",
+    "confidence": 0.95,
+    "status_target": "approved"
+  },
+  "report": {
+    "reproducible_command": "fixture-replay --canary --control twin-canary-own-vs-other GET https://canary-fixture.internal/api/orders/{id}?id=other",
+    "second_finding": {
+      "finding_key": "FIXTURE-CANARY-ASSERTED-0002",
+      "title": "[FIXTURE/CANARY] asserted-only canary observation",
+      "status": "approved"
+    },
+    "unapproved_finding": {
+      "finding_key": "FIXTURE-CANARY-PENDING-0003",
+      "title": "[FIXTURE/CANARY] not approved, must not render",
+      "status": "candidate"
+    }
+  }
+}

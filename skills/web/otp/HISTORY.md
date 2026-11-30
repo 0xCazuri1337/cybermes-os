@@ -738,3 +738,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  - An OTP resend flow that issues a new code without overwriting the old record leaves every previously issued code valid at the same time, widening the guessing window.  _(merged 1 duplicate row(s))_
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 26 (supported 26), FP rules 6, chains 1, state mature
+
+```diff
+--- otp@current
++++ otp@new
+@@ -1,6 +1,8 @@
+ ---
+ name: otp-hunting
+ description: Use when hunting One-time password endpoints in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

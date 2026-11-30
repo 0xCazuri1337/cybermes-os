@@ -395,19 +395,29 @@ def ownership_status(con: sqlite3.Connection) -> dict[str, Any]:
     # derived from a probe: the authorizer is what makes a write to a table
     # the caller does not own fail. Rather than writing to detect it, the
     # status is read from the module's own bookkeeping.
-    return {"installed": _INSTALLED.get(id(con)),
+    return {"installed": _installed_owner(con),
             "note": ("tracked by wks.ownership; an untracked connection is "
                      "unrestricted")}
 
 
 # Which owner each connection was restricted to, keyed by connection identity.
 # The authorizer itself cannot be introspected through the sqlite3 API, so
-# the status is recorded here rather than guessed.
-_INSTALLED: dict[int, str] = {}
+# the status is recorded here rather than guessed. The CONNECTION OBJECT is
+# stored as well as its id: CPython reuses ids after garbage collection, and
+# an id-only map restored a stale WKS authorizer onto a brand-new in-memory
+# connection in a long pytest run, making later writes "not authorized".
+_INSTALLED: dict[int, tuple[sqlite3.Connection, str]] = {}
+
+
+def _installed_owner(con: sqlite3.Connection) -> str | None:
+    entry = _INSTALLED.get(id(con))
+    if entry is None or entry[0] is not con:
+        return None
+    return entry[1]
 
 
 def _record(con: sqlite3.Connection, owner: str) -> None:
-    _INSTALLED[id(con)] = owner
+    _INSTALLED[id(con)] = (con, owner)
     con.set_authorizer(_authorizer(owner))
 
 
@@ -434,7 +444,7 @@ def check_write(con: sqlite3.Connection, table: str) -> bool:
     Used by tests and by the self-audit to assert the boundary without
     performing a write.
     """
-    owner = _INSTALLED.get(id(con))
+    owner = _installed_owner(con)
     if owner is None:
         return True
     t = table.lower()
@@ -475,7 +485,7 @@ class owner_write:
         self._previous: str | None = None
 
     def __enter__(self) -> sqlite3.Connection:
-        self._previous = _INSTALLED.get(id(self.con))
+        self._previous = _installed_owner(self.con)
         # An unrestricted connection stays unrestricted; there is nothing to
         # lift.
         if self._previous is not None:
@@ -485,7 +495,7 @@ class owner_write:
 
     def __exit__(self, exc_type, exc, tb) -> bool:
         if self._previous is not None:
-            _INSTALLED[id(self.con)] = self._previous
+            _INSTALLED[id(self.con)] = (self.con, self._previous)
             self.con.set_authorizer(_authorizer(self._previous))
         return False
 

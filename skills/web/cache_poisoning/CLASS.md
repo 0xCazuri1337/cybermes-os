@@ -339,7 +339,7 @@ Not yet researched.
 
 - **advisories.gitlab.com** (research)
   - <https://advisories.gitlab.com/pkg/npm/next/>
-- **cheatsheetseries.owasp.org** (writeup)
+- **cheatsheetseries.owasp.org** (docs)
   - <https://cheatsheetseries.owasp.org/cheatsheets/Web_Cache_Security_Cheat_Sheet.html>
 - **fastly.com** (writeup)
   - <https://www.fastly.com/blog/cache-me-if-you-can-http-cache-api-edition>

@@ -64,9 +64,14 @@ def check(name: str, cond: bool, detail: str = "") -> None:
 def sandbox() -> Path:
     tmp = Path(tempfile.mkdtemp(prefix="orch-isolation-"))
     dest = tmp / "cyber"
-    shutil.copytree(ROOT, dest, ignore=shutil.ignore_patterns(
-        "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
-        "*.bak*", "wks-pre-*.db*", "*.db-wal", "*.db-shm", "*.db.*"))
+    # Only code + schema + the DB are needed. The old whole-tree copy walked
+    # .git/backups/reports and could take >150s, making this isolation gate
+    # flaky under load.
+    for name in ("wks", "orch", "learning_engine", "db", "CONTROL"):
+        if (ROOT / name).is_dir():
+            shutil.copytree(ROOT / name, dest / name, ignore=shutil.ignore_patterns(
+                "quarantine", "*.tar.gz", "__pycache__", "state", "nul",
+                "*.bak*", "wks-pre-*.db*", "*.db-wal", "*.db-shm", "*.db.*"))
     return dest
 
 

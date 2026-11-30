@@ -1023,3 +1023,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
    - **Disproof:** The attacker lacks WriteDACL, or the object is protected by AdminSDHolder/privileged container ACL inheritance.
    - Sources: <https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html> · <https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0> · <https://github.com/yaklang/hack-skills/blob/main/skills/active-directory-acl-abuse/SKILL.md>
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 33 (supported 33), FP rules 11, chains 1, state mature
+
+```diff
+--- ad_acl_abuse@current
++++ ad_acl_abuse@new
+@@ -1,6 +1,8 @@
+ ---
+ name: ad_acl_abuse-hunting
+ description: Use when hunting Active Directory ACL Abuse in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

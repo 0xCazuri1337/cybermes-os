@@ -125,11 +125,71 @@ CREATE TABLE IF NOT EXISTS evidence (
   -- existing databases, so an old database and a new one now agree.
   class_id     TEXT,
   item_id      INTEGER,
-  exam_id      TEXT
+  exam_id      TEXT,
+  -- TWIN-CONTROL (R3). `control_ref` links the two arms of one twin test
+  -- (anonymous|session, owner|non-owner, read|write). `outcome` is the CLOSED
+  -- vocabulary proved|not_applicable|needs_follow_up|blocked, owned by
+  -- orch.finalgate.TWIN_OUTCOMES. Both arms storing the SAME behaviour means
+  -- the test had no power -> not_applicable, never "clean".
+  -- NO INDEX ON control_ref HERE. `CREATE TABLE IF NOT EXISTS` does not add
+  -- a column to an existing table, so an index declared here would fail on
+  -- the live 79-table database with "no such column: control_ref" and abort
+  -- the whole script (the provenance-index crash documented at :199-212).
+  -- The index is created by orch.finalgate.migrate_twin_control, which is the
+  -- code that actually adds the columns to an existing database.
+  control_ref  TEXT,
+  outcome      TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_evidence_finding ON evidence(finding_id);
 CREATE INDEX IF NOT EXISTS ix_evidence_sha ON evidence(sha256);
 CREATE INDEX IF NOT EXISTS ix_evidence_class ON evidence(class_id);
+
+-- ===========================================================================
+-- HYPOTHESES (§19, §30) — a claim is not a hypothesis until it can be
+-- distinguished from the competing explanation.
+-- ===========================================================================
+-- `hypothesis` is an ORCHESTRATION table (it is registered as such in
+-- wks/ownership.py). It is declared here as well as in orch/hypothesis.py so a
+-- fresh database gets the same shape from `store.open_db` alone, without
+-- needing a hunt to have constructed a HypothesisEngine first.
+--
+-- `disproof` stays MANDATORY at write time: the 1,729 existing rows all carry
+-- one and no generator is allowed to drop it. `differential` is the SECOND,
+-- separate field: the observation that actually differed between two
+-- comparable conditions. `HypothesisEngine.set_status` refuses to move a row
+-- out of `status='open'` until this has been written, so an unfalsified hunch
+-- cannot be reported as tested.
+CREATE TABLE IF NOT EXISTS hypothesis (
+  hyp_key      TEXT PRIMARY KEY,
+  hunt_id      TEXT,
+  statement    TEXT NOT NULL,
+  class_id     TEXT,
+  disproof     TEXT,
+  differential TEXT,
+  origin       TEXT NOT NULL,
+  basis        TEXT,
+  status       TEXT NOT NULL DEFAULT 'open',
+  confidence   REAL NOT NULL DEFAULT 0.0,
+  created_at   TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_hyp_status ON hypothesis(status, confidence);
+CREATE INDEX IF NOT EXISTS ix_hyp_class ON hypothesis(class_id);
+
+-- THERE IS NO INDEX ON `differential` IN THIS SCRIPT — on purpose.
+--
+-- MEASURED: `CREATE TABLE IF NOT EXISTS` does not add a column to a table that
+-- already exists. The live 79-table database has a `hypothesis` table that
+-- predates `differential`, so declaring `CREATE INDEX ... ON
+-- hypothesis(differential)` here would fail there with "no such column:
+-- differential" and abort the whole schema script — the same column/index
+-- mismatch that crashed the `provenance` index (see :212-225) and that is
+-- avoided for `evidence.control_ref` at :134-139 above. The index belongs to
+-- `orch.hypothesis.migrate_differential`, which is the code that confirms the
+-- column is present (adding it first where necessary) and only then creates
+-- `ix_hyp_differential`. A fresh database gets the column here and the index
+-- from that migration on the first HypothesisEngine/_ensure call; an existing
+-- database gets both from the migration.
 
 CREATE TABLE IF NOT EXISTS finding (
   id            INTEGER PRIMARY KEY,

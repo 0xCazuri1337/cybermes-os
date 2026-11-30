@@ -759,3 +759,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  Credential material exists in reachable files and process memory, and recovering it converts one authenticated session into many.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 28 (supported 28), FP rules 6, chains 1, state mature
+
+```diff
+--- credential_access@current
++++ credential_access@new
+@@ -1,6 +1,8 @@
+ ---
+ name: credential_access-hunting
+ description: Use when hunting Windows Credential Access in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

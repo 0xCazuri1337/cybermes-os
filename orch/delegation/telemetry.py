@@ -13,9 +13,12 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-ROOT = Path("C:/Users/Administrator/.hermes/cyber")
-TELEMETRY = (ROOT / "reports/unified_hunting_architecture/telemetry/"
-             "delegation_telemetry.jsonl")
+from wks import config as _wks_config
+
+
+def _telemetry_path() -> Path:
+    return (_wks_config.root() / "reports/unified_hunting_architecture/telemetry/"
+            "delegation_telemetry.jsonl")
 
 
 def _now() -> str:
@@ -52,7 +55,8 @@ def delegation_record(plan: dict, run: dict, contracts: list[dict]) -> dict:
     }
 
 
-def append(record: dict, path: Path = TELEMETRY) -> None:
+def append(record: dict, path: Path | None = None) -> None:
+    path = path or _telemetry_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record) + "\n")

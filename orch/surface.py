@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from pathlib import Path
 from typing import Any, Iterable
 
 from . import store
@@ -404,3 +405,134 @@ def seed_from_observations(con: sqlite3.Connection, hunt_id: str,
         s.add_node(kind, name, observed=bool(o.get("observed", True)),
                    evidence=str(src), **attrs)
     return s
+
+
+# ------------------------------------------------------- W2: edges + routes
+# A fixture observation declares relationships through plain attributes. Each
+# hint below maps one such attribute to an edge. `ref_is_src=True` means the
+# referenced node is the edge source (host exposes service, service exposes
+# endpoint); otherwise the observed node is the source. Nothing here invents a
+# node: an edge is emitted only when BOTH endpoint nodes already exist in the
+# surface from fixture observations.
+_EDGE_HINTS = (
+    ("host", "host", "exposes", True),
+    ("service", "service", "exposes", True),
+    ("declared_auth", "identity", "authenticates_as", False),
+    ("auth", "identity", "authenticates_as", False),
+    ("reads", "datastore", "reads", False),
+    ("writes", "datastore", "writes", False),
+    ("boundary", "boundary", "crosses", False),
+    ("delegates_to", "identity", "delegates_to", False),
+)
+
+# The six fields W2 owes the model layer. Each is copied verbatim from an
+# endpoint observation's attributes; a field the fixture did not declare stays
+# null rather than being guessed.
+ROUTE_FIELDS = ("method", "path", "object", "owner_field",
+                "declared_auth", "observed_anonymous_status")
+
+
+def _edge_count(con: sqlite3.Connection, hunt_id: str) -> int:
+    return con.execute(
+        "SELECT COUNT(*) FROM surface_edge WHERE hunt_id=?", (hunt_id,)
+    ).fetchone()[0]
+
+
+def emit_edges(con: sqlite3.Connection, hunt_id: str,
+               observations: Iterable[dict[str, Any]]) -> int:
+    """Emit surface_edge rows derived from fixture surface observations.
+
+    Returns the number of NEW edge rows inserted. Re-emitting the same fixture
+    is idempotent: `add_edge` uses INSERT OR IGNORE, so counts do not grow.
+    """
+    s = Surface(con, hunt_id)
+    emitted = 0
+    for o in observations:
+        kind, name = o.get("kind"), o.get("name")
+        if not kind or not name:
+            continue
+        node_key = _key(kind, name, hunt_id)
+        if not s.node(node_key):          # observation not seeded -> no edge
+            continue
+        for attr, ref_kind, rel, ref_is_src in _EDGE_HINTS:
+            ref_name = o.get(attr)
+            if ref_name in (None, ""):
+                continue
+            ref_key = _key(ref_kind, str(ref_name), hunt_id)
+            if not s.node(ref_key):       # never invent a missing node/edge
+                continue
+            src, dst = ((ref_key, node_key) if ref_is_src
+                        else (node_key, ref_key))
+            before = _edge_count(con, hunt_id)
+            s.add_edge(src, dst, rel, derived_from="fixture", via=attr)
+            emitted += _edge_count(con, hunt_id) - before
+    return emitted
+
+
+def routes_for_target(surface: Surface,
+                      target: str | None = None) -> dict[str, list[dict]]:
+    """Derive per-target route records from endpoint nodes.
+
+    Every value is copied from the endpoint's stored fixture attributes. A
+    field absent from the fixture maps to None; nothing is inferred. Deterministic
+    ordering by (path, method) keeps the artifact stable across runs.
+    """
+    grouped: dict[str, list[tuple[tuple[str, str], dict[str, Any]]]] = {}
+    for e in surface.nodes("endpoint"):
+        attrs = _loads(e["attributes"])
+        host = attrs.get("host") or ""
+        if target is not None and host != target:
+            continue
+        rec = {field: attrs.get(field) for field in ROUTE_FIELDS}
+        sort_key = (str(attrs.get("path") or ""), str(attrs.get("method") or ""))
+        grouped.setdefault(host, []).append((sort_key, rec))
+    out: dict[str, list[dict]] = {}
+    for host, items in grouped.items():
+        out[host] = [rec for _, rec in sorted(items, key=lambda t: t[0])]
+    return out
+
+
+def emit_routes_jsonl(surface: Surface, out_dir: str | Path, *,
+                      target: str | None = None) -> dict[str, Path]:
+    """Write one routes.jsonl per target. Returns {target: path_written}."""
+    base = Path(out_dir)
+    base.mkdir(parents=True, exist_ok=True)
+    written: dict[str, Path] = {}
+    for host, records in sorted(routes_for_target(surface, target=target).items()):
+        d = base / (host or "default")
+        d.mkdir(parents=True, exist_ok=True)
+        p = d / "routes.jsonl"
+        with p.open("w", encoding="utf-8") as fh:
+            for rec in records:
+                fh.write(json.dumps(rec, default=str, sort_keys=True) + "\n")
+        written[host] = p
+    return written
+
+
+def ingest_fixture(con: sqlite3.Connection, hunt_id: str,
+                   fixture: dict[str, Any] | list[dict[str, Any]],
+                   out_dir: str | Path | None = None) -> dict[str, Any]:
+    """One-call import: seed nodes, emit real edges, write per-target routes.
+
+    `fixture` is a dict with an "observations" list and optional "target", or
+    a bare list of observations. All output is derived from that input.
+    """
+    if isinstance(fixture, dict):
+        observations = list(fixture.get("observations", []))
+        target = fixture.get("target")
+    else:
+        observations = list(fixture)
+        target = None
+    s = seed_from_observations(con, hunt_id, observations)
+    edge_count = emit_edges(con, hunt_id, observations)
+    routes = routes_for_target(s, target=target)
+    paths: dict[str, Path] = {}
+    if out_dir is not None:
+        paths = emit_routes_jsonl(s, out_dir, target=target)
+    return {
+        "hunt_id": hunt_id,
+        "nodes": len(s.nodes()),
+        "edges": edge_count,
+        "routes": routes,
+        "routes_paths": {k: str(v) for k, v in paths.items()},
+    }

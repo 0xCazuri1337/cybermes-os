@@ -71,6 +71,8 @@ from typing import Any
 from urllib.parse import parse_qs, quote, urlencode, urlparse
 
 from . import store
+from . import brief as brief_mod
+from . import engagement as engagement_mod
 from . import tools as tools_mod
 from .hypothesis import classify_behaviour
 
@@ -476,6 +478,30 @@ def _differential_count(body: str) -> int | None:
     return None
 
 
+def gate_completion(workdir, brief, *, attestation_name=None) -> dict[str, Any]:
+    """W4b (R2 wiring): enforce attestation at the completion boundary.
+
+    There is deliberately NO second hash check here. The real verifier lives
+    in :mod:`orch.brief` (Phase A T2); this function is the caller that wires
+    it into the active hunt executor. It returns a small completion gate with
+    the verifier's full verdict attached, so a refusal is auditable rather
+    than a boolean.
+    """
+    kw = {} if attestation_name is None else {
+        "attestation_name": attestation_name}
+    verdict = brief_mod.verify_completion(workdir, brief, **kw)
+    accepted = bool(verdict.get("accepted"))
+    # Flatten the verifier's auditable fields (code, expected_sha256,
+    # attested_sha256, ...) to the top level, and keep the full verdict under
+    # "attestation" for any caller that wants the complete record.
+    return {
+        **verdict,
+        "ok": accepted,
+        "status": "accepted" if accepted else "refused",
+        "attestation": verdict,
+    }
+
+
 class ActiveHuntExecutor:
     """Performs a hunt step against a target, under an authorization verdict.
 
@@ -486,17 +512,61 @@ class ActiveHuntExecutor:
     """
 
     def __init__(self, con: sqlite3.Connection, ctx, *, hunt_id: str,
-                 registry: tools_mod.ToolRegistry | None = None):
+                 registry: tools_mod.ToolRegistry | None = None,
+                 workdir: str | None = None,
+                 brief: dict | None = None,
+                 attestation_name: str | None = None,
+                 engagement_dir: str | None = None):
         self.con = con
         self.ctx = ctx
         self.hunt_id = hunt_id
         self.tools = registry or tools_mod.ToolRegistry(con, hunt_id)
         self.requests_made = 0
+        # F1 (independent review): the engagement package is not optional at
+        # the packet. Both production constructors (install() and hunt_cli)
+        # omit it, so the choke point must find it from the executor's context
+        # or an explicit override. None falls through to
+        # engagement.default_directory() (WKS_ENGAGEMENT_DIR / WKS_ROOT).
+        self.engagement_dir = engagement_dir or getattr(
+            ctx, "engagement_dir", None)
+        # W4b (R2 wiring): a dispatched hunt carries the brief that named its
+        # skill and that skill's sha256. When a brief is attached, no step of
+        # this executor may report success until attestation.txt in `workdir`
+        # attests that same hash. None of this touches the DB or the target:
+        # the check is real file I/O through orch.brief.verify_completion.
+        self.workdir = workdir
+        self.brief = brief
+        self.attestation_name = attestation_name
         # Trace failures are KEPT, not swallowed: `test_dispatch_reachability`
         # needs to tell "dispatch never ran" apart from "the trace could not be
         # written", and only the hunt itself can distinguish them.
         self.trace_errors: list[str] = []
         self._note = ""
+
+    def complete_work(self, workdir, brief, *, attestation_name=None,
+                      step_result=None) -> dict[str, Any]:
+        """The real completion surface for a dispatched hunt task.
+
+        ``agents.complete_run`` marks a task completed only when the executor
+        result's ``ok`` is True. This is the choke point that decides that
+        flag: a result cannot report success unless attestation.txt in
+        ``workdir`` attests the named skill's sha256. The verifier's full
+        verdict is attached as ``attestation`` so a refusal is auditable.
+        """
+        gate = gate_completion(workdir, brief,
+                               attestation_name=attestation_name)
+        result: dict[str, Any] = dict(step_result or {
+            "ok": True, "handler": "hunt_exec.complete_work"})
+        result["attestation"] = gate
+        result["ok"] = bool(result.get("ok")) and gate["ok"]
+        result["status"] = "completed" if result["ok"] else "refused"
+        if not gate["ok"]:
+            result["summary"] = (f"completion REFUSED: {gate['code']}: "
+                                 f"{gate['reason']}")
+        self._trace("completion",
+                    str((brief or {}).get("task_key") or ""),
+                    status=result["status"], detail=gate["code"])
+        return result
 
     # -------------------------------------------------------------- gates
     def _permit_for(self, action: str, asset: str | None = None,
@@ -517,6 +587,47 @@ class ActiveHuntExecutor:
                     "reason": "authorization context exposes no decision(); "
                               "refusing to proceed on an assumption"}
         return dec(action, asset=asset, rate=rate)
+
+    def _engagement_for(self, target: str) -> dict[str, Any]:
+        """F1: re-check the P0 packet immediately before any outbound call.
+
+        ``agents.authorize_target`` checks engagement at dispatch, but the
+        production executor constructors pass no engagement at all. The only
+        authoritative package verdict is ``engagement.check``; reuse it here
+        rather than re-deriving a weaker copy. A gate that cannot run is a
+        refusal, never a default allow.
+        """
+        try:
+            return engagement_mod.check(self.con, self.engagement_dir, target)
+        except Exception as exc:  # noqa: BLE001 - gate errors fail closed
+            return {
+                "allowed": False, "engaged": False, "consistent": False,
+                "code": "ENGAGEMENT_CHECK_ERROR",
+                "reason": (f"engagement check could not run: "
+                           f"{type(exc).__name__}: {exc}"),
+            }
+
+    def _require_engagement(self, target: str, action: str,
+                            url: str) -> dict[str, Any] | None:
+        """THE engagement choke point for every target-contact path.
+
+        F1 residual: `probe_url` checked engagement inline while `_recon_dns`
+        (and any future tool call) could reach a target behind only
+        `_permit_for`. One gate serves both: HTTP, DNS, and any other outbound
+        call must pass here before contact. Returns a named NO_ENGAGEMENT
+        refusal dict when the packet is absent/inconsistent, else None.
+        Ledger failures are recorded for audit but never turn into an allow.
+        """
+        eng = self._engagement_for(target)
+        if eng.get("allowed"):
+            return None
+        why = str(eng.get("reason") or
+                  "engagement packet is absent or inconsistent")
+        detail = f"engagement required before any packet: {why}"
+        if self.con is not None:
+            self._ledger_refusal(url, action, "NO_ENGAGEMENT", detail)
+        return {"ok": False, "outcome": "refused", "code": "NO_ENGAGEMENT",
+                "reason": detail, "url": url, "engagement": eng}
 
     def _in_scope(self, url: str) -> tuple[bool, str]:
         """Scope is decided by the authorization layer, not re-derived here.
@@ -611,6 +722,15 @@ class ActiveHuntExecutor:
             self._ledger_refusal(url, action, "STATE_CHANGING", reason)
             return {"ok": False, "outcome": "refused", "code": "STATE_CHANGING",
                     "reason": reason, "url": url}
+
+        # F1: "no engagement.json, no packet" holds at the single choke point
+        # every outbound call passes through. dispatch-time authorization is
+        # necessary but not sufficient: install() and hunt_cli build this
+        # executor without an engagement, so a context holding offensive
+        # permission could previously reach curl with no package on disk.
+        refusal = self._require_engagement(host, action, url)
+        if refusal is not None:
+            return refusal
 
         res = self.tools.run("curl", action=action, target=url,
                              objective=f"authorized probe of {url}",
@@ -1194,6 +1314,16 @@ class ActiveHuntExecutor:
                 out = {"ok": False, "handler": "ActiveHuntExecutor",
                        "error": f"no active handler for {key!r}",
                        "summary": f"refused: no active handler for {key!r}"}
+            # W4b (R2 wiring): this result is what agents.complete_run turns
+            # into a completed task (it marks completed only when ok is True).
+            # When a brief is attached, no step may report success until the
+            # attestation.txt in the work dir attests that skill's sha256.
+            # Opt-in: hunts with no brief are unchanged.
+            if self.brief is not None:
+                out = self.complete_work(
+                    self.workdir or ".", self.brief,
+                    attestation_name=self.attestation_name,
+                    step_result=out)
             self._trace("outcome", key, status="success" if out.get("ok")
                         else "failure",
                         detail=str(out.get("summary", out.get("error", "")))[:200])
@@ -1437,6 +1567,17 @@ class ActiveHuntExecutor:
                 self._ledger_refusal(url, "recon", str(permit.get("reason",
                                                                   "REFUSED")),
                                      str(permit.get("detail", "")))
+                continue
+            # F1 residual: DNS is a target-contact path too. `_permit_for`
+            # alone is not the engagement gate -- pass the SAME choke point
+            # curl uses BEFORE opening a socket, or this path still resolves
+            # a target with no packet on disk.
+            refusal = self._require_engagement(h, "recon", url)
+            if refusal is not None:
+                found.append({"host": h, "resolved": False,
+                              "outcome": "refused",
+                              "code": refusal["code"],
+                              "reason": refusal["reason"]})
                 continue
             try:
                 import socket

@@ -808,3 +808,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  ## Variants
  
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 25 (supported 25), FP rules 6, chains 1, state mature
+
+```diff
+--- internal_recon@current
++++ internal_recon@new
+@@ -1,6 +1,8 @@
+ ---
+ name: internal_recon-hunting
+ description: Use when hunting Internal Network Reconnaissance in a net target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

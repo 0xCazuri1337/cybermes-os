@@ -333,6 +333,28 @@ def add_task(con: sqlite3.Connection, task_key: str, objective: str, *,
              expected_artifact: str = "", evidence_req: str = "",
              class_id: str | None = None, status: str = "planned",
              role: str | None = None) -> str:
+    # Preflight (2026-11-05 forensics): refuse the orphan shape that
+    # manufactured the 632-failed pile — no dep edge, no owner, no handler.
+    # 631/632 failed rows have depends_on='[]' and no task_dep edge, and
+    # 547/632 have assigned_role NULL. Neither condition should be
+    # constructible anymore.
+    deps = [d for d in (depends_on or []) if d and d != task_key]
+    if deps:
+        missing = [d for d in deps if con.execute(
+            "SELECT 1 FROM task WHERE task_key=?", (d,)).fetchone() is None]
+        if missing:
+            raise ValueError(
+                f"add_task({task_key!r}): dependencies do not exist "
+                f"(refusing to create a dangling dep): {missing}"
+            )
+    if role is not None:
+        known = {r["role_key"] for r in con.execute(
+            "SELECT role_key FROM agent_role")}
+        if known and role not in known:
+            raise ValueError(
+                f"add_task({task_key!r}): unknown role {role!r} "
+                f"(no handler registered; known={sorted(known)})"
+            )
     now_ = now()
     con.execute(
         "INSERT INTO task(task_key, objective, class_id, priority, status,"

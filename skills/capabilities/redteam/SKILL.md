@@ -1,6 +1,8 @@
 ---
 name: redteam
 description: Use when conducting authorized red-team or full-scope offensive operations.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Redteam — Router (distributed 2026-11-05)

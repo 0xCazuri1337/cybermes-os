@@ -8,12 +8,15 @@ from .store import ensure_schema, capture_feedback, now, cap_count
 from .lifecycle import build_plan, advance_todo, aggregate_and_verify
 from .maturation import create_gap, advance, create_promotion_request, ledger_for, get_record
 from .metrics import compute_metrics
+from wks import config as _wks_config
 
-ROOT = Path("C:/Users/Administrator/.hermes/cyber")
+
+def _root() -> Path:
+    return _wks_config.root()
 HUNT_ID = "phase5_synth_sqli_001"
 
 def _run_hunt_score():
-    r = subprocess.run([sys.executable, "tools/hunt_score.py"], cwd=str(ROOT), capture_output=True, text=True, timeout=120)
+    r = subprocess.run([sys.executable, "tools/hunt_score.py"], cwd=str(_root()), capture_output=True, text=True, timeout=120)
     out = (r.stdout or "") + (r.stderr or "")
     score = None
     for line in out.splitlines():
@@ -24,7 +27,7 @@ def _run_hunt_score():
 
 def _source_verified(class_id: str) -> dict:
     """Targeted, source-verified research: URL must exist in db/sources.json."""
-    data = json.loads((ROOT / "db" / "sources.json").read_text(encoding="utf-8"))
+    data = json.loads((_root() / "db" / "sources.json").read_text(encoding="utf-8"))
     urls = []
     for cat in data.values():
         if isinstance(cat, list):
@@ -37,7 +40,7 @@ def run_synthetic(con) -> dict:
     ensure_schema(con)
     steps = {}
     # 0 baseline cap count
-    steps["baseline_cap_count"] = cap_count(ROOT)
+    steps["baseline_cap_count"] = cap_count(_root())
     # 1 hunt row (real table, labelled synthetic lab hunt)
     con.execute("INSERT OR REPLACE INTO hunt(hunt_id,program,target,state,kind,started_at) VALUES (?,?,?,?,?,?)",
                 (HUNT_ID, "127.0.0.1", "127.0.0.1", "COMPLETED", "lab_synthetic", now()))
@@ -89,5 +92,5 @@ def run_synthetic(con) -> dict:
     steps["metrics_tuning"] = compute_metrics(con, dataset="tuning")
     steps["metrics_held_out"] = compute_metrics(con, dataset="held_out")
     steps["hunt_score"] = _run_hunt_score()
-    steps["cap_count_after"] = cap_count(ROOT)
+    steps["cap_count_after"] = cap_count(_root())
     return steps

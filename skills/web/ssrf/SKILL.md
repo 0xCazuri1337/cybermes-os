@@ -1,6 +1,10 @@
 ---
 name: ssrf-hunting
 description: Use when hunting Server-Side Request Forgery in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Server-Side Request Forgery — hunting skill

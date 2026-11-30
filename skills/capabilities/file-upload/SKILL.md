@@ -3,6 +3,8 @@ name: file-upload
 description: "Canonical file-upload capability: RCE via webshell, XSS via SVG/HTML, SSRF via XXE in DOCX, path traversal via filename, ImageMagick/FFmpeg/headless-Chrome SSRF, archive extraction attacks, and webshell-activity threat hunting. Consolidates 2 sub-skills: hunt-file-upload, hunting-for-webshell-activity. Use when hunting or validating file-upload-related vulnerabilities."
 sources: consolidated
 report_count: 5
+can_authorize: false
+execution_allowed: false
 ---
 
 # FILE-UPLOAD — Canonical Capability

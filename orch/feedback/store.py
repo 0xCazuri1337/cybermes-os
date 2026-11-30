@@ -10,6 +10,8 @@ from __future__ import annotations
 import hashlib, json, sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
+
+from wks import config as _wks_config
 from typing import Any
 
 SCHEMA = """
@@ -206,6 +208,6 @@ def list_feedback(con, dataset=None, limit=100):
     return [dict(r) for r in con.execute(q, args).fetchall()]
 
 def cap_count(root: Path | None = None) -> int:
-    root = root or Path("C:/Users/Administrator/.hermes/cyber")
+    root = root or _wks_config.root()
     d = root / "skills" / "capabilities"
     return len(list(d.rglob("SKILL.md"))) if d.exists() else 0

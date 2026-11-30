@@ -597,3 +597,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  A writable directory on the executable search path lets an attacker-controlled binary load in place of a trusted one, so a normal program launch becomes privileged code execution.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 25 (supported 25), FP rules 8, chains 1, state mature
+
+```diff
+--- windows_privesc_hijack@current
++++ windows_privesc_hijack@new
+@@ -1,6 +1,8 @@
+ ---
+ name: windows_privesc_hijack-hunting
+ description: Use when hunting Windows Privilege Escalation via Load-Path Hijacking in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

@@ -3,6 +3,8 @@ name: xss
 description: "Canonical Cross-Site Scripting (XSS) capability: reflected, stored, DOM, blind, mutation (mXSS), framework-specific, filter bypass, and CSP interactions. Consolidates hunt-xss, hunt-dom, xss-hunter, and testing-for-xss-vulnerabilities*. Use when hunting or validating XSS on any target."
 sources: github, hackerone_public, portswigger_research, owasp_wstg
 report_count: 174
+can_authorize: false
+execution_allowed: false
 ---
 
 # XSS — Canonical Capability

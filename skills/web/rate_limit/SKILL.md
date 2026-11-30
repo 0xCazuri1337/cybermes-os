@@ -1,6 +1,10 @@
 ---
 name: rate_limit-hunting
 description: Use when hunting Rate limiting and throttling in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
+# A skill is METHODOLOGY, never authority. These are invariants, not defaults
+# a generator may infer from a target or a grant.
+can_authorize: false
+execution_allowed: false
 ---
 
 # Rate limiting and throttling — hunting skill

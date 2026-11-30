@@ -298,6 +298,9 @@ def ingest_file(path: Path | str, *, verify: bool = True, dry: bool = False) -> 
             projected["changed"] += res["changed"]
             projected["errors"] += [f"{cid}/{e}" for e in res["errors"]]
         con.commit()
+        # Chains / fp_cases assembled above can also move the derived state;
+        # sync the stored copy so `status` never lags the evidence.
+        quality.sync_all_class_status(con)
 
     con.close()
     if tmpdir is not None:

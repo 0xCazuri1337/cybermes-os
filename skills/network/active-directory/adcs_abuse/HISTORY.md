@@ -777,3 +777,20 @@ Append-only. Each entry records WHY the skill changed, not just that it did. Imp
  
  A certificate template that will issue an authenticating certificate to a low-privilege principal converts domain public key into a credential.
 ```
+
+## 2026-11-29 04:15 — 11 diff lines
+- items: 28 (supported 28), FP rules 6, chains 1, state mature
+
+```diff
+--- adcs_abuse@current
++++ adcs_abuse@new
+@@ -1,6 +1,8 @@
+ ---
+ name: adcs_abuse-hunting
+ description: Use when hunting Active Directory Certificate Services Abuse in a ad target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
++# A skill is METHODOLOGY, never authority. These are invariants, not defaults
++# a generator may infer from a target or a grant.
+ can_authorize: false
+ execution_allowed: false
+ ---
+```

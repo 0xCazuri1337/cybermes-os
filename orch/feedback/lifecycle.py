@@ -14,9 +14,11 @@ import importlib, json
 from pathlib import Path
 from typing import Any
 from .store import ensure_schema, now, stable_id
+from wks import config as _wks_config
 
-ROOT = Path("C:/Users/Administrator/.hermes/cyber")
-PLANS_DIR = ROOT / "reports" / "unified_hunting_architecture" / "plans"
+
+def _plans_dir() -> Path:
+    return _wks_config.root() / "reports" / "unified_hunting_architecture" / "plans"
 
 DEFAULT_TODO = [
     "objective + scope preflight (R47)",
@@ -98,8 +100,8 @@ def build_plan(con, *, hunt_id: str, objective: str, class_ids: list[str] | None
     if manifest:
         execution_order = [s.get("skill_name") or s.get("path") or s.get("id") for s in manifest.get("selected", [])]
     plan_id = stable_id("PLAN", hunt_id)
-    PLANS_DIR.mkdir(parents=True, exist_ok=True)
-    artifact = PLANS_DIR / f"{hunt_id}.json"
+    _plans_dir().mkdir(parents=True, exist_ok=True)
+    artifact = _plans_dir() / f"{hunt_id}.json"
     payload = {"id": plan_id, "hunt_id": hunt_id, "plan_source": plan_source,
                "fallback_reason": fallback_reason, "objective": objective, "target": target,
                "todo": todo, "active_index": 0, "delegation": delegation,
