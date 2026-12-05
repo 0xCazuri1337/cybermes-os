@@ -1,4 +1,8 @@
-# 🔎 WKS — Web & API Hunting Knowledge System
+<p align="center">
+  <img src="assets/cybermes-poster.png" alt="CyberMes v3 — Hunt. Learn. Build." width="100%">
+</p>
+
+<h1 align="center">🌙 CyberMes v3 — Web & API Hunting Knowledge System</h1>
 
 <p align="center">
   <a href="https://github.com/0xCazuri1337/cybermes-os"><img alt="repo" src="https://img.shields.io/badge/repo-cybermes--os-181717?logo=github"></a>
@@ -6,47 +10,31 @@
   <img alt="deps" src="https://img.shields.io/badge/dependencies-stdlib%20only-brightgreen">
   <img alt="store" src="https://img.shields.io/badge/store-SQLite%20%2B%20FTS5-blue">
   <img alt="status" src="https://img.shields.io/badge/classes-44%20mature%20%7C%2026%20researching-orange">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-00d4aa">
+  <img alt="build" src="https://img.shields.io/badge/build-passing-00d4aa">
 </p>
 
-> **A research, curation and retrieval system for practical web/API security knowledge.**
-> It fetches published documentation, gates every claim on evidence, and generates per-class hunting skills.
-> It performs **no active testing** against any target.
+<p align="center">
+  <strong>A research, curation and retrieval system for practical web/API security knowledge.</strong><br>
+  It fetches published documentation, gates every claim on evidence, and generates per-class hunting skills.<br>
+  <em>It performs <strong>no active testing</strong> against any target.</em>
+</p>
+
+<p align="center">
+  <sub>Built for hunters who would rather read a source than trust a summary.</sub>
+</p>
 
 ---
 
-## 📋 Table of contents
+## 🎯 Mission
 
-- [✨ What it is](#-what-it-is)
-- [🏗 Architecture](#-architecture)
-- [🌳 The tree](#-the-tree)
-- [📐 Taxonomy](#-taxonomy-the-shape-is-generated-not-hand-written)
-- [🚀 Quick start](#-quick-start)
-- [📡 Two source registries](#-two-source-registries-and-why-they-are-not-merged)
-- [🧱 Why it is built this way](#-why-it-is-built-this-way)
-- [🔓 The quality gate](#-the-quality-gate)
-- [🔗 Attack chains](#-attack-chains)
-- [✅ Maturity](#-maturity)
-- [📜 Operating rules](#-operating-rules)
-- [⚠️ Known limitations](#️-known-limitations)
+| **Learn & Master** | **Hunt Vulnerabilities** | **Improve Skills** | **Build the Future** |
+|:---:|:---:|:---:|:---:|
+| Curated knowledge base with verified sources | 70 bug classes across WEB + NETWORK domains | Per-class hunting skills with version history | Autonomous improvement cycles & attack chains |
 
 ---
 
-## ✨ What it is
-
-**WKS** is the knowledge backbone of a bug-bounty / pentest workflow. Instead of trusting LLM prose, it:
-
-- 📥 **Ingests** delegated research (subagent output) through `wks/ingest.py`.
-- 🔍 **Verifies** every cited quote against the live page (`wks/verify_quotes.py`).
-- 🚧 **Gates** each item on a 10-dimension quality vector with 15 blocking tags.
-- 🗄️ **Stores** the result canonically in `db/wks.db` (SQLite + FTS5) — the only store.
-- 📤 **Projects** classes, chains and skills as disposable markdown.
-- 🎯 **Retrieves** via BM25 + a trust prior, so a hunter can see which sources back a claim.
-
-> **Design principle:** a citation is not proof, and a fluent, short, confident-sounding claim must not be promotable by averaging.
-
----
-
-## 🏗 Architecture
+## 🏗 Architecture Overview
 
 ```mermaid
 flowchart LR
@@ -58,10 +46,10 @@ flowchart LR
     style D fill:#1f6feb,color:#fff
 ```
 
-The database is canonical. Everything else is a **disposable projection** that can be deleted and rebuilt. `CONTROL/` is hand-authored and is **not** a projection.
+**The database is canonical.** Everything else is a **disposable projection** that can be deleted and rebuilt. `CONTROL/` is hand-authored and is **not** a projection.
 
 <details>
-<summary><b>Module map</b> (click to expand)</summary>
+<summary><b>📦 Module Map</b> (click to expand)</summary>
 
 | module | responsibility |
 |---|---|
@@ -88,7 +76,7 @@ The database is canonical. Everything else is a **disposable projection** that c
 
 ---
 
-## 🌳 The tree
+## 🌳 Project Structure
 
 ```
 domains/                    THE organising boundary. One home per bug class.
@@ -109,12 +97,12 @@ domains/                    THE organising boundary. One home per bug class.
     chains/  methodology/
 knowledge/activity/         the learning loop: plans · tasks · sessions · proposals · gaps · progress
 knowledge/incoming/pending/ pre-gate material — subagent output, NOT knowledge
-runtime/state/    execution state: cycle journals, verification caches
-validation/       the gates, the evidence a report needs, FP discipline
-reporting/        report structure and severity
-tools/taxonomy/   the generator + spec that RENDER domains/ (never hand-edited)
-db/wks.db         CANONICAL store — SQLite + FTS5, the only source of truth
-quarantine/       material that could not be safely classified
+runtime/state/              execution state: cycle journals, verification caches
+validation/                 the gates, the evidence a report needs, FP discipline
+reporting/                  report structure and severity
+tools/taxonomy/             the generator + spec that RENDER domains/ (never hand-edited)
+db/wks.db                   CANONICAL store — SQLite + FTS5, the only source of truth
+quarantine/                 material that could not be safely classified
 ```
 
 > **Active Directory is a specialization under `network`, not a third domain.** Every AD attack path is reached through network access to a protocol, so `domains.py` keeps AD under `NETWORK_SPECIALIZATIONS` and files it at `domains/network/active-directory/<class_id>/`. This is a deliberate deviation from a flat four-domain reading, and `eval/test_domains.py` (66 assertions) enforces it.
@@ -127,7 +115,7 @@ quarantine/       material that could not be safely classified
 
 ---
 
-## 📐 Taxonomy (the shape is generated, not hand-written)
+## 📐 Taxonomy (Generated, Not Hand-Written)
 
 ```bash
 python tools/taxonomy/taxonomy_write.py          # render from spec + db
@@ -139,31 +127,31 @@ python tools/taxonomy/audit_taxonomy.py          # rule 9, exit 1 on findings
 
 ---
 
-## 🚀 Quick start
+## 🚀 Quick Start
 
 ```bash
 cd ~/.hermes/cyber
 
-# Gate
+# 🔧 Gate & Health Checks
 python -m wks.cli selftest          # 110 assertions on the quality gate
-python -m wks.cli verify-seeds      # every seed URL live, every class >= 2 hosts
+python -m wks.cli verify-seeds      # every seed URL live, every class ≥ 2 hosts
 python -m wks.cli gaps              # weakest classes first
 python -m wks.cli metrics           # 28 quality metrics
 python -m wks.cli probe             # 8 retrieval relevance probes
 python -m wks.cli report            # last run summary
 python -m wks.reconcile             # detect items orphaned by file revisions
 
-# Seed / taxonomy
+# 🌱 Seed / Taxonomy
 python -m wks.cli seed              # register the taxonomy (WEB + NETWORK, 70 classes)
 python -m wks.cli search "coupon redemption"
 python -m wks.cli show idor         # full class digest as JSON
 
-# Unsupervised improvement loop
+# 🤖 Unsupervised Improvement Loop
 python -m wks.cli cycle             # one autonomous improvement cycle
 python -m wks.cli overnight --cycles 6 --sleep 300
 ```
 
-**Research intake and learning:**
+### Research Intake & Learning
 
 ```bash
 python -m wks.cli sources --list                    # research-source registry, by tier
@@ -179,7 +167,7 @@ python -m wks.cli audit-legacy                     # triage the old corpus
 
 ---
 
-## 📡 Two source registries, and why they are not merged
+## 📡 Two Source Registries (Not Merged)
 
 | | `taxonomy._SEED` | `wks/research_sources.py` |
 |---|---|---|
@@ -202,7 +190,7 @@ Registry entries carry a measured `access` tier, because **"HTTP 200" is not evi
 
 ---
 
-## 🧱 Why it is built this way
+## 🧱 Why It's Built This Way
 
 The system this replaces promoted **1,380 knowledge items to `validated`**, of which **1,378 had no usable source** and carried invented cross-references (`Ref1`, `Ref2`). Measured over the quarantined corpus:
 
@@ -218,7 +206,7 @@ So the design principle holds: **a citation is not proof**, and a fluent, short,
 
 ---
 
-## 🔓 The quality gate
+## 🔓 The Quality Gate
 
 **Ten dimensions**, weighted (`config.QUALITY_WEIGHTS`): source credibility, technical specificity, evidence strength, reproducibility, corroboration, practical usefulness, recency, internal consistency, real-world demonstration, limitations documented.
 
@@ -242,7 +230,7 @@ A weighted mean alone is not enough, because a short confident stub can score we
 
 ---
 
-## 🔗 Attack chains
+## 🔗 Attack Chains
 
 Chains are rows, not prose, and **every step must reference an item that exists and has passed the gate** — `chains.py` refuses to build a step on a missing or unpromoted item. Each step carries a `why` and, where the underlying item has one, its `disproof`. An unjustified chain is a story, and a story in a knowledge base is worse than no chain.
 
@@ -254,7 +242,7 @@ Chains are rows, not prose, and **every step must reference an item that exists 
 
 ---
 
-## 📜 Operating rules
+## 📜 Operating Rules
 
 See `CONTROL/rules.md` — 40 rule rows (37 unique ids), each with how it is checked. The short form:
 
@@ -270,7 +258,7 @@ python tools/audit_seed_subjects.py --self-test  # R28
 
 ---
 
-## ⚠️ Known limitations
+## ⚠️ Known Limitations
 
 Stated plainly, because a knowledge system that hides its gaps is worse than one that reports them:
 
@@ -283,4 +271,45 @@ Stated plainly, because a knowledge system that hides its gaps is worse than one
 
 ---
 
-<p align="center"><sub>Built for hunters who would rather read a source than trust a summary.</sub></p>
+## 🛠 Tech Stack
+
+| Category | Skills & Tools |
+|---|---|
+| **Cyber Security** | Bug Bounty, Pentesting, Vulnerability Research |
+| **Reverse Engineering** | Binary Analysis, Exploit Development |
+| **Knowledge Engineering** | SQLite + FTS5, BM25 Retrieval, Taxonomy Design |
+| **AI-Powered Hunting** | Autonomous Cycles, Agent Orchestration, Skill Generation |
+| **Hunting OS** | Custom Tooling, Evidence Verification, Quality Gates |
+
+---
+
+## 🎨 Focus Areas
+
+| Area | Description |
+|---|---|
+| **Hunting OS** | A purpose-built environment for bug bounty & pentest workflows |
+| **Knowledge Engineering** | Structured, verifiable, retrievable security knowledge |
+| **Security Research** | Deep-dive analysis with evidence-backed claims |
+| **AI-Powered Hunting** | Autonomous agents that learn, verify, and improve |
+
+---
+
+## 🤝 Contributing
+
+This is a personal research system, but issues and discussions are welcome. The gate is strict: every claim must pass live quote verification and the 10-dimension quality vector.
+
+---
+
+## 📄 License
+
+MIT License — see `LICENSE` for details.
+
+---
+
+<p align="center">
+  <sub>Developed by <a href="https://github.com/0xCazuri1337">0xCazuri</a> • CyberMes Project • Hermes Cyber</sub>
+</p>
+
+<p align="center">
+  <sub>Learn & Master • Hunt Vulnerabilities • Improve Skills • Build the Future</sub>
+</p>
