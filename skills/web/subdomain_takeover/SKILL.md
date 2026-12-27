@@ -1,5 +1,10 @@
 ---
-name: subdomain_takeover-hunting
+id: "subdomain_takeover-hunting"
+name: "Subdomain Takeover"
+class_id: "subdomain_takeover"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting Subdomain Takeover in a infra target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `infra` · CWE 404 · OWASP A10:2021
-> evidence: 29 items, 29 supported, 9 FP rules, 1 chains
+> evidence: 28 items, 28 supported, 9 FP rules, 4 chains
 > maturity: **mature**
 
 A DNS record still points at a de-provisioned service that anyone can now claim.
@@ -37,9 +42,6 @@ A DNS record still points at a de-provisioned service that anyone can now claim.
 
 ## Techniques (what to change)
 
-- A subdomain takeover is established when a hostname's CNAME still points at a third-party PaaS domain that no longer serves, letting the tester register that third-party hostname and take control of the subdomain.  _(merged 1 duplicate row(s))_
-  - **Disproof:** The CNAME target still serves content or returns a provider-owned response other than a dangling 404, meaning the subscription is active and the hostname is unclaimable.
-  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html> · <https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover> · <https://kathan19.gitbook.io/howtohunt/subdomain-takeover/easy_methods.md>
 - Deleted S3 buckets referenced only inside JS bundles, npm packages or CI logs (no DNS record at all) were re-registered (Oct 2024-Jan 2025: ~150 buckets, 8M+ requests for container images, CloudFormation templates), serving malicious JS into build pipelines. Distinct from dangling-CNAME.  _(merged 1 duplicate row(s))_
   - **Disproof:** ** The hard-coded bucket URL resolves to a victim-controlled / non-re-registrable bucket, or the artefact pins by hash/digest and the re-registered content is never executed in the build.
   - Sources: <https://www.sentinelone.com/blog/re-assessing-risk-subdomain-takeovers-as-supply-chain-attacks/> · <https://www.vulnsy.com/cheat-sheets/subdomain-takeover>
@@ -177,5 +179,102 @@ A DNS record still points at a de-provisioned service that anyone can now claim.
 ---
 Full class document: `skills/web/subdomain_takeover/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id subdomain_takeover`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **Subdomain Takeover** (class `subdomain_takeover`, surface `infra`, CWE 404, OWASP A10:2021). Scope: detect and validate this weakness class against in-scope targets only. 28 curated items (28 supported), 9 false-positive rules, 4 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- A dangling CNAME candidate is signalled by the hostname answering with a 404 not found error from the third-party destination it is attached to.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The hostname returns a live response from the provider or a different error entirely, so the 404 is not the third-party service's dangling-target response.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html> · <https://raw.githubusercontent.com/EdOverflow/can-i-take-over-xyz/master/README.md>
+
+
+## Prerequisites & Inputs
+
+- A subdomain becomes attacker-controllable when a cancelled third-party service leaves its CNAME behind in the DNS zone, so the dangling record rather than the provider account is what has to be removed.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The CNAME is deleted from the zone file, or the hostname no longer resolves to the abandoned third-party service.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html> · <https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover> · <https://kathan19.gitbook.io/howtohunt/subdomain-takeover/subdomain_takeover.md>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- Deleted S3 buckets referenced only inside JS bundles, npm packages or CI logs (no DNS record at all) were re-registered (Oct 2024-Jan 2025: ~150 buckets, 8M+ requests for container images, CloudFormation templates), serving malicious JS into build pipelines. Distinct from dangling-CNAME.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** The hard-coded bucket URL resolves to a victim-controlled / non-re-registrable bucket, or the artefact pins by hash/digest and the re-registered content is never executed in the build.
+  - Sources: <https://www.sentinelone.com/blog/re-assessing-risk-subdomain-takeovers-as-supply-chain-attacks/> · <https://www.vulnsy.com/cheat-sheets/subdomain-takeover>
+- Re-registering an expired domain still listed in a victim's SPF `include:` (or a branded domain under a dangling CNAME) lets the attacker send mail *as the apex domain* passing SPF/DKIM/DMARC — 8,000+ domains, 13,000 subdomains, ~5M emails/day (Guardio, since 2022). DIGEST covers MX expiry but not SPF-include resurrection.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** The SPF include is removed / the domain is registered and controlled by the victim, or a test message from the re-registered domain fails SPF/DKIM/DMARC alignment.
+  - Sources: <https://guard.io/labs/subdomailing-thousands-of-hijacked-major-brand-subdomains-found-bombarding-users-with-millions> · <https://redsift.com/guides/subdomailing-guide>
+- Systematic, internet-scale harvesting of dangling CNAMEs via Certificate Transparency logs (Hazy Hawk, Apr 2025; DangleGeddon mid-2024-early 2025, 8M+ probes, ~1.1M CNAMEs in dangling/takeover-adjacent state) targeting government/university/Fortune 500, routing to scams/malware via traffic-distribution systems.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** The CNAME target is claimed/live, the provider requires TXT ownership verification in the victim zone, or re-registration is blocked — no attacker content is served on the victim hostname.
+  - Sources: <https://domainscan.in/learning/what-is-subdomain-takeover> · <https://www.doppel.com/doppel-pedia/what-subdomain-takeover>
+- When an MX record points at a mail-server hostname that has expired and become registrable, an outsider can claim that hostname and silently receive mail for the affected domain or subdomain.  _(merged 1 duplicate row(s))_
+  - **Disproof:** A DNS estate in which every MX target hostname resolves to an actively controlled, registered host with no expiry in the registration record would refute the claim.
+  - Sources: <https://labs.watchtowr.com/the-perils-of-expired-domains-were-reading-your-email/> · <https://www.detectify.com/solutions/prevent-subdomain-takeover>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: Adjacent behaviour that produces the same observable result: A dangling NS delegation is categorically worse than a dangling CNAME because the transitive trust built into DNS makes every domain that directly or indirectly depends on that record vulnerable, not only the subdomain that owns it.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (subdomain_takeover.fp_rule.auto.derived) states the full boundary.
+  - Sources: <https://blog.qualys.com/product-tech/2024/01/11/totalcloud-insights-crafting-effective-indicators-of-compromise-iocs-for-sub-domain-takeover-risk-detection> · <https://detectify.com/solutions/prevent-subdomain-takeover> · <https://unit42.paloaltonetworks.com/dangling-domains/>
+- A convincing observation for this class is: The observable that triggers this false positive is a hostname appearing in passive subdomain enumeration output and filed as a subdomain takeover.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (subdomain_takeover.fp_rule.passive_list_is_a_lead_not_a_claimable_subdomain) states the full boundary.
+  - Sources: <https://docs.projectdiscovery.io/opensource/subfinder/> · <https://www.netlify.com/docs/domains/custom-domains/>
+- The distinguishing observation is the provider's own unclaimed-resource response when the target endpoint is requested directly, because that is what ties the victim hostname to a specific claimable resource type rather than to a merely deprecated or unreachable service.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the provider returns an indistinguishable generic error for both unclaimed and nonexistent resources, in which case the fingerprint cannot be established from the response alone and the finding needs a signup attempt or a provider-side confirmation instead of a response-body match.
+  - Sources: <https://developers.cloudflare.com/dns/cname-flattening/> · <https://firebase.google.com/docs/hosting/full-config>
+
+
+## Validation & False-Positive Rejection
+
+- A subdomain takeover is proved by serving attacker-controlled content on the victim's own hostname, which requires two observations: a claimable resource identified on the provider, and that resource's content appearing when the victim hostname is requested.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false where the provider shows a generic "site not found" or parking/interstitial page for unclaimed resources — that response is provider-controlled, not attacker content, so it demonstrates the dangling record but not the ability to serve content, and the item must be reported at the lower severity or held until content control is shown.
+  - Sources: <https://www.detectify.com/solutions/prevent-subdomain-takeover> · <https://developers.cloudflare.com/dns/zone-setups/>
+- A subdomain takeover validation is confirmed only when the dangling record type is identified, because CNAME, NS, MX, and A records grant different control and must be triaged separately.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when no dangling record of any type is found on resolution, or the record resolves to a claimed target: without a dangling record of a named type there is no takeover to validate.
+  - Sources: <https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/10-Subdomain_Takeover/> · <https://pentest-tools.com/network-vulnerability-scanning/subdomain-takeover>
+- Subdomain takeover validates only when the unclaimed external resource is confirmed claimable on the provider platform without actually registering it.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the provider shows the resource as claimed or the name as unavailable to new accounts, even though the not-found page still renders: an unclaimable resource is a misconfiguration, not a takeover validation.
+  - Sources: <https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management/10-Subdomain_Takeover/> · <https://itrpoka.com/blog/subdomain-takeover/>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **A subdomain CNAMEs to a SaaS provider whose own domain-ownership lock means a third party must publish a verification TXT record in the zone, therefore the hostname is not claimable and the dangling record is DNS hygiene only** — killed by: Claiming the hostname requires proving ownership by publishing a TXT record in the victim's DNS zone, which requires control of that zone. The provider additionally implements an ownership lock, so the hostname is bound to a previously-provisioned account and other accounts cannot adopt it
+- **A subdomain CNAMEs to a shared provider domain and the provider serves an empty page, therefore the record is dangling and claimable** — killed by: The random hostname returned the identical response, so the provider serves that body for ANY hostname - it is a wildcard catch-all, not an unconfigured hostname. Nothing is reserved and nothing is dangling
+- **Link-branding subdomains CNAME to the provider's bare apex domain, therefore they are dangling takeovers** — killed by: The body was byte-identical to the provider's own apex 404, the documented takeover fingerprint was absent from the response, the vendor integration is marked not vulnerable, and the account is still active with live DKIM keys and an SPF include. Only these three branding CNAMEs are unconfigured leftovers
+- **A subdomain resolves to a hosting provider whose anti-takeover verification record is present, therefore the takeover is blocked** — killed by: The provider's anti-takeover verification TXT record is present in the zone, so ownership is already proven and a third party cannot claim the name
+- **A CNAME pointing at a third-party service hostname is not a takeover finding until the tester has proven that service instance can actually be registered or claimed; a dangling-looking record to a provider that namespaces per customer with a random or account-bound token does not hand the name to whoever requests it.** — killed by: The rule is wrong when the specific provider and resource type are confirmed claimable — an unclaimed bucket or app name that resolves to the provider's generic hosting endpoint — because the takeover then depends only on registering that resource, not on any token; the fingerprint must be re-checked against the provider's current signup rules rather than assumed.
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: 404
+- OWASP: A10:2021
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

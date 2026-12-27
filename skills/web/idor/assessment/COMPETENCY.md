@@ -1,6 +1,6 @@
 # Methodology — IDOR / BOLA (Object-Level Authorization)
 
-> Derived from 37 verified items. Regenerate with `python -m wks.methodgen --class idor --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 34 verified items. Regenerate with `python -m wks.methodgen --class idor --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A server fails to verify that the authenticated caller is entitled to the specific object identified by the request, so one user reaches another's data.
 
@@ -82,24 +82,6 @@ Baseline: GET /api/v1/customers/4471 with user A's Authorization: Bearer <jwt>. 
 - *Disproof:* Every carrier version of the request returns 403/404 or a B-owned payload identical in length and content to the baseline denial.
 - *Evidence:* high_confidence — [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/); [portswigger.net](https://portswigger.net/web-security/access-control/idor)
 
-**The IDOR test is to modify the value of the parameter that points directly at an object and observe whether authorization is still enforced for the newly referenced object.**
-
-The IDOR test is to modify the value of the parameter that points directly at an object and observe whether authorization is still enforced for the newly referenced object.
-
-HackTricks reference: idor (https://kathan19.gitbook.io/howtohunt/idor/idor.md)
-
-- *Disproof:* Requesting another user's object id with the same session returns an authorization error and no data belonging to the other account.
-- *Evidence:* high_confidence — [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/idor/idor.md); [portswigger.net](https://portswigger.net/web-security/access-control); [postgresql.org](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
-
-**Object ids that are GUIDs or so-called encrypted values must still be tested, because obscuring the object id is not an ownership check.**
-
-Object ids that are GUIDs or so-called encrypted values must still be tested, because obscuring the object id is not an ownership check.
-
-HackTricks reference: idor (https://kathan19.gitbook.io/howtohunt/idor/idor.md)
-
-- *Disproof:* Two accounts swapping or altering opaque object ids never see each other's object, showing the authorization decision is enforced on something other than the id value.
-- *Evidence:* high_confidence — [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/idor/idor.md); [portswigger.net](https://portswigger.net/web-security/access-control); [postgresql.org](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)
-
 **Nested child refs, URL-matching discrepancies and GraphQL global node IDs all reach objects the checked field never validated.**
 
 On GET /invoices/{id}/items/{itemId}, fix itemId to a value you own while varying the parent id, then flip the legs. Probe routing tolerance: trailing slash, Spring useSuffixPatternMatch suffixes (/invoices/4471/items/9001.json), case variants. For GraphQL/Relay, REST returns node_id ("MDQ6VXNlcjU4MzIzMQ=="); base64-decode it to recover type and internal id, then query node(id:"..."){ __typename } and read fields with an inline fragment. node/nodes fields often exist unintentionally.
@@ -135,13 +117,6 @@ ack and forth between the client and server when transmitting and receiving requ
 
 - *Disproof:* Refuted when: the response is byte-identical to the baseline when the same request is made without the crafted input. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Ideally, User IDs should be randomly generated to prevent the creation of predic”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/access-control)
-
-**`GET /api/obj/{id}` as B, then replay as A without Authorization (or swapping X-Tenant-ID / tenant slug / subdomain) returns B's object.**
-
-2026 web-improve research (A2A/OpenCode cross-checked). Title: Cross-tenant / cache-key confusion (2024-2025)
-
-- *Disproof:* A gets 401/403 or own-tenant object on every key variation; cache key includes Authorization+tenant.
-- *Evidence:* high_confidence — [breachvex.com](https://breachvex.com/learn/idor); [gist.github.com](https://gist.github.com/mq1n/6452eebe6f8c0c66f24dd84ffc6ea1ae); [github.com](https://github.com/dmbs335/the-map/blob/main/02-auth/idor-bola.md)
 
 **`POST /api/batch {ids:[mine,victim]}` or import archive with foreign keys binds victim objects to caller's project.**
 

@@ -1,6 +1,6 @@
 # Methodology — Server-Side Request Forgery
 
-> Derived from 62 verified items. Regenerate with `python -m wks.methodgen --class ssrf --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 56 verified items. Regenerate with `python -m wks.methodgen --class ssrf --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The server fetches a URL influenced by the attacker, crossing a trust boundary into networks the attacker cannot reach directly.
 
@@ -53,30 +53,12 @@ Generate a unique per-payload domain on a collaborator service, embed it in each
 - *Disproof:* If no unique token ever appears in inbound logs and no correlated DNS resolution occurs, the field did not trigger a server-side request.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/918.html); [portswigger.net](https://portswigger.net/web-security/ssrf/blind)
 
-**An SSRF whose response never returns the fetched content is blind, so the response body alone cannot confirm the server-side fetch and the finding has to rest on out-of-band evidence instead.**
-
-An SSRF whose response never returns the fetched content is blind, so the response body alone cannot confirm the server-side fetch and the finding has to rest on out-of-band evidence instead.
-
-HackTricks reference: blind ssrf (https://kathan19.gitbook.io/howtohunt/ssrf/blind_ssrf.md)
-
-- *Disproof:* A response that returns the fetched content, or a repeatable distinguishable error or timing difference, shows the fetch is directly observable and the endpoint is not blind.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/441.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/ssrf/blind_ssrf.md); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/)
-
 **A classic SSRF signal is an application that fetches a user-supplied URL and returns its contents; attackers exploit trust relationships so that requests to localhost or internal IPs are granted access the attacker could never reach directly.**
 
 PortSwigger explains that SSRF allows the attacker to cause the server-side application to make requests to an unintended location, typically internal-only services. The trust relationship is the signal: when a request to http://localhost/admin is served because "the request to the /admin URL comes from the local machine, the normal access controls are bypassed." The same mechanism applies to back-end systems on private IPs such as http://192.168.0.68/admin. Impact includes unauthorized access to data within the organization, and in some situations arbitrary command execution.
 
 - *Disproof:* A claim that SSRF always requires the attacker to see the back-end response in the HTTP response to the client is refuted by blind SSRF, where the response is not returned to the front end, yet the server still makes the request.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/ssrf)
-
-**A referrer-analysing service on the target side records the Referer URL the browser sends, so a collaborator-domain URL appearing in a referrer log confirms that outbound traffic to a URL the attacker chose was generated.**
-
-A referrer-analysing service on the target side records the Referer URL the browser sends, so a collaborator-domain URL appearing in a referrer log confirms that outbound traffic to a URL the attacker chose was generated.
-
-HackTricks reference: blind ssrf (https://kathan19.gitbook.io/howtohunt/ssrf/blind_ssrf.md)
-
-- *Disproof:* A target that strips the Referer on navigation, or a collaborator log showing no hit from the target's address, provides no such confirmation.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/441.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/ssrf/blind_ssrf.md); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/)
 
 ## 3. Test sequence
 
@@ -88,15 +70,6 @@ From the server, request the link-local metadata address and the cloud vendor DN
 
 - *Disproof:* If the metadata IP and DNS name both fail to connect or the metadata service rejects unauthenticated GETs, there is no metadata exposure via SSRF.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/918.html); [owasp.org](https://owasp.org/www-community/attacks/Server_Side_Request_Forgery)
-
-**The attacker action in an SSRF is supplying or modifying the URL that server-side code dereferences, which makes any parameter that changes the fetch destination the entry point to hunt for.**
-
-The attacker action in an SSRF is supplying or modifying the URL that server-side code dereferences, which makes any parameter that changes the fetch destination the entry point to hunt for.
-
-HackTricks reference: ssrf (https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md)
-
-- *Disproof:* If the destination URL is fixed or restricted to a server-side allowlist such that user input cannot change the host fetched, there is no entry point.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/918.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/)
 
 **SSRF impact is highest when the server is trusted by its own front-end controls, bypassing access control on loopback or private back-ends.**
 
@@ -429,13 +402,6 @@ URL, essentially providing SSRF ( CWE-918 ) and
 - *Disproof:* ** If the same HTML embedded in a render job never triggers an outbound request to an attacker-controlled collaborator token (no DNS/HTTP hit) and `file:///etc/passwd` renders as an error and not as page content / extracted text, the renderer is sandboxed from attacker markup.
 - *Evidence:* high_confidence — [dev.to](https://dev.to/ironsoftware/puppeteer-security-risks-running-headless-chrome-on-production-servers-542p); [github.com](https://github.com/uphiago/recon-skills/blob/main/redteam/hunt-file-upload/SKILL.md); [www.masaaki.tech](https://www.masaaki.tech/blog/cybersec/ethical-hacking/ssrf-attacks/)
 
-**** A URL validator that only checks the string before `?` or that rejects `@` inconsistently can be bypassed with `http://expected.example@169.254.169.254/` or `http://allowed@evil/` where the allowlist check sees the wrong host while the HTTP client fetches the host after the last `@`.**
-
-2026 web-improve research (A2A/OpenCode cross-checked). Title: S3 — Userinfo (`@`) parser differential between validator and fetcher
-
-- *Disproof:* ** If `http://allowed@169.254.169.254/` is rejected (no DNS hit for the metadata IP) and every `@`-containing URL either fails identically at validator and fetcher or resolves strictly to the left-of-`@` host that the validator approved, there is no `@` differential.
-- *Evidence:* high_confidence — [allowed@169.254.169.254](http://allowed@169.254.169.254/`); [allowed@evil](http://allowed@evil/`); [expected.example@169.254.169.254](http://expected.example@169.254.169.254/`)
-
 **** A filter that blocks only IPv4 private ranges (`127.0.0.1`, `169.254.169.254`, `10.0.0.0/8`) but lets `[::1]` or `[::ffff:169.254.169.254]` through is bypassable by re-pointing the SSRF URL at the IPv6 loopback or the IPv4-mapped-IPv6 form of the cloud metadata address.**
 
 2026 web-improve research (A2A/OpenCode cross-checked). Title: S2 — IPv6-mapped / IPv6 loopback bypass of IPv4-only allow/block lists
@@ -575,15 +541,6 @@ Once request initiation is confirmed, determine whether the scheme is restricted
 
 _What is actually demonstrable, and what to stop claiming._
 
-**Choice of URL is the exploitation lever once the fetch is reachable: the same server-side request can be aimed at cloud metadata, an internal HTTP-enabled database, or an internal service via POST, so what matters is whether the destination and the request method are attacker-selectable.**
-
-Choice of URL is the exploitation lever once the fetch is reachable: the same server-side request can be aimed at cloud metadata, an internal HTTP-enabled database, or an internal service via POST, so what matters is whether the destination and the request method are attacker-selectable.
-
-HackTricks reference: ssrf (https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md)
-
-- *Disproof:* If the destination is restricted to an allowlist of external hosts and the response is never returned, none of those internal targets are reachable from the endpoint.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/918.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/)
-
 **A server-side request that reaches the metadata endpoint yields tokens minted for the VM's managed identity, so the impact of that SSRF is credential takeover of every identity attached to the VM rather than plain information disclosure.**
 
 A server-side request that reaches the metadata endpoint yields tokens minted for the VM's managed identity, so the impact of that SSRF is credential takeover of every identity attached to the VM rather than plain information disclosure.
@@ -592,15 +549,6 @@ HackTricks reference: Cloud SSRF (pentesting-web/ssrf-server-side-request-forger
 
 - *Disproof:* Refuted if the metadata request from the SSRF sink returns no token, or hands back a token naming an identity that is not attached to the target VM and is rejected when used.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/441.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/ssrf-server-side-request-forgery/cloud-ssrf.md)
-
-**Server-side fetch functionality abused through SSRF can be used to update internal resources as well as read them, so a report limited to information disclosure understates the reachable capability.**
-
-Server-side fetch functionality abused through SSRF can be used to update internal resources as well as read them, so a report limited to information disclosure understates the reachable capability.
-
-HackTricks reference: ssrf (https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md)
-
-- *Disproof:* If the reachable functionality only issues read-only requests and cannot alter state on the internal service, the impact stops at reading.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/918.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/)
 
 **The severity of a server-side request forgery finding comes from the network position and trust the application lends the forged request, not from the request existing at all, so a hunter must show what the server-side fetch reaches that the client origin cannot.**
 

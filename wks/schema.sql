@@ -1,9 +1,10 @@
--- WKS (Web & API Knowledge System) — canonical schema.
+-- WKS (Web & API Knowledge System) — canonical schema V3.
 -- SQLite. One file. FTS5 for lexical retrieval; no vector store (none available,
 -- and curated metadata beats a blind embedding bucket for hunting knowledge).
 --
 -- Design rule: an item's state is derived from EVIDENCE, never asserted.
 -- `validation_state` is writable only by the gate in quality.py.
+--
 
 PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
@@ -30,9 +31,8 @@ CREATE TABLE IF NOT EXISTS source (
   retrieved_at  TEXT NOT NULL,
   http_status   INTEGER,
   content_hash  TEXT,                       -- sha256[:32] of the PROSE a quote is matched against
-  access_state        TEXT NOT NULL DEFAULT 'UNVERIFIED',
-                                           -- ACTIVE|RATE_LIMITED|BLOCKED|PAYWALLED
-                                           -- |BROWSER_REQUIRED|STALE|UNVERIFIED (wks/transport.py)
+  access_state        TEXT NOT NULL DEFAULT 'UNVERIFIED'
+                       CHECK (access_state IN ('ACTIVE','RATE_LIMITED','BLOCKED','PAYWALLED','BROWSER_REQUIRED','STALE','UNVERIFIED')),
   access_checked_at   TEXT,                  -- when access_state was last measured
   access_detail       TEXT,                  -- why: error text, paywall notice, retry budget spent
   last_ok_at          TEXT,                  -- last time this source returned ACTIVE
@@ -286,7 +286,7 @@ CREATE TABLE IF NOT EXISTS run (
 
 -- ---------------------------------------------------------------------------
 -- Retrieval: FTS5 over item claims. Rebuilt from canonical tables, never
--- authored — so it can always be regenerated and never drifts.
+-- authored -- so it can always be regenerated and never drifts.
 -- ---------------------------------------------------------------------------
 CREATE VIRTUAL TABLE IF NOT EXISTS item_fts USING fts5(
   claim, body, disproof,

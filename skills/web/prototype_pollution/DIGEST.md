@@ -2,7 +2,7 @@
 # Prototype Pollution
 
 > surface: `web` · CWE: 1321 · OWASP: A08:2021
-> maturity: **mature** — 39 items, 39 supported, 8 FP rules, 1 chains
+> maturity: **mature** — 34 items, 34 supported, 8 FP rules, 1 chains
 
 Caller input reaches a property write path that mutates a shared prototype.
 
@@ -37,9 +37,6 @@ Caller input reaches a property write path that mutates a shared prototype.
 - **Prototype pollution sources include the URL query string and fragment (hash) via keys such as __proto__[prop] or __proto__.prop, JSON input parsed by JSON.parse (whose keys are arbitrary strings), and web messages; any of these can write to a prototype when merged recursively.**  
   `high_confidence` · score 0.8115 · disproved by: The claim is false if the merge never uses controller-supplied keys, if keys are strictly allowlisted, if the merge targets an Object.create(null) object, or if the merge validates that '__proto__' and 'constructor' resolve to the object itself rather than the prototype.
   sources: <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution> · <https://portswigger.net/web-security/prototype-pollution>
-- **Prototype pollution sources include the URL query string and fragment (hash) via keys such as __proto__[prop] or __proto__.prop, JSON input parsed by JSON.parse (whose keys are arbitrary strings), and web messages; any of these can write to a prototype when merged recursively.**  
-  `high_confidence` · score 0.8115 · disproved by: The claim is false if the merge never uses controller-supplied keys, if keys are strictly allowlisted, if the merge targets an Object.create(null) object, or if the merge validates that '__proto__' and 'constructor' resolve to the object itself rather than the prototype.
-  sources: <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution> · <https://portswigger.net/web-security/prototype-pollution>
 - **Prototype Pollution occurs when attackers can gain control over properties of a prototype.**  
   `high_confidence` · score 0.772 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Prototype Pollution occurs when attackers can gain control over properties of a ”) does not occur under a test that isolates that control.
   sources: <https://blog.sonarsource.com/blitzjs-prototype-pollution/> · <https://blog.orange.tw/posts/2023-08-2023-webconf-the-evolution-of-web-security/>
@@ -61,9 +58,6 @@ Caller input reaches a property write path that mutates a shared prototype.
 - **Prototype pollution is proved by supplying a __proto__ or constructor property in a JSON payload and observing the polluted property on a new object.**  
   `high_confidence` · score 0.924 · disproved by: Refuted when the polluted property does not appear on a new object and Object.prototype remains unchanged after the payload.
   sources: <https://cwe.mitre.org/data/definitions/1321.html> · <https://portswigger.net/web-security/prototype-pollution>
-- **To decide this case, observe: Hypothesis under test: Prototype pollution requires an untrusted JSON body or query object to reach a sink that merges, extends, clones or deep-assigns it into a server-side object; where user input is only read as a scalar and never merged, no payload can...**  
-  `high_confidence` · score 0.9065 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (prototype_pollution.fp_rule.auto.derived) states the full boundary.
-  sources: <https://blog.sonarsource.com/blitzjs-prototype-pollution/> · <https://blog.sonarsource.com/scripting-outside-the-box-api-client-security-risks-part-1/> · <https://portswigger.net/web-security/prototype-pollution> · <https://blog.orange.tw/posts/2023-08-2023-webconf-the-evolution-of-web-security/>
 
 ## Validation
 
@@ -109,9 +103,6 @@ Caller input reaches a property write path that mutates a shared prototype.
 - **Prototype pollution can escalate to remote code execution in server-side Node.js applications: polluted properties are consumed by legitimate code gadgets, and research has demonstrated end-to-end RCE in high-profile applications (NPM CLI, Parse Server, Rocket.Chat) and universal gadgets in core Node.js APIs.**  
   `high_confidence` · score 0.82 · disproved by: The claim is false if the polluted property never reaches a sink/gadget and the application does not process it in an unsafe way, or if the target application has no exploitable gadget chain reaching a code-execution primitive.
   sources: <https://portswigger.net/web-security/prototype-pollution> · <https://www.usenix.org/conference/usenixsecurity23/presentation/shcherbakov>
-- **Prototype pollution causes denial of service and can break authentication or authorization checks: overriding pre-defined prototype attributes such as hasOwnProperty, toString, or valueOf can break code that depends on them, and overriding an attribute with an incompatible type can crash the application.**  
-  `high_confidence` · score 0.784 · disproved by: The claim is false if the application never reads pre-defined prototype attributes in security-sensitive paths, if all objects are created with Object.create(null), or if prototypes are frozen.
-  sources: <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution> · <https://portswigger.net/web-security/prototype-pollution>
 
 ## Variant
 
@@ -133,12 +124,6 @@ Caller input reaches a property write path that mutates a shared prototype.
 - **A validation control that only checks the top-level keys of a request body is bypassed by prototype pollution, because a recursive merge descends into nested objects and the dangerous key can sit several levels down where the allowlist never looked.**  
   `high_confidence` · score 0.8655 · disproved by: The rule is false when the check is applied recursively at every depth and the merge refuses to recurse into any key that is not a plain string-keyed object, or when the merge never treats `__proto__`/`constructor`/`prototype` as writable slots; then the nested payload cannot reach the prototype and the shallow-check bypass does not exist.
   sources: <https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/proto> · <https://semgrep.dev/docs/writing-rules/data-flow/taint-mode/>
-- **A sanitizer that removes only the first occurrence of the literal '__proto__' substring is bypassable: a key such as '__pro__proto__to__' survives a single strip and resolves to '__proto__' when the merge follows the dotted name, polluting the prototype.**  
-  `high_confidence` · score 0.8275 · disproved by: The claim is false if the sanitizer loops until all '__proto__' substrings are removed, or if the merge library ignores keys that contain '__proto__' as a substring.
-  sources: <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution> · <https://portswigger.net/web-security/prototype-pollution> · <https://portswigger.net/web-security/prototype-pollution/client-side>
-- **If an application strips the literal '__proto__' key from input, the '__proto__' accessor can be avoided entirely by using 'constructor.prototype': for any object created by a constructor, myObject.constructor.prototype resolves to the same prototype as myObject.__proto__, so keys 'constructor' and 'prototype' provide an alternative route to pollute Object.prototype (or String.prototype/Array.prototype).**  
-  `high_confidence` · score 0.784 · disproved by: The claim is false if the merge validates that the constructor key equals the object's own constructor, if the target has no constructor (Object.create(null)), or if prototypes are frozen after initialization.
-  sources: <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution> · <https://portswigger.net/web-security/prototype-pollution>
 - **A sanitizer that removes only the first occurrence of the literal '__proto__' substring is bypassable: a key such as '__pro__proto__to__' survives a single strip and resolves to '__proto__' when the merge follows the dotted name, polluting the prototype.**  
   `high_confidence` · score 0.7755 · disproved by: The claim is false if the sanitizer loops until all '__proto__' substrings are removed, or if the merge library ignores keys that contain '__proto__' as a substring.
   sources: <https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Prototype_pollution> · <https://portswigger.net/web-security/prototype-pollution/client-side>

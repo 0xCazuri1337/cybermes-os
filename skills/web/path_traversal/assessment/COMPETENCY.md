@@ -1,6 +1,6 @@
 # Methodology — Path Traversal / File Inclusion
 
-> Derived from 68 verified items. Regenerate with `python -m wks.methodgen --class path_traversal --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 67 verified items. Regenerate with `python -m wks.methodgen --class path_traversal --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A filename or path built from user input escapes its intended directory.
 
@@ -87,13 +87,6 @@ HackTricks reference: LFI2RCE via Nginx temp files (pentesting-web/file-inclusio
 
 - *Disproof:* Refuted if the discovered fd paths return empty or non-executable content through the sink, or return whatever file the descriptor points at rather than the buffered request body.
 - *Evidence:* high_confidence — [httpwg.org](https://httpwg.org/specs/rfc9110.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/file-inclusion/lfi2rce-via-nginx-temp-files.md)
-
-**Stackfield (CVE-2026-28373) derives output locations during decryption of an organisation data export from attacker-controlled `filePath`/`fileGuid` values without validation, letting a low-privileged attacker write arbitrary files outside the export directory and reach RCE — traversal via archive/export metadata, not a URL filename parameter.**
-
-2026 web-improve research (A2A/OpenCode cross-checked). Title: 8.2 Attacker-controlled metadata fields (`filePath`/`fileGuid`) in an encrypted export drive arbitrary file write → RCE
-
-- *Disproof:* ** If a crafted export with traversing `filePath`/`fileGuid` values writes only inside the export directory (or is rejected) on a patched build, the metadata fields are validated/contained and the traversal does not exist.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/22.html); [portswigger.net](https://portswigger.net/web-security/path-traversal); [www.rcesecurity.com](https://www.rcesecurity.com/categories/exploit/)
 
 **A directory listing from a traversal probe is only a map, not a result - the real file surface is reached by pushing the discovered folder name through the LFI sink and seeing whether it resolves to server-side files.**
 

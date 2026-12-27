@@ -2,7 +2,7 @@
 # GraphQL-Specific Attack Surface
 
 > surface: `api` · CWE: CWE-1004 · OWASP: API8:2023
-> maturity: **mature** — 30 items, 30 supported, 8 FP rules, 1 chains
+> maturity: **mature** — 30 items, 29 supported, 8 FP rules, 1 chains
 
 A single flexible endpoint replaces many REST routes, so authorization must hold per resolved object rather than per route.
 
@@ -22,9 +22,6 @@ A single flexible endpoint replaces many REST routes, so authorization must hold
 - **A response carrying {"data":{"__typename":"query"}}, or a populated __schema/__type block, confirms a live GraphQL root type rather than a lookalike REST route.**  
   `high_confidence` · score 0.869 · disproved by: Both primitives return an error such as "query not present" or "Cannot query field __schema" with no data object, indicating no GraphQL schema is exposed there.
   sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
-- **A node(id:) or nodes(ids:) field on the root Query type exposes a standard mechanism for asking for an object by its global ID, so the object is reachable by ID rather than only through its parent field.**  
-  `high_confidence` · score 0.8255 · disproved by: No node, nodes or __Node interface appears in the schema or in response errors, so objects are only reachable through parent resolvers with their own authorization.
-  sources: <https://graphql.org/learn/global-object-identification/> · <https://relay.dev/graphql/objectidentification.htm>
 
 ## Technique
 

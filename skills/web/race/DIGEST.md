@@ -1,8 +1,8 @@
 <!-- GENERATED from db/wks.db — do not edit -->
-# Race Conditions / TOCTOU
+# Race Conditions
 
-> surface: `business` · CWE: CWE-367 · OWASP: A04:2021
-> maturity: **mature** — 32 items, 32 supported, 5 FP rules, 2 chains
+> surface: `api` · CWE: CWE-367 · OWASP: A04:2021
+> maturity: **mature** — 32 items, 31 supported, 4 FP rules, 2 chains
 
 Server-side state is read and acted upon non-atomically, so concurrent requests observe a check result that another request has already invalidated.
 
@@ -79,12 +79,6 @@ Server-side state is read and acted upon non-atomically, so concurrent requests 
 - **A race is proven when N parallel identical calls all return success yet the guarded counter advanced by exactly one.**  
   `high_confidence` · score 0.8335 · disproved by: If the counter incremented once per success (20 increments for 20 successes), the limit was enforced atomically and no race occurred.
   sources: <https://cwe.mitre.org/data/definitions/367.html> · <https://portswigger.net/web-security/race-conditions>
-
-## Fp Rule
-
-- **Reject the finding if your requests were serialised by tooling or if you measured a CDN/cache instead of the application.**  
-  `high_confidence` · score 0.861 · disproved by: If per-request nonces all come back from the origin with distinct timings, the requests did overlap in the app and the cache theory is dead.
-  sources: <https://cwe.mitre.org/data/definitions/367.html> · <https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/>
 
 ## Evidence
 

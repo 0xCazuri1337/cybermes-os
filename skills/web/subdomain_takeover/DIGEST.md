@@ -2,7 +2,7 @@
 # Subdomain Takeover
 
 > surface: `infra` · CWE: 404 · OWASP: A10:2021
-> maturity: **mature** — 29 items, 29 supported, 9 FP rules, 1 chains
+> maturity: **mature** — 28 items, 28 supported, 9 FP rules, 4 chains
 
 A DNS record still points at a de-provisioned service that anyone can now claim.
 
@@ -25,9 +25,6 @@ A DNS record still points at a de-provisioned service that anyone can now claim.
 - **When an MX record points at a mail-server hostname that has expired and become registrable, an outsider can claim that hostname and silently receive mail for the affected domain or subdomain.**  
   `high_confidence` · score 0.844 · disproved by: A DNS estate in which every MX target hostname resolves to an actively controlled, registered host with no expiry in the registration record would refute the claim.
   sources: <https://labs.watchtowr.com/the-perils-of-expired-domains-were-reading-your-email/> · <https://www.detectify.com/solutions/prevent-subdomain-takeover>
-- **A subdomain takeover is established when a hostname's CNAME still points at a third-party PaaS domain that no longer serves, letting the tester register that third-party hostname and take control of the subdomain.**  
-  `high_confidence` · score 0.8 · disproved by: The CNAME target still serves content or returns a provider-owned response other than a dangling 404, meaning the subscription is active and the hostname is unclaimable.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html> · <https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover> · <https://kathan19.gitbook.io/howtohunt/subdomain-takeover/easy_methods.md>
 - **Deleted S3 buckets referenced only inside JS bundles, npm packages or CI logs (no DNS record at all) were re-registered (Oct 2024-Jan 2025: ~150 buckets, 8M+ requests for container images, CloudFormation templates), serving malicious JS into build pipelines. Distinct from dangling-CNAME.**  
   `high_confidence` · score 0.74 · disproved by: ** The hard-coded bucket URL resolves to a victim-controlled / non-re-registrable bucket, or the artefact pins by hash/digest and the re-registered content is never executed in the build.
   sources: <https://www.sentinelone.com/blog/re-assessing-risk-subdomain-takeovers-as-supply-chain-attacks/> · <https://www.vulnsy.com/cheat-sheets/subdomain-takeover>

@@ -1,5 +1,10 @@
 ---
-name: crlf-hunting
+id: "crlf-hunting"
+name: "CRLF / Header Injection"
+class_id: "crlf"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting CRLF / Header Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -173,5 +178,107 @@ User input reaches a header or line boundary the protocol treats as a delimiter.
 ---
 Full class document: `skills/web/crlf/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id crlf`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **CRLF / Header Injection** (class `crlf`, surface `web`, CWE 93, OWASP A03:2021). Scope: detect and validate this weakness class against in-scope targets only. 29 curated items (29 supported), 8 false-positive rules, 1 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- The signal for CRLF is a differential: a raw CR/LF and its percent-encoded %0d%0a form produce different header structure, and only one of them is rejected.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If raw CRLF, %0d%0a, %0a and %0d all produce byte-identical header structure and identical body framing on every response, there is no differential and therefore no signal. One clean way to disprove: a single request with `%0d%0aX-Injected: yes` returns exactly one header block, no `X-Injected`, and the same body as the control request with `x` in that position.
+  - Sources: <https://security.googleblog.com/2011/05/website-security-for-webmasters.html> · <https://github.blog/security/web-application-security/encoding-escaping-untrusted-data-prevent-injection-attacks/>
+
+
+## Prerequisites & Inputs
+
+- CRLF/response-splitting requires an untrusted value to reach a response header value or a response body position where the HTTP serializer emits a line terminator.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If code review plus observation shows every attacker-influenced value is either (a) never written to a response header, or (b) passed through a CRLF-stripping encoder before the serializer runs, then no attacker byte can reach a line-terminator position and the claim is false. Concretely: a payload of `%0d%0aX-Injected:%20yes` sent to every such parameter returns a response with no `X-Injected` header and no second header block, on every parameter tested.
+  - Sources: <https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora> · <https://github.blog/security/web-application-security/encoding-escaping-untrusted-data-prevent-injection-attacks/>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- .NET `HttpHeaders.TryAddWithoutValidation` validates header *names* but not *values*. RestSharp (`AddHeader`/`AddOrUpdateHeader`/`AddDefaultHeader`) and Refit (`[Header]`/`[Authorize]`) passed attacker-controlled values through it, so `\r\n` in a value appended arbitrary headers or created a second HTTP/1.1 request (PoC captured in Apache logs as `/secret` hits). Microsoft docs warn to reject `\r`, `\n`, `\0`. Library-level CRLF is not in DIGEST (which is app-level response splitting).  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** Pass a value containing `%0d%0aX-Injected: yes` through the patched library method. If the resulting request has no injected header/second request (single header block, value encoded/rejected), the CRLF does not reproduce on the patched version.
+  - Sources: <https://github.blog/security/web-application-security/encoding-escaping-untrusted-data-prevent-injection-attacks/> · <https://mallory.ai/stories/01a01792-2c5a-77c0-9dd0-a3c8784816c6>
+- CRLF response splitting chained into a same-origin script load that itself performs a second split to emit truncated JavaScript, bypassing strict CSP via `Content-Length`/`Transfer-Encoding` manipulation ("nested response splitting"). This two-stage split→script→split CSP bypass is a 2025 research nomination, distinct from DIGEST's single-split and HTTP/2-downgrade variants.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** Attempt the nested chain: first split to load the same-origin script, second split to emit truncated JS. If CSP blocks the script (no execution, no callback) or CL/TE manipulation is normalised before emission, the nested bypass does not reproduce.
+  - Sources: <https://cwe.mitre.org/data/definitions/113.html> · <https://portswigger.net/research/crlf-powered-desync-attacks> · <https://portswigger.net/research/top-10-web-hacking-techniques-of-2025-nominations-open>
+- Pi-hole only interpreted `%0d%0a` as a line break when the request ended in `.lp`, then allowed arbitrary response-header injection (CSP/X-XSS-Protection removal, `Location` redirect, cache directives, `Content-Type` HTML/JS injection, `Set-Cookie` session fixation) and double-CRLF response splitting. Uvicorn (FastAPI default) similarly does not sanitize CRLF in response headers, enabling CSP bypass / cache poisoning / body injection. Extension/framework-gated CRLF conditions are absent from DIGEST.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** Send the `%0d%0a` payload with and without the `.lp` suffix (Pi-hole) / via the Uvicorn header path. If the raw response has exactly one header block and no injected `Set-Cookie`/`Content-Type`/`Location` in either case, CRLF does not reproduce.
+  - Sources: <https://cwe.mitre.org/data/definitions/113.html> · <https://github.com/ljagiello/ctf-skills/blob/2b396aa3a42aded0167ec3d32bb5d1a09fb01d0b/ctf-web/cves.md> · <https://github.com/pi-hole/web/security/advisories/GHSA-5v79-p56f-x7c4>
+- Response splitting succeeds when attacker bytes are emitted as a new header line inside a response whose Content-Type and framing still let a second header block or injected header be honoured.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If the raw response contains exactly one header block, ends at a single blank line, contains no injected header, and has a body identical to the control request's body, response splitting did not occur. Repeat for the raw-CRLF, %0d%0a, chunked and gzip variants; if all four come back structurally identical with no injected header, the claim is false for that endpoint.
+  - Sources: <https://github.blog/engineering/platform-security/githubs-post-csp-journey/> · <https://www.crowdstrike.com/blog/http-iframe-injecting-linux-rootkit/>
+- When the client browser followed the redirect, it would trigger this attack by sending a request to the attacker hostname, along with a Referrer header indicating which URL was originally visited, making it possible to load a malicious asset and observe what traffic a visitor was trying to access.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the resolved Location host is the intended origin, so no request ever leaves the application. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“When the client browser followed the redirect, it would trigger this attack by s”) does not occur under a test that isolates that control.
+  - Sources: <https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora> · <https://www.php.net/manual/en/function.header.php>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: Adjacent behaviour that produces the same observable result: A CRLF finding is validated by showing that a line terminator survives into the emitted response, and that the response's body framing (identity, chunked, gzip) does not neutralise the injected boundary.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (crlf.fp_rule.auto.derived) states the full boundary.
+  - Sources: <https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora> · <https://github.blog/engineering/platform-security/githubs-post-csp-journey/>
+- A convincing observation for this class is: The separating observation is WHERE in the response those bytes are.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (crlf.fp.percent-encoded-crlf-reflected-in-body) states the full boundary.
+  - Sources: <https://security.googleblog.com/2011/05/website-security-for-webmasters.html> · <https://www.crowdstrike.com/blog/http-iframe-injecting-linux-rootkit/>
+- The convincing CRLF evidence is a stored value containing a literal carriage-return/line-feed pair that reappears in a replayed header line, which distinguishes a genuine finding from the far more common case of a header value containing only percent-encoded %0d%0a that the server never decoded.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the application performs a single decode of the stored value immediately before header construction — then a percent-encoded payload in the submitted input still produces literal CRLF on the wire, and the encoded form alone is sufficient evidence provided the decode step is shown.
+  - Sources: <https://nodejs.org/api/http.html> · <https://www.php.net/manual/en/function.header.php>
+
+
+## Validation & False-Positive Rejection
+
+- A CRLF finding is validated by showing that a line terminator survives into the emitted response, and that the response's body framing (identity, chunked, gzip) does not neutralise the injected boundary.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Disproof is a raw response in which the line terminator never appears: one header block, one blank line, no injected header, and a body whose decoded content equals the control response's decoded body. If that holds across identity, gzip and chunked framings for both the literal-CRLF and %0d%0a payloads, the CRLF did not survive and the finding is not validated.
+  - Sources: <https://github.blog/security/web-application-security/encoding-escaping-untrusted-data-prevent-injection-attacks/> · <https://www.crowdstrike.com/blog/http-iframe-injecting-linux-rootkit/>
+- A CRLF validation is confirmed only when the raw response contains a second header field line whose name and value are attacker-chosen and absent from the baseline response.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when two independent probes produce no attacker-named header field in the raw response, or the only new field is a server-fixed header identical across baseline and probe: without a controllable second header line the response was reflected, not split.
+  - Sources: <https://cwe.mitre.org/data/definitions/93.html> · <https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/07-Injection/15-HTTP_Response_Splitting/>
+- CRLF injection is proved only by the raw response containing a header block the attacker controls — an extra header line, a truncated earlier header, or a second response head after the injected blank line — visible in a byte-level or non-normalising client view, not by a 200 status with attacker text in it.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false if the client used transparently normalises or de-duplicates repeated header fields (many HTTP libraries fold duplicates into a comma list), in which case the injection genuinely occurred but the evidence must come from a raw socket capture or a Wireshark/mitmproxy view rather than the library's parsed headers.
+  - Sources: <https://httpd.apache.org/docs/2.4/mod/mod_headers.html> · <https://nodejs.org/api/http.html>
+- CRLF response splitting validates as cache poisoning only when an intermediary cache stores the split response as two responses and serves attacker bytes to a later request.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the follow-up cached response matches the origin baseline with no injected bytes, or the split exists only on the origin and the cache stores a single normalized response: no downstream interpretation means no cache-poisoning validation.
+  - Sources: <https://portswigger.net/research/crlf-powered-desync-attacks> · <https://wstg.owasp.org/latest/4-Web_Application_Security_Testing/07-Injection/15-HTTP_Response_Splitting/>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **A %0d%0a sequence in a reflected value proves CRLF injection** — killed by: the response headers were identical and contained no injected header, so the sequence was treated as data and never split into a new header line
+- **A 400 on a newline-bearing input proves the application splits headers** — killed by: the well-formed input also returned 400 from input validation and neither response contained a split header, so the 400 was validation not header parsing
+- **A Set-Cookie value containing a newline proves response splitting** — killed by: both responses carried a single well-formed Set-Cookie header and the newline-bearing value was rejected or encoded, so no second header was created
+- **Duplicated response headers prove a CRLF injection succeeded** — killed by: the duplicate header appeared in both responses with the same framework-generated value, so it came from the application and not from the payload
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: 93
+- OWASP: A03:2021
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

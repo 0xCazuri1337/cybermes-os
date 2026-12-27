@@ -1,6 +1,6 @@
 # Methodology — GraphQL-Specific Attack Surface
 
-> Derived from 30 verified items. Regenerate with `python -m wks.methodgen --class graphql --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 29 verified items. Regenerate with `python -m wks.methodgen --class graphql --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A single flexible endpoint replaces many REST routes, so authorization must hold per resolved object rather than per route.
 
@@ -34,13 +34,6 @@ Keep two recon primitives: query{__typename} to confirm the service, and {"query
 
 - *Disproof:* Both primitives return an error such as "query not present" or "Cannot query field __schema" with no data object, indicating no GraphQL schema is exposed there.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/graphql)
-
-**A node(id:) or nodes(ids:) field on the root Query type exposes a standard mechanism for asking for an object by its global ID, so the object is reachable by ID rather than only through its parent field.**
-
-Check the Query type: cat schema.json | jq '.data.__schema.types[] | select(.name=="Query") | .fields[] | .name' | grep node. Relay-style global IDs are base64("Type:id"), so base64 -d on any ID captured from a UI response exposes the sequential numeric id to feed straight back into node(id: "VXNlcjox"). Presence of this field plus sequential ids is the setup for enumeration.
-
-- *Disproof:* No node, nodes or __Node interface appears in the schema or in response errors, so objects are only reachable through parent resolvers with their own authorization.
-- *Evidence:* high_confidence — [graphql.org](https://graphql.org/learn/global-object-identification/); [relay.dev](https://relay.dev/graphql/objectidentification.htm)
 
 ## 3. Test sequence
 

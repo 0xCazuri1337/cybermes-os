@@ -2,7 +2,7 @@
 # DNS Enumeration
 
 > surface: `net` · CWE: CWE-200 · OWASP: —
-> maturity: **mature** — 21 items, 21 supported, 6 FP rules, 1 chains
+> maturity: **mature** — 21 items, 21 supported, 6 FP rules, 3 chains
 
 DNS names hosts and services, so a zone disclosure enumerates the network without touching it.
 

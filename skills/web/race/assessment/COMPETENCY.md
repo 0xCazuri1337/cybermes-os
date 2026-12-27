@@ -1,6 +1,6 @@
-# Methodology — Race Conditions / TOCTOU
+# Methodology — Race Conditions
 
-> Derived from 32 verified items. Regenerate with `python -m wks.methodgen --class race --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 31 verified items. Regenerate with `python -m wks.methodgen --class race --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Server-side state is read and acted upon non-atomically, so concurrent requests observe a check result that another request has already invalidated.
 
@@ -127,18 +127,12 @@ Record GET /api/cart first (uses_remaining=0). Fire 20 parallel POST /api/redeem
 - *Disproof:* If the counter incremented once per success (20 increments for 20 successes), the limit was enforced atomically and no race occurred.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
-## 5. False-positive rejection
+## False-positive rejection
 
-_The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
+_No verified fp_rule items yet._ Derived from evidence only, so this section is empty rather than plausible.
 
-**Reject the finding if your requests were serialised by tooling or if you measured a CDN/cache instead of the application.**
 
-Check two killers: your HTTP/1.1 client reused one keep-alive socket or the proxy capped concurrency, so nothing overlapped (parallel latency should be near sequential, not N times slower). Second, you hit an edge cache, not the origin - API8:2023 notes discrepancies across the server chain cause desync. Put a unique nonce in each request and confirm all 20 appear in responses from the same origin with distinct upstream timings.
-
-- *Disproof:* If per-request nonces all come back from the origin with distinct timings, the requests did overlap in the app and the cache theory is dead.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa8-security-misconfiguration/)
-
-## 6. Known bypasses
+## 5. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
 
@@ -163,7 +157,7 @@ Two bypass shapes. (1) Order of operations: the handler validates the invite/res
 - *Disproof:* If the second request with the identical key returns the original stored response and only one token.used_at row exists, consumption was atomic and the key is enforced per operation.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
-## 7. Chaining
+## 6. Chaining
 
 _How this class escalates when combined with others. Each step is anchored to a promoted item._
 
@@ -181,7 +175,7 @@ Prove the primitive alone first (one promo used 10 times), then quantify the pay
 - *Disproof:* If the 20 raced checkouts all charged the undiscounted total and the promo ledger shows a single redemption, the race produced no financial gain and the chain does not hold.
 - *Evidence:* high_confidence — [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/); [portswigger.net](https://portswigger.net/web-security/race-conditions)
 
-## 8. Impact
+## 7. Impact
 
 _What is actually demonstrable, and what to stop claiming._
 
@@ -191,6 +185,11 @@ Grade by the gated resource: balance/transfer = direct financial loss; stock or 
 
 - *Disproof:* If the raced action caused no money, stock or control bypass and downstream records match normal single-use behaviour, the demonstrated impact is negligible.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/367.html); [owasp.org](https://owasp.org/API-Security/editions/2023/en/0xa6-unrestricted-access-to-sensitive-business-flows/)
+
+## Coverage gap
+
+These stages have no verified evidence and are therefore absent above: False-positive rejection.
+A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---
 

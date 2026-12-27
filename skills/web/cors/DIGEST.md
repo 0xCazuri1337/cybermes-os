@@ -2,7 +2,7 @@
 # CORS Misconfiguration
 
 > surface: `web` · CWE: 942 · OWASP: A05:2021
-> maturity: **mature** — 49 items, 49 supported, 11 FP rules, 1 chains
+> maturity: **mature** — 48 items, 48 supported, 11 FP rules, 1 chains
 
 The cross-origin policy grants a foreign origin more access than intended.
 
@@ -40,9 +40,6 @@ The cross-origin policy grants a foreign origin more access than intended.
 - **This approach allows the client to cache the server’s CORS policy information for a specified time.**  
   `high_confidence` · score 0.8545 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“This approach allows the client to cache the server’s CORS policy information fo”) does not occur under a test that isolates that control.
   sources: <https://portswigger.net/web-security/cors/> · <https://snyk.io/blog/security-implications-cors-node-js/>
-- **CORS candidates are harvested from collected endpoint data by running meg and filtering the results through gf cors, so CORS testing is driven from scan or proxy output rather than manual browsing.**  
-  `high_confidence` · score 0.8515 · disproved by: gf cors returns no candidates from the collected data and manual review finds no endpoint reflecting an arbitrary Origin in access-control-allow-origin.
-  sources: <https://bishopfox.com/blog/is-cors-obsolete> · <https://www.w3.org/TR/cors/> · <https://kathan19.gitbook.io/howtohunt/cors/cors.md>
 - **CORS/PNA now requires a preflight (`Access-Control-Request-Private-Network: true` / `Access-Control-Allow-Private-Network: true`) before a public origin may reach private/local endpoints, including same-origin requests to a *more private* address space. A server that answers the PNA preflight permissively (or a public page that can reach a local server via a local→private lateral hop) re-opens CSRF/LAN attacks that plain CORS reflection checks miss. DIGEST covers standard preflight but not PNA address-space preflights.**  
   `high_confidence` · score 0.8335 · disproved by: ** From a public origin, issue a fetch to a private/local target. If the browser sends a PNA preflight and the target does not return `Access-Control-Allow-Private-Network: true`, and the real request is blocked (no response body / failed fetch), PNA holds and there is no bypass on that target.
   sources: <https://developer.chrome.com/blog/private-network-access-preflight> · <https://wicg.github.io/private-network-access/> · <https://link.springer.com/article/10.1007/s12095-024-00750-x?error=cookies_not_supported&code=d192444f-f1ec-4b48-bd09-5c41ed628b10>
@@ -80,8 +77,8 @@ The cross-origin policy grants a foreign origin more access than intended.
   `high_confidence` · score 0.772 · disproved by: Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Misconfigurations may reveal sensitive data to unintended origins or allow malic”) does not occur under a test that isolates that control.
   sources: <https://portswigger.net/web-security/cors/> · <https://snyk.io/blog/security-implications-cors-node-js/>
 - **Browsers treated `0.0.0.0` as non-private, so `fetch('http://0.0.0.0:port/')` from a public web page reached localhost services on macOS/Linux, bypassing PNA and Chrome localhost blocking (18-year bug, Oligo Aug 2024; Chrome block from v128/v133, WebKit/Firefox hardening after). Distinct from DIGEST's null-origin/sandboxed-iframe trust.**  
-  `high_confidence` · score 0.7535 · disproved by: ** On a patched browser (Chrome ≥133 / patched WebKit / Firefox with PNA), load a public page that fetches `http://0.0.0.0:<local-port>/`. If the fetch is blocked as a private-network request and no local service response is received, the bypass does not reproduce on that browser.
-  sources: <https://github.com/dmbs335/the-map/blob/main/05-client-side/browser-security-model.md> · <http://0.0.0.0:<local-port>/`> · <http://0.0.0.0:port/'> · <https://accuknox.com/blog/fix-18-year-old-security-hole>
+  `high_confidence` · score 0.7375 · disproved by: ** On a patched browser (Chrome ≥133 / patched WebKit / Firefox with PNA), load a public page that fetches `http://0.0.0.0:<local-port>/`. If the fetch is blocked as a private-network request and no local service response is received, the bypass does not reproduce on that browser.
+  sources: <https://github.com/dmbs335/the-map/blob/main/05-client-side/browser-security-model.md> · <https://accuknox.com/blog/fix-18-year-old-security-hole>
 
 ## Test
 

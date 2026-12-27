@@ -2,7 +2,7 @@
 # Web Cache Deception
 
 > surface: `web` · CWE: 444 · OWASP: A04:2021
-> maturity: **mature** — 28 items, 28 supported, 7 FP rules, 1 chains
+> maturity: **mature** — 28 items, 27 supported, 7 FP rules, 2 chains
 
 A cache stores a personalised response under a key that other users can request.
 
@@ -22,9 +22,6 @@ A cache stores a personalised response under a key that other users can request.
 - **5.8% of Tranco Top 50k sites have caches that send no `Age`/`X-Cache` headers; paired HTTP/2 multiplexed requests (cache-busted vs not) reveal caching by timing (89.6% accuracy), and 1,020 of those hidden caches are WCD-susceptible. DIGEST validation assumes visible cache headers.**  
   `high_confidence` · score 0.7925 · disproved by: ** Paired timing shows no consistent cache-busted vs non-busted delta (statistical test negative), or the deceptive URL is never served from cache to a second identity.
   sources: <https://github.com/Golim/hidden-web-caches-discovery> · <https://dl.acm.org/doi/10.1145/3678890.3678931>
-- **A cache rule like `/share/*` (path-prefix, not extension) caches anything under that prefix; the CDN does not decode/normalize `%2F..%2F` but the origin does, so `/share/%2F..%2Fapi/auth/session` is cached under `/share/` yet serves `/api/auth/session` — leaking auth tokens (ChatGPT ATO). Escapes the rule's intended scope, not just a static-extension trick.**  
-  `high_confidence` · score 0.7625 · disproved by: ** CDN and origin both decode/normalize identically, or the cache rule requires a real static extension / the traversal returns 404 and is not cached; a second anonymous request does not return the victim token.
-  sources: <https://portswigger.net/research/top-10-web-hacking-techniques-of-2024> · <https://nokline.github.io/bugbounty/2024/02/04/ChatGPT-ATO.html>
 - **Delimiters (`$`, `;`, `%23`, `%3f`, `%0a`, `%00`) that are delimiters on the origin but not the cache (or vice-versa) let a static-directory rule (`/assets/`, `/static/`) match while the origin resolves `/assets/..%2fprofile` to the dynamic profile — full confidentiality compromise, incl. Nginx-behind-Cloudflare and Azure cases. Distinct from DIGEST's single `;` variant.**  
   `high_confidence` · score 0.7625 · disproved by: ** Cache and origin share identical delimiter parsing and dot-segment resolution; the deceptive URL is not stored or the anonymous replay returns a public/login page, not the private body.
   sources: <https://portswigger.net/research/gotta-cache-em-all> · <https://infocondb.org/con/def-con/def-con-32/gotta-cache-em-all-bending-the-rules-of-web-cache-exploitation>

@@ -2,7 +2,7 @@
 # Authentication Failures
 
 > surface: `identity` · CWE: 287 · OWASP: A07:2021
-> maturity: **mature** — 49 items, 49 supported, 8 FP rules, 1 chains
+> maturity: **mature** — 53 items, 53 supported, 8 FP rules, 2 chains
 
 The mechanism that establishes identity can be bypassed, reused, or subverted end to end.
 
@@ -14,26 +14,32 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
   `high_confidence` · score 0.833 · disproved by: If an unmodified assertion from the same identity provider validates reliably, canonicalization disagreement is not the cause of the observed failure.
   sources: <https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf> · <https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/>
 
-## Signal
-
-- **A JSON response body that states whether 2FA authentication succeeded is the field to manipulate, because the client-visible success value is what the 2FA check may be read from.**  
-  `high_confidence` · score 0.8515 · disproved by: Editing the success field in the 2FA response body leaves the session unauthenticated because the server records the verified state independently of the returned JSON.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc7235.html> · <https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md>
-
 ## Technique
 
 - **A production ASP.NET application with the trace viewer reachable without root authentication discloses the physical webroot path, the last 80 requested files and the credentials of recent logins in plaintext.**  
   `high_confidence` · score 0.9025 · disproved by: If the trace feature is disabled in the production build or the handler requires the server's root authentication, or request-body logging redacts credential fields, then no other user's plaintext credentials are recoverable.
   sources: <https://checkmarx.com/blog/ericsson-sensitive-data-exposure-via-trace-axd/> · <https://www.zaproxy.org/docs/alerts/10095/>
-- **The password reset response body is worth inspecting for a reset link, token or OTP, because a token handed back in the response is directly replayable instead of only being mailed to the account owner.**  
-  `high_confidence` · score 0.879 · disproved by: The reset response carries no link, token or OTP, and the reset step stays gated on out-of-band delivery to the registered mailbox.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc7235.html> · <https://kathan19.gitbook.io/howtohunt/account-takeover-methodology/account_takeovers_methods.md>
-- **Some applications decide 2FA authentication success from the HTTP status code of the verification request, so a verification that returns a non-success status can still leave the client treating the second factor as passed.**  
-  `high_confidence` · score 0.8515 · disproved by: Changing or suppressing the status code of the verification response does not change client state, which follows a server-set authenticated session flag instead.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc7235.html> · <https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md>
+- **OAuth 2.0 PKCE Bypass and Authorization Code Interception**  
+  `high_confidence` · score 0.8815 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://datatracker.ietf.org/doc/html/rfc6749#section-3.1.2> · <https://datatracker.ietf.org/doc/html/rfc7636> · <local://tool_output>
+- **Session Hijacking - Cookie Theft and Replay**  
+  `high_confidence` · score 0.8815 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html> · <https://owasp.org/www-community/attacks/Session_hijacking_attack> · <local://tool_output>
+- **JWT Algorithm Confusion (none, HS256/RS256)**  
+  `high_confidence` · score 0.854 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://auth0.com/blog/critical-vulnerabilities-in-json-web-token-libraries/> · <https://github.com/ticarpi/jwt_tool> · <local://tool_output>
+- **Session Fixation - Pre-set Session Identifier**  
+  `high_confidence` · score 0.854 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html> · <https://owasp.org/www-community/attacks/Session_fixation> · <local://tool_output>
+- **MFA Bypass via SMS Interception (SIM Swapping, SS7)**  
+  `high_confidence` · score 0.838 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://pages.nist.gov/800-63-3/sp800-63b.html> · <local://tool_output>
 - **If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA claims, the forged response bypasses MFA and survives a password change on the impersonated object.**  
   `high_confidence` · score 0.8155 · disproved by: Refuted when the relying party requires its own MFA step in addition to the identity provider's MFA claim, so the forged response alone does not authenticate. Settle it by presenting a forged MFA-asserting response to the relying party; if it prompts for MFA or denies access despite the trust, the bypass does not hold.
   sources: <https://academy.hackthebox.com/course/preview/active-directory-powerview> · <https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/> · <https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/>
+- **Credential Stuffing at Scale**  
+  `high_confidence` · score 0.806 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://owasp.org/www-community/attacks/Credential_stuffing> · <local://tool_output>
 - **Alternatively, a single sign-on solution may authenticate the user and allow them to remain logged in for a day but require a reauthentication if they try to access their profile page.**  
   `high_confidence` · score 0.7995 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Alternatively, a single sign-on solution may authenticate the user and allow the”) does not occur under a test that isolates that control.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://netlas.io/blog/weaponized_rmm/>
@@ -58,6 +64,12 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
 - **In return, the response time will be different for the same error, allowing the attacker to differentiate between a wrong username and a wrong password.**  
   `high_confidence` · score 0.7995 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“In return, the response time will be different for the same error, allowing the ”) does not occur under a test that isolates that control.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://netlas.io/blog/weaponized_rmm/>
+- **MFA Bypass via TOTP Phishing (Evilginx2, Modlishka)**  
+  `high_confidence` · score 0.799 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://github.com/drk1wi/Modlishka> · <https://github.com/kgretzky/evilginx2> · <local://tool_output>
+- **Password Spraying Against Active Directory**  
+  `high_confidence` · score 0.799 · disproved by: MFA, rate limiting, account lockout, secure password reset, session management
+  sources: <https://github.com/ROPnOP/kerbrute> · <https://owasp.org/www-community/attacks/Password_Spraying_Attack> · <local://tool_output>
 - **Screening passwords against blocklists helps prevent users from selecting passwords that are commonly used or already known to attackers, as recommended by NIST SP 800-63B – Passwords .**  
   `high_confidence` · score 0.788 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Screening passwords against blocklists helps prevent users from selecting passwo”) does not occur under a test that isolates that control.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://www.microsoft.com/en-us/security/blog/2026/09/02/impersonating-it-support-threat-actors-turn-remote-session-into-enterprise-wide-access/> · <https://netlas.io/blog/weaponized_rmm/>
@@ -106,9 +118,6 @@ The mechanism that establishes identity can be bypassed, reused, or subverted en
 - **To decide this case, observe: What refutes the finding is the case where the pre-login variable is cosmetic (a theme, a locale, a cart id that is re-keyed to the authenticated user) and the post-login session resolves solely from the credential that was just presented.**  
   `high_confidence` · score 0.869 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (authn.fp_rule.preauth_session_variable_is_not_bypass) states the full boundary.
   sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
-- **Where a target enforces a weak password policy, the absence of login throttling can be proven by registering a throwaway account with a very weak password and then issuing unlimited login attempts against it.**  
-  `high_confidence` · score 0.824 · disproved by: The login endpoint applies account lockout, login throttling or a challenge after a small number of attempts, so the extra attempts never reach password checking.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc7235.html> · <https://kathan19.gitbook.io/howtohunt/account-takeover-methodology/account_takeovers_methods.md>
 
 ## Validation
 

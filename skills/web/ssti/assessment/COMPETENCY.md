@@ -1,6 +1,6 @@
 # Methodology — Server-Side Template Injection
 
-> Derived from 32 verified items. Regenerate with `python -m wks.methodgen --class ssti --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 30 verified items. Regenerate with `python -m wks.methodgen --class ssti --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Untrusted input is compiled by the template engine rather than treated as data, so the engine's expression language executes.
 

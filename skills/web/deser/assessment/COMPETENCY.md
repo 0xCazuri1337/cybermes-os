@@ -1,6 +1,6 @@
 # Methodology — Insecure Deserialization
 
-> Derived from 44 verified items. Regenerate with `python -m wks.methodgen --class deser --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 43 verified items. Regenerate with `python -m wks.methodgen --class deser --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Data is reconstructed into a live object graph whose type system then invokes attacker-reachable behaviour.
 
@@ -258,13 +258,6 @@ fortunately, the code does not verify that the incoming data is legitimate. An a
 
 - *Disproof:* Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Since Pickle allows objects to define the process for how they should be unpickl”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html)
-
-**PHP's phar:// stream wrapper deserializes a PHAR's serialized manifest metadata implicitly when any filesystem operation is performed on the stream, so a polyglot file masquerading as an image can achieve RCE through an innocuous method such as file_exists().**
-
-PortSwigger notes that PHAR manifest files contain serialized metadata and that performing filesystem operations on a phar:// stream implicitly deserializes that metadata - meaning any filesystem method, including the seemingly benign file_exists(), can trigger deserialization; an attacker uploads a polyglot PHAR masquerading as an image and forces the application to open it via phar://, after which __wakeup() and __destruct() can kick off a gadget chain (PortSwigger).
-
-- *Disproof:* The PHAR technique requires the application to (1) accept a file that the attacker can upload, (2) pass that file into a phar:// stream, and (3) trigger a filesystem operation that reaches the phar wrapper. If uploads are restricted to non-executable types, the file is stored outside the web root, or no filesystem function is called on user input, the attack path is blocked.
-- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/deserialization/exploiting); [sonarsource.com](https://www.sonarsource.com/blog/phpbb3-phar-deserialization-to-remote-code-execution/)
 
 **Magic methods invoked automatically during deserialization (PHP __wakeup()/__destruct(), Java readObject()) and gadget chains let an attacker pass data into dangerous sinks without manually invoking functions; pre-built tools such as ysoserial (Java) and PHPGCC (PHP) ship known chains.**
 

@@ -163,4 +163,4 @@ The application performs each step correctly in isolation but enforces no invari
 
 ## Related classes (via chains)
 
-- `race` Race Conditions / TOCTOU (3 chains)
+- `race` Race Conditions (3 chains)

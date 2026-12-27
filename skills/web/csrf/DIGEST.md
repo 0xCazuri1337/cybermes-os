@@ -2,7 +2,7 @@
 # Cross-Site Request Forgery
 
 > surface: `web` · CWE: CWE-352 · OWASP: A01:2021
-> maturity: **mature** — 45 items, 45 supported, 12 FP rules, 1 chains
+> maturity: **mature** — 43 items, 43 supported, 12 FP rules, 1 chains
 
 A state-changing request is accepted from another origin because the server never proves the request was intentionally initiated.
 
@@ -19,9 +19,6 @@ A state-changing request is accepted from another origin because the server neve
 
 ## Technique
 
-- **A hunter can break anti-forgery defences without ever forging a token value, by changing the request shape itself: switching the request method POST to GET, dropping the token parameter, blanking it, replaying an unused valid token, feeding the victim the attacker's own token, matching only the token's length, mutating one character, or switching Content-Type to a multipart form instead of json/x-www-form-urlencoded.**  
-  `high_confidence` · score 0.9065 · disproved by: If the endpoint rejects every one of those mutations (method switch, removed/blanked/altered token, replayed or attacker-supplied token, Content-Type change, stripped referer) with the same consistent rejection, the anti-forgery control is holding.
-  sources: <https://cwe.mitre.org/data/definitions/1275.html> · <https://www.rfc-editor.org/rfc/rfc9110.txt> · <https://kathan19.gitbook.io/howtohunt/csrf/cross_site_request_forgery_bypass.md>
 - **A WebSocket handshake that relies on the session cookie is a CSRF target, so cross-site WebSocket hijacking is the same request-forgery class aimed at a different handshake.**  
   `high_confidence` · score 0.8965 · disproved by: The server rejects the upgrade when the Origin is not on an allowlist, or requires a per-connection token in the query or subprotocol that the attacker's page cannot read.
   sources: <https://cwe.mitre.org/data/definitions/352.html> · <https://portswigger.net/web-security/csrf/bypassing-samesite-restrictions>
@@ -133,9 +130,6 @@ A state-changing request is accepted from another origin because the server neve
 - **CSRF SameSite bypass is a variant where a SameSite cookie is sent on a cross-site request because the cookie was set without SameSite or with Lax on a top-level GET.**  
   `high_confidence` · score 0.924 · disproved by: Refuted when the cookie is not sent on the cross-site request and the state change is not applied.
   sources: <https://cwe.mitre.org/data/definitions/352.html> · <https://owasp.org/www-community/attacks/csrf>
-- **Where an endpoint's page is itself clickjacking-vulnerable, the same state change can be driven by framing the page, which makes the anti-forgery token irrelevant rather than broken.**  
-  `high_confidence` · score 0.879 · disproved by: A framed load of the endpoint that cannot induce the victim to perform the action shows the framing path does not deliver the cross-site request forgery.
-  sources: <https://cwe.mitre.org/data/definitions/1275.html> · <https://www.rfc-editor.org/rfc/rfc9110.txt> · <https://kathan19.gitbook.io/howtohunt/csrf/cross_site_request_forgery_bypass.md>
 
 ## Bypass
 

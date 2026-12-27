@@ -1,5 +1,10 @@
 ---
-name: nosql-hunting
+id: "nosql-hunting"
+name: "NoSQL / Operator Injection"
+class_id: "nosql"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting NoSQL / Operator Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -191,5 +196,113 @@ A document query is built from a parsed structure so type and operator semantics
 ---
 Full class document: `skills/web/nosql/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id nosql`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **NoSQL / Operator Injection** (class `nosql`, surface `web`, CWE 943, OWASP A03:2021). Scope: detect and validate this weakness class against in-scope targets only. 36 curated items (36 supported), 12 false-positive rules, 1 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- A JSON request field documented as a string that returns a structurally different response when sent as an object ({$ne:null}, {$exists:true}) is a NoSQL injection signal, because the value type changed the query's behaviour rather than being rejected.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If the object, integer and boolean forms of the field all return the same 400/422 validation error and only the documented string form reaches the handler, the field is type-guarded and there is no injection signal on that endpoint.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://sourcegraph.com/blog/code-review-checklist>
+
+
+## Prerequisites & Inputs
+
+Target access, scope confirmation and credentials as required by the engagement. Record every input in the evidence bundle before testing.
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- "abstract": "Sonar's research uncovered NoSQL injection vulnerabilities in Rocket.Chat that allow attackers to bypass authentication or extract data by injecting MongoDB query operators into user-controlled input fields.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the payload is rejected when the same check runs with the defensive control ENABLED (a strict allowlist, a normalisation pass, or a WAF rule) rather than disabled. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“"abstract": "Sonar's research uncovered NoSQL injection vulnerabilities in Rocke”) does not occur under a test that isolates that control.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://portswigger.net/web-security/nosql-injection>
+- A $regex operator object in a lookup field turns the response into a boolean oracle, letting an attacker recover a secret token one character at a time by repeated prefix guesses against an unauthenticated endpoint.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If {"token":{"$regex":"^A"}} and {"token":{"$regex":"^ZZZZ"}} produce byte-identical responses, and the same for every prefix tried, there is no observable difference to build an oracle from and the blind character-leak technique does not work against this endpoint.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://firebase.google.com/docs/firestore/security/rules-query>
+- An `application/x-www-form-urlencoded` body such as `password[$ne]=null` is parsed by `qs`/Express-style parsers into `{password:{$ne:null}}` before reaching Mongoose, converting a scalar equality check into an always-true operator even though no JSON body was sent.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If the bracket-encoded form returns the same 401/body as a wrong-password scalar control while a JSON `{"$ne":null}` form also fails, and the application type-checks the field to a string before querying, the parser never produced an operator object on that endpoint.
+  - Sources: <https://cwe.mitre.org/data/definitions/943.html> · <https://portswigger.net/web-security/nosql-injection> · <https://safeguard.sh/resources/blog/nosql-injection-prevention-mongodb>
+- Applications forwarding attacker-controlled objects into Mongoose `populate({ match: ... })` can be injected with `$where` that executes as JavaScript on the Node application server via the in-process `sift` library (CVE-2024-53900, bypassed as CVE-2025-23061 via nested `$where` under `$or`), even where MongoDB server-side JS is disabled.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If a `$where`-bearing `match` object is rejected or treated as a literal filter on a patched Mongoose (>=8.9.5) and produces no JS side effect (no error, delay, or callback) while a top-level `$where` control also fails, the `sift` execution path is not reachable.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Injection_Prevention_Cheat_Sheet.html> · <https://portswigger.net/web-security/nosql-injection> · <https://www.invicti.com/blog/web-security/nosql-injection-cheat-sheet>
+- Operators such as `$expr` (aggregation expression evaluation) and `$jsonSchema` (schema-validation query operator, e.g. CVE-2026-13064 resource-exhaustion via deeply nested `$jsonSchema`) widen or DoS a query in ways `$ne`/`$gt` payloads never test, so a filter that blocks comparison operators can still be reached via these operators.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If `$expr`/`$jsonSchema`-bearing filters are rejected with a validation error or return the literal-match control while `$ne` succeeds, those operators are not accepted in that query context and the distinct surface does not apply.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/NoSQL_Injection_Prevention_Cheat_Sheet.html> · <https://www.mongodb.com/docs/manual/reference/operator/query/> · <https://www.mongodb.com/alerts/rss>
+- Sending {"$ne":1} or {"$ne":null} as a credential or token field in a JSON login body bypasses the equality check, because the field is compared as an always-true query operator rather than as a literal string.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If {"password":{"$ne":1}} returns the same 401 and body as the wrong-password baseline while a correct password still returns 200, the credential is not compared through a query operator and the operator-injection auth bypass does not exist on that endpoint.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://firebase.google.com/docs/firestore/security/rules-query>
+- These can allow attackers to escalate their privileges, to execute arbitrary system commands on the host server, and to steal confidential user data and chat messages.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“These can allow attackers to escalate their privileges, to execute arbitrary sys”) does not occur under a test that isolates that control.
+  - Sources: <https://cwe.mitre.org/data/definitions/943.html> · <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: Adjacent behaviour that produces the same observable result: A JSON request field documented as a string that returns a structurally different response when sent as an object ({$ne:null}, {$exists:true}) is a NoSQL injection signal, because the value type changed the query's behaviour rather than...  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (nosql.fp_rule.auto.derived) states the full boundary.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://blog.orange.tw/posts/2023-08-2023-webconf-the-evolution-of-web-security/> · <https://firebase.google.com/docs/firestore/security/rules-query>
+- A convincing observation for this class is: An endpoint that returns a byte-identical response for matching and non-matching prefixes has no oracle.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (nosql.technique.regex_oracle_character_by_character_leak) states the full boundary.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://www.hackprosec.com/penetration-testing.html>
+- A convincing observation for this class is: This LOOKS like a NoSQL injection because the response body contains every document including fields the app normally treats as sensitive, which reads exactly like a $ne-null bypass.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (nosql.fp_rule.public_list_endpoint_returning_everything_is_not_injection) states the full boundary.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://www.hackprosec.com/penetration-testing.html>
+- Any claim that a NoSQL injection yields server-side JavaScript execution must first show the query used $where or mapReduce, because the ordinary comparison operators return data and never evaluate attacker-supplied code.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The access-control claim survives regardless of $where - if $ne widened the result set, records were disclosed whether or not any code ran. And $where being available is not by itself reachable injection: it must be in the query the attacker can influence. Show the query text and the widened result set separately and label each for the impact it actually supports.
+  - Sources: <https://portswigger.net/web-security/nosql-injection> · <https://www.mongodb.com/docs/manual/reference/operator/query/where/>
+- Reaching `$where` means a JavaScript expression is evaluated server-side, which is strictly stronger than reaching `$regex`, and MongoDB implements regex pattern matching with PCRE2, so a successful pattern probe is evidence of a ReDoS-capable sink rather than of arbitrary server-side code execution.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false on a deployment that disables `$where` (server-side JS execution is off by default in several managed configurations) while leaving `$regex` enabled, in which case only the pattern-level injection is reachable and the two must not be conflated; equally, a server that has disabled both operators shows neither.
+  - Sources: <https://firebase.google.com/docs/firestore/security/rules-fields> · <https://www.mongodb.com/docs/manual/reference/operator/query/> · <https://www.mongodb.com/docs/manual/reference/operator/query/regex/>
+
+
+## Validation & False-Positive Rejection
+
+- A NoSQL endpoint counts as validated-guarded only when a field-level operator object, a top-level operator such as $where, and a non-allowlisted field name are each rejected, because any one of the three passing leaves an injection path.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If {"field":{"$ne":null}} is rejected with a 400 while {"$where":"1"} still changes the result set, the field blocklist is bypassable and the endpoint is NOT guarded; the validation only passes when both the field-level and the top-level operator probes are rejected.
+  - Sources: <https://blog.sonarsource.com/nosql-injections-in-rocket-chat/> · <https://portswigger.net/web-security/nosql-injection>
+- The convincing NoSQL-injection observation is a response whose document set or status code changes between two otherwise identical requests that differ only in the type of the submitted field (a scalar string versus a JSON object or array such as {"$ne": null}), because a normal filter cannot produce that difference.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the endpoint legitimately accepts a structured filter and applies the same type coercion to every caller, so the operator-shaped value is treated as a literal and the result set difference comes from the intended filter semantics; in that case the difference is documented behaviour and needs a second probe (a negative operator such as $where or $regex with a measurable side effect) to show attacker control.
+  - Sources: <https://firebase.google.com/docs/firestore/security/rules-query> · <https://portswigger.net/web-security/nosql-injection> · <https://www.mongodb.com/docs/manual/reference/operator/query/>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **A MongoDB operator payload in a query field proves NoSQL injection** — killed by: both requests returned the same single document and the operator payload was treated as a literal string value, not as a query operator
+- **A 500 error on a JSON body proves operator injection** — killed by: the well-formed body failed with the same 500 and a stack trace naming the JSON parser, so the error came from parsing not from query construction
+- **Finding a MongoDB instance on a port proves the application is injectable** — killed by: the application endpoint rejected the payload as a type error and returned no document, and the database port was not reachable from the application path
+- **A $ne payload that logs in as the first user proves auth bypass** — killed by: both requests were rejected with the same invalid-credentials response and no session was issued, so the operator was bound as a value not an operator
+- **String concatenation of user input into a JSON document handed to a MongoDB driver is a code smell but not, by itself, NoSQL injection, because the driver serialises the value as data and operator injection requires the attacker to control the structure of the parsed document.** — killed by: It IS injection if the untrusted value becomes a key - a field name, an operator name, or a nested path segment - because a key cannot be escaped by value serialisation. It is also injection where a framework's parameter parser turns bracket syntax into nested objects before the application sees them, or where the application calls something like eval or JSON.parse on attacker input to build the filter. Show the attacker-controlled key or the parse step and the finding stands.
+- **Sending the operator payload as a plain string and getting a normal 'no results' response proves only that the value stayed a string, not that the endpoint is safe, because operator injection requires the parameter to arrive as a parsed object.** — killed by: It IS a real negative result if the application type-checks the parameter before it reaches the store - OWASP lists type conversion with strict exception handling as a validation technique - so that the structured payload is coerced or rejected and the query runs with a scalar value. Prove it by showing the value arrives at the query builder as a string or is rejected with a type error; that makes the flat-string test sufficient and this fp_rule not applicable to that endpoint.
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: 943
+- OWASP: A03:2021
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

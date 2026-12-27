@@ -1,5 +1,10 @@
 ---
-name: jwt-hunting
+id: "jwt-hunting"
+name: "JWT / Token Validation Failures"
+class_id: "jwt"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting JWT / Token Validation Failures in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `identity` · CWE CWE-347 · OWASP API8:2023
-> evidence: 40 items, 40 supported, 22 FP rules, 2 chains
+> evidence: 38 items, 38 supported, 22 FP rules, 2 chains
 > maturity: **mature**
 
 The application fails to verify a token's signature, algorithm or claims before making an authorization decision.
@@ -40,9 +45,6 @@ The application fails to verify a token's signature, algorithm or claims before 
 - A token with header `{"alg":"none"}` (and, correctly formed, a trailing dot and empty signature) that the server honours indicates the verifier accepts unsecured JWTs.  _(merged 1 duplicate row(s))_
   - **Disproof:** The `alg:none` token is rejected with 401/403 or an 'invalid signature' response, identical to a token whose payload was tampered with.
   - Sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://portswigger.net/web-security/jwt>
-- The JWT header is client-readable and names the algorithm used for signing, which makes the alg value the first field to inspect and the first one to tamper with.  _(merged 1 duplicate row(s))_
-  - **Disproof:** The server ignores the alg stated in the header and validates only tokens it verifies against its own pinned key, so changing alg has no effect.
-  - Sources: <https://datatracker.ietf.org/doc/html/rfc8725> · <https://www.rfc-editor.org/rfc/rfc8725.txt> · <https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md>
 
 ## Techniques (what to change)
 
@@ -130,9 +132,6 @@ The application fails to verify a token's signature, algorithm or claims before 
 
 ## Impact framing
 
-- A JWT exists to establish authenticity, not to hide data, so every claim in the token is readable and rewritable by the client and only signature verification should be trusted.  _(merged 1 duplicate row(s))_
-  - **Disproof:** The token is encrypted so its claims are unreadable without the key, or altering a claim makes the server reject the signature.
-  - Sources: <https://datatracker.ietf.org/doc/html/rfc8725> · <https://www.rfc-editor.org/rfc/rfc8725.txt> · <https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md>
 - Reading JWT claims is not a finding: a signed JWT provides integrity and authenticity but not confidentiality, so only forgery or failed verification is a vulnerability.  _(merged 1 duplicate row(s))_
   - **Disproof:** Decoding reveals only claims the requesting user already owns, and no signature, issuer, or recipient trust decision can be influenced by them.
   - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
@@ -241,5 +240,121 @@ The application fails to verify a token's signature, algorithm or claims before 
 ---
 Full class document: `skills/web/jwt/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id jwt`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **JWT / Token Validation Failures** (class `jwt`, surface `identity`, CWE CWE-347, OWASP API8:2023). Scope: detect and validate this weakness class against in-scope targets only. 38 curated items (38 supported), 22 false-positive rules, 2 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- A server that accepts a token signed with a key you supplied inside the token itself (jwk, jku, x5u, x5c) is resolving its trust anchor from unauthenticated token input.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every attacker-supplied key location is ignored, and the server verifies only against keys it resolved out of band from its own pinned or discovered key set.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
+- A token with header `{"alg":"none"}` (and, correctly formed, a trailing dot and empty signature) that the server honours indicates the verifier accepts unsecured JWTs.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The `alg:none` token is rejected with 401/403 or an 'invalid signature' response, identical to a token whose payload was tampered with.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://portswigger.net/web-security/jwt>
+
+
+## Prerequisites & Inputs
+
+- A successful RS256-to-HS256 forgery requires the attacker's copy of the public key to be byte-identical to the server's stored copy, including PEM formatting and newlines.  _(merged 1 duplicate row(s))_
+  - **Disproof:** A single attacker-signed HS256 token built from every published key format and every derived modulus candidate is rejected by the server.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt/algorithm-confusion>
+- Algorithm confusion is only possible when the verifier's key/algorithm choice is taken from the attacker-controlled `alg` header rather than a server-side allowlist bound to the key.  _(merged 1 duplicate row(s))_
+  - **Disproof:** An RS256->HS256 token signed with the server's public key is rejected with an explicit signature/algorithm error on every attempt, including HS384/HS512 variants.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://portswigger.net/web-security/jwt/algorithm-confusion>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- A verifier that resolves the key by header `kid`/`jku` against a multi-key set still accepts tokens signed with retired-but-still-published keys or keys belonging to another trusted issuer.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Only keys bound to the validated issuer and current key version verify; retired and foreign `kid` values yield a lookup failure and a rejected token.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
+- ES256 token downgraded to HS256 signed with EC public key material accepted.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Verifier pins alg-family per key type; HS256 with EC key rejected.
+  - Sources: <https://rmrf.tips/en/series/jwt/jwt-libraries/> · <https://www.appsecmaster.net/blog/jwt-attacks/>
+- Re-signing a modified payload with HS256 using the server's own RSA public key as the HMAC secret yields a token the confused verifier accepts.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every HS256 token signed with the published or derived public key is rejected, and the server never verifies a MAC against a key whose type is public.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://portswigger.net/web-security/jwt/algorithm-confusion>
+- Token with `crit:["exp"]+unknown ext` accepted despite unimplemented extension.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Verifier rejects any crit entry not in implemented allowlist, incl. empty/duplicate/spec-name.
+  - Sources: <https://cve.circl.lu/vuln/ghsa-752w-5fwx-jx9f> · <https://github.com/a-novel-kit/jwt/issues/418>
+- When `kid` selects a key from the filesystem and symmetric algorithms are allowed, pointing `kid` at an empty file gives a known zero-length HMAC secret.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Traversal payloads produce an error or fall back to a default key, and the same forged token is rejected on replay.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://portswigger.net/web-security/jwt>
+- `b64:false` token parsed differently by gateway vs RS (split-brain) or nested JWE inflates to OOM.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Library rejects b64 in JWT, limits decompressed size/recursion.
+  - Sources: <https://github.com/a-novel-kit/jwt/issues/418> · <https://rmrf.tips/en/series/jwt/jwt-libraries/>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: The first is the exception: a library that raises on an unsupported alg is doing exactly what RFC 8725 requires, and a tester who reads a stack trace in the response body as partial success has inverted the meaning.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (jwt.fp_rule.a_library_raising_an_error_is_a_reject_not_a_bypass) states the full boundary.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc8725.txt> · <https://clerk.com/docs/reference/backend/verify-token>
+
+
+## Validation & False-Positive Rejection
+
+- A 400/401 on a forged JWT is the expected rejection, not evidence of a flaw; a finding requires proof the verifier accepted an attacker-signed token.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The only observed outcomes are error statuses with signature-verification messages; no forged token ever produced an authenticated response.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
+- A JWT implementation that accepts arbitrary signatures proves it decodes the token without verifying the signature, so a tampered payload is trusted as if it were signed by the server.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the token with the arbitrary signature is rejected while the original token succeeds, so the server verifies the signature before trusting the claims The distinguishing check is the response to the arbitrary-signature token versus the response to the original token with identical claims If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
+- A verifier passes only if the accepted algorithm set is a server-side allowlist, the key type matches that algorithm, and the whole token is rejected if any check fails.  _(merged 1 duplicate row(s))_
+  - **Disproof:** All seven variants except the unmodified control are rejected with the same error, and no variant returns authenticated content or a session cookie.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
+- The pass condition for a verifier is that it rejects every algorithm outside the application's allow-list, which requires the library to pin the accepted set rather than read alg from the token and dispatch on it.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false if the verifier restricts the algorithm set by deployment rather than by request - a JOSE header that is built server-side and the header field stripped or normalised before verification, or an HSM/provider API that accepts only one algorithm identifier. It is also false when the key itself is type-bound, since a key usable with exactly one algorithm (the rule RFC 8725 also states) prevents the confusion regardless of what the header says. And a rejection test needs a credential-free baseline: if your modified token is refused because the session expired or the CSRF cookie is missing, the 401 proves nothing about algorithm handling - the control must be re-run with a valid token and only the alg changed.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc8725.txt> · <https://clerk.com/docs/reference/backend/verify-token>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **The server accepts unsigned tokens because a token with alg set to none is honoured** — killed by: The identical unsigned token was also accepted with a completely random subject claim, and the endpoint returned the same body for a request with no token at all - the route is public and never read the token
+- **Signature verification is broken because a token signed with an attacker key is accepted** — killed by: The server returned the same 200 and the same body for the valid-looking token, an invalid one, and no token, so nothing in the request path consulted the signature
+- **The kid header is injectable because a path traversal value caused a different error** — killed by: Any kid naming a missing file produced the same 500, including a nonsense name with no traversal characters, so the failure is a missing key file and not a traversal
+- **The server ignores the exp claim because an expired token is still accepted** — killed by: The response was a static public shell identical to the token-less baseline, and the session cookie was never reissued, so the token was parsed but not used for the authorization decision
+- **Role claim tampering grants admin because a user-role token with role admin is honoured** — killed by: The user-role token returned the same administrative page shell as before with an empty user list, and the identical page was served with a role of auditor and with the role claim deleted entirely
+- **The jwk x5u header is exploitable because a token referencing an attacker-hosted key is accepted** — killed by: After re-hosting, both tokens continued to validate against the ORIGINAL public key, showing the server used a cached key and never fetched the attacker's URL at all
+- **The token signature is not verified because altering the payload without re-signing still works** — killed by: The response echoed the ORIGINAL subject, not the edited one, proving the server re-read a trusted source such as a session store or a re-issued token rather than trusting the presented claims
+- **The API accepts tokens signed with the HS256 algorithm using the RSA public key as the HMAC secret** — killed by: The very same token was accepted by an endpoint that also accepts no token at all, and the protected endpoint in the same application rejected it consistently
+- **The mere presence of `jku`, `jwk`, `x5u`, `x5c` or `kid` in legitimately issued tokens is normal key selection, not a vulnerability; only unauthenticated resolution is.** — killed by: Attacker-supplied `jwk`, `jku` and `x5u` key locations are ignored while the server verifies against its own preconfigured key set.
+- **Reportable only if a none-alg token is actually honoured; 400/415 responses to `None`, `NONE`, whitespace or unencoded variants are filtering working.** — killed by: Every `alg:none` variant, including malformed and case-varied headers, returns a client error and never an authenticated response.
+- **An unsigned JWT accepted without a signature is only a validated finding when the same unmodified token reaches a protected endpoint carrying no other credential, because a library may ignore alg=none yet still require a session cookie or CSRF token on that route.** — killed by: If a request carrying ONLY the unsigned token and no other credential reaches a resource that a credential-less request demonstrably cannot, signature enforcement is absent and the finding is real.
+- **A finding that a kid or jku header value reaches an outbound request is only validated when an attacker-controlled server actually receives the callback, because the header may be parsed, logged and echoed without ever being dereferenced.** — killed by: If a request carrying the attacker-controlled kid value arrives at the designated server and the response influences the key actually used for verification, the header is dereferenced and the finding is real.
+- **Changing an aud or iss claim and observing no behavioural difference is NOT evidence that audience validation is absent, unless the token is otherwise validly signed and reaches an endpoint whose authorization decision depends on that claim.** — killed by: If a mutably-signed token carrying a modified aud claim is accepted by a resource belonging to a different relying party, audience validation is genuinely absent and the finding stands.
+- **A forged token with alg:none or an RS256-to-HS256 substitution is accepted, therefore the application is vulnerable to JWT algorithm confusion** — killed by: No forged identity was accepted. Responses were the application shell or 404, and the service never treated the forged subject as authenticated
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: CWE-347
+- OWASP: API8:2023
+- Related classes: `idor`
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

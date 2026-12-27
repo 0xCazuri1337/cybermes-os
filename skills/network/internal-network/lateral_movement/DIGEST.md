@@ -2,7 +2,7 @@
 # Lateral Movement
 
 > surface: `net` · CWE: CWE-284 · OWASP: —
-> maturity: **mature** — 20 items, 20 supported, 6 FP rules, 2 chains
+> maturity: **mature** — 25 items, 25 supported, 6 FP rules, 3 chains
 
 Movement is a choice among protocols available between two hosts, so the choice depends on what is reachable and what each protocol authenticates.
 
@@ -22,9 +22,24 @@ Movement is a choice among protocols available between two hosts, so the choice 
 - **Lateral movement is a selection among the remote access protocols actually reachable between two hosts, so the movement choice is determined by reachability and each protocol's authentication model rather than by attacker preference.**  
   `high_confidence` · score 0.834 · disproved by: If no remote access protocol is reachable between the credentialed host and any other host in scope, then there is no lateral movement surface and credential reuse cannot extend beyond the current session.
   sources: <https://attack.mitre.org/techniques/T1021/> · <https://www.rfc-editor.org/rfc/rfc4251.html>
+- **DCOM-Based Lateral Movement (MMC20, ShellWindows, Excel): Abusing DCOM objects for remote code execution without traditional execution vectors.**  
+  `high_confidence` · score 0.735
+  sources: <https://enigma0x3.net/2017/01/05/lateral-movement-using-dcom/> · <https://github.com/rdrn/sharpcom> · <local://tool_output>
+- **SMB-Based Lateral Movement (PsExec, SMBExec, atexec): Using SMB/RPC for remote command execution and file transfer across the network.**  
+  `high_confidence` · score 0.735
+  sources: <https://github.com/byt3bl33d3r/CrackMapExec> · <https://github.com/secureauthcorp/impacket> · <local://tool_output>
+- **WMI-Based Lateral Movement (wmiexec, WMIC, PowerShell): Using WMI/DCOM for remote command execution without SMB file transfer.**  
+  `high_confidence` · score 0.735
+  sources: <https://github.com/secureauthcorp/impacket> · <https://posts.specterops.io/lateral-movement-wmi-11b0c2b5e5e8> · <local://tool_output>
+- **WinRM-Based Lateral Movement (evil-winrm, Enter-PSSession): Using Windows Remote Management (WinRM) over HTTP/HTTPS for remote shell access.**  
+  `high_confidence` · score 0.73
+  sources: <https://github.com/Hackplayers/evil-winrm> · <https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/enter-pssession> · <local://tool_output>
 - **19.4% of AWS EC2 instances are overprivileged, 12.2% of third-party integrations can take over the whole account (Datadog 2025); Google (2025) finds overprivileged service accounts driving lateral movement. DIGEST's permissive-profile FP rule does not quantify this.**  
   `supported` · score 0.7125 · disproved by: ** Every identity is scoped to least-privilege and a compromised low-privilege token cannot list/read resources outside its scope in a test.
   sources: <https://services.google.com/fh/files/misc/threat_horizons_report_h1_2025.pdf> · <https://www.datadoghq.com/state-of-cloud-security/>
+- **Pass-the-Hash (PtH) - NTLM Hash Reuse: Authenticating as a user using only their NTLM hash without knowing the plaintext password.**  
+  `supported` · score 0.7075
+  sources: <https://github.com/byt3bl33d3r/CrackMapExec> · <https://github.com/gentilkiwi/mimikatz> · <local://tool_output>
 
 ## Test
 

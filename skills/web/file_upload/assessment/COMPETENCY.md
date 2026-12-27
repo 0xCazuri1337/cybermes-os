@@ -1,6 +1,6 @@
 # Methodology — Unrestricted File Upload
 
-> Derived from 36 verified items. Regenerate with `python -m wks.methodgen --class file_upload --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 31 verified items. Regenerate with `python -m wks.methodgen --class file_upload --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The server accepts an upload without constraining type, name, location or interpretation.
 
@@ -455,24 +455,6 @@ _What is actually demonstrable, and what to stop claiming._
 
 - *Disproof:* If the upload endpoint strips/escapes <script> and event handlers, or stores only sanitized SVG (no script-capable elements), or if the file is served with Content-Disposition: attachment / X-Content-Type-Options: nosniff (preventing MIME sniffing and script execution), or if it is hosted on a separate origin (e.g., a CDN on a different domain), the script never executes.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/file-upload); [secra.es](https://secra.es/en/blog/file-upload-vulnerability-webshell-rce)
-
-**End-user upload capability is a high-value target on its own, because a single accepted file can host a phishing page on the site's own origin or expose internal web server data.**
-
-End-user upload capability is a high-value target on its own, because a single accepted file can host a phishing page on the site's own origin or expose internal web server data.
-
-HackTricks reference: file upload (https://kathan19.gitbook.io/howtohunt/file-upload-bypass/file_upload.md)
-
-- *Disproof:* Uploads are quarantined in a non-public, non-executable location and no uploaded content is served from the site's origin or reveals server-side data.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/434.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/file-upload-bypass/file_upload.md); [nccgroup.com](https://www.nccgroup.com/research/technical-advisory-sonicwall-sma-100-series-unauthenticated-file-upload-path-traversal-cve-2021-20040/)
-
-**Because a bypassed upload check can land a file whose contents the server then executes, an upload bypass finding is only complete once the stored file is shown executing on the server.**
-
-Because a bypassed upload check can land a file whose contents the server then executes, an upload bypass finding is only complete once the stored file is shown executing on the server.
-
-HackTricks reference: file upload (https://kathan19.gitbook.io/howtohunt/file-upload-bypass/file_upload.md)
-
-- *Disproof:* The accepted file is renamed, stored outside any executable path and served back as inert content with no execution on the server.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/434.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/file-upload-bypass/file_upload.md); [nccgroup.com](https://www.nccgroup.com/research/technical-advisory-sonicwall-sma-100-series-unauthenticated-file-upload-path-traversal-cve-2021-20040/)
 
 ## Coverage gap
 

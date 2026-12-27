@@ -2,7 +2,7 @@
 # Open Redirect
 
 > surface: `web` · CWE: 601 · OWASP: A01:2021
-> maturity: **mature** — 38 items, 38 supported, 12 FP rules, 1 chains
+> maturity: **mature** — 43 items, 41 supported, 12 FP rules, 1 chains
 
 A redirect target is not constrained to a trusted destination.
 
@@ -16,9 +16,15 @@ A redirect target is not constrained to a trusted destination.
 
 ## Technique
 
-- **When a site bounces the browser to a login prompt, the redirect parameter carried in that login URL (next, retUrl) is the post-login destination the user influences, so it is the parameter to fuzz.**  
-  `high_confidence` · score 0.8815 · disproved by: The redirect parameter refuses external hosts or ignores off-site values and always resolves to a fixed internal path.
-  sources: <https://httpwg.org/specs/rfc7231.html> · <https://snyk.io/blog/how-to-prevent-open-redirect-vulnerabilities-in-laravel/> · <https://kathan19.gitbook.io/howtohunt/open-redirection/find_openredirect_trick.md>
+- **SSRF via Open Redirect Chain: Use open redirect to perform Server-Side Request Forgery against internal services**  
+  `high_confidence` · score 0.984 · disproved by: Redirect URLs are validated against an allowlist, SSRF protections block internal metadata endpoints
+  sources: <https://owasp.org/www-community/attacks/Server_Side_Request_Forgery> · <https://cloud.google.com/docs/security/metadata-endpoint>
+- **Host Header Parameter Manipulation: Inject arbitrary Host header via open redirect parameter to manipulate proxy cache or server logic**  
+  `high_confidence` · score 0.854 · disproved by: Host header validation is enforced by the application or proxy layer
+  sources: <https://aws.amazon.com/blogs/networking-and-content-delivery/http-header-injection/> · <https://blog.cloudflare.com/http-request-smuggling/> · <https://owasp.org/www-community/attacks/Host_Header_Manipulation>
+- **Open Redirect technique from www.bugbountyhunter.com: Become a bug bounty hunter - Learn about web application vulnerabilities and how to find them on bug bounty programs | BugBountyHunter.com You are currently browsing our old platform which contains outdated information and non-working challenges. Our membership platform continues to operate as norma**  
+  `high_confidence` · score 0.81
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html> · <https://owasp.org/www-community/attacks/open_redirect> · <local://tool_output>
 - **Spring `UriComponentsBuilder` (CVE-2024-22262) and AutoGPT (CVE-2025-0454) parser confusion via `localhost:\@evil.com` — colon read as port separator by validator but ignored/path by fetcher, plus tab/newline stripping differentials — yields open redirect (and SSRF) where a host allowlist passes but the browser navigates off-domain. Not in DIGEST's backslash/userinfo notes.**  
   `high_confidence` · score 0.806 · disproved by: ** Submit colon-@ and control-char variants (`\t`, `\n`, `%09`, `%0A` prefixes, `:\@`) to the endpoint. If all variants are rejected or resolve to the trusted host under the browser's WHATWG parser, the trick does not reproduce.
   sources: <https://community.owasp.org/attacks/open_redirect> · <https://github.com/dmbs335/the-map/blob/main/06-encoding-parser/url-confusion.md> · <https://breachvex.com/learn/open-redirect>
@@ -28,12 +34,21 @@ A redirect target is not constrained to a trusted destination.
 - **CVE-2016-9224 : A vulnerability in the Cisco Jabber Guest Server could allow an unauthenticated, remote attacker to initiate connections to arbitrary hosts.**  
   `high_confidence` · score 0.802 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“CVE-2016-9224 : A vulnerability in the Cisco Jabber Guest Server could allow an ”) does not occur under a test that isolates that control.
   sources: <https://httpwg.org/specs/rfc7231.html> · <https://bishopfox.com/blog/cisco-jabber-server-http-url-redirection-advisory>
+- **Referer Leakage via Open Redirect: Exfiltrate victim's Referer header through open redirect chain to track browsing patterns**  
+  `high_confidence` · score 0.802 · disproved by: Referer policy is set to no-referrer or same-origin, or redirect does not pass Referer
+  sources: <https://datatracker.ietf.org/doc/html/rfc7231#section-5.5.2> · <https://owasp.org/www-community/attacks/Referer_Information_Disclosure>
+- **User-Agent Redirect Bypass: Use open redirect to exfiltrate User-Agent or fingerprint browser characteristics**  
+  `high_confidence` · score 0.802 · disproved by: Redirect parameters do not include User-Agent or redirect does not expose headers
+  sources: <https://blog.cloudflare.com/user-agent-insights/> · <https://owasp.org/www-community/controls/User_Input_Validation>
+- **DNS Rebinding via Open Redirect: Bypass allowlists using DNS rebinding with open redirect as entry point**  
+  `high_confidence` · score 0.783 · disproved by: Redirect URLs validated against allowlist, DNS pinning enforced, short TTL prevents rebinding
+  sources: <https://dnsrebinding.com/> · <https://owasp.org/www-community/attacks/DNS_Rebinding>
+- **Open Redirect technique from biscuitsecurity.gitbook.io: Welcome to Biscuit Security | Biscuit Security For the complete documentation index, see llms.txt . Markdown versions of documentation pages are available by appending .md to page URLs. Skip to content ⌘ Ctrl k 👋 Welcome to Biscuit Security Mains 🧾 Resume For Cyber Security Freshie 📗 Browser extensi**  
+  `high_confidence` · score 0.7825
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Unvalidated_Redirects_and_Forwards_Cheat_Sheet.html> · <https://datatracker.ietf.org/doc/html/rfc6749#section-3.1.2> · <local://tool_output>
 - **Gateway decodes `redirect_uri` once (sees trusted host) while downstream handler decodes twice (`%252f`→`%2f`→`/`), so `trusted.tld%252f@attacker.tld` passes allowlist validation but resolves to `attacker.tld` in the browser. Documented 2024 production OAuth defeat; defeats exact-match checks that look hardened. Distinct from DIGEST's tenant-registered-redirect_uri FP rule.**  
   `high_confidence` · score 0.7785 · disproved by: ** Submit single- and double-encoded `redirect_uri` variants (`%2f`, `%252f`, userinfo forms). If the downstream `Location` never resolves to the attacker host (exact-match after full decode, or double-decode normalisation before validation), the bypass does not reproduce.
   sources: <https://community.owasp.org/attacks/open_redirect> · <https://www.vulnsy.com/cheat-sheets/open-redirect> · <https://github.com/dmbs335/the-map/blob/main/06-encoding-parser/url-confusion.md>
-- **Validator and browser disagree on backslash, tab/newline and userinfo parsing: `\\evil.com` and `%09https://evil.com` have empty `netloc` in Python `urlparse` ("safe") but normalize to `//evil.com` / `https://evil.com` in WHATWG browsers; `https:\\attacker.com`, `https:////attacker.com`, `https://trusted.com@evil.com` similarly split. This is the dominant 2023-2026 bypass class (Black Hat Asia "Make Redirection Evil Again" lineage), not DIGEST's simple prefix/suffix string checks.**  
-  `high_confidence` · score 0.724 · disproved by: ** Submit the differential payload set (`\\evil.com`, `%09https://evil.com`, backslash, multi-slash, userinfo) to the validator. If every payload either fails validation or the emitted `Location` resolves (via a real browser parser) to the trusted origin, the differential does not reproduce on that endpoint.
-  sources: <https:////attacker.com`> · <https://evil.com`> · <https://trusted.com@evil.com`>
 
 ## Test
 
@@ -94,9 +109,6 @@ A redirect target is not constrained to a trusted destination.
 - **A convincing observation for this class is: HEAD The HEAD method is identical to GET except that the server MUST NOT send a message body in the response (i.e., the response terminates at the end of the header section).**  
   `high_confidence` · score 0.893 · disproved by: Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (open_redirect.auto.t.77f2d9a5) states the full boundary.
   sources: <https://httpwg.org/specs/rfc7231.html> · <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
-- **A convincing observation for this class is: Redirection to a different resource, identified by the Location field, that can represent an indirect response to the request, as in the 303 (See Other) status code.**  
-  `high_confidence` · score 0.893 · disproved by: Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (open_redirect.auto.t.64eea101) states the full boundary.
-  sources: <https://httpwg.org/specs/rfc7231.html> · <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
 - **A convincing observation for this class is: Since the 205 status code implies that no additional content will be provided, a server MUST NOT generate a payload in a 205 response.**  
   `high_confidence` · score 0.893 · disproved by: Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (open_redirect.auto.t.74923980) states the full boundary.
   sources: <https://httpwg.org/specs/rfc7231.html> · <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
@@ -105,9 +117,6 @@ A redirect target is not constrained to a trusted destination.
   sources: <https://httpwg.org/specs/rfc7231.html> · <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
 - **A convincing observation for this class is: that offers a choice of matching resources, each capable of representing the original request target, as in the 300 (Multiple Choices) status code.**  
   `high_confidence` · score 0.8655 · disproved by: Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (open_redirect.auto.t.3b706ea3) states the full boundary.
-  sources: <https://httpwg.org/specs/rfc7231.html> · <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
-- **A convincing observation for this class is: A server that receives an Expect field-value other than 100-continue MAY respond with a 417 (Expectation Failed) status code to indicate that the unexpected expectation cannot be met.**  
-  `high_confidence` · score 0.838 · disproved by: Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (open_redirect.auto.t.852c145c) states the full boundary.
   sources: <https://httpwg.org/specs/rfc7231.html> · <https://www.proofpoint.com/us/blog/cloud-security/microsoft-and-github-oauth-implementation-vulnerabilities-lead-redirection>
 
 ## Impact

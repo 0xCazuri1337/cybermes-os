@@ -1,6 +1,6 @@
 # Methodology — Subdomain Takeover
 
-> Derived from 29 verified items. Regenerate with `python -m wks.methodgen --class subdomain_takeover --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class subdomain_takeover --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A DNS record still points at a de-provisioned service that anyone can now claim.
 
@@ -42,15 +42,6 @@ The hunter gets a concrete passive check: resolve every MX target across the dom
 
 - *Disproof:* A DNS estate in which every MX target hostname resolves to an actively controlled, registered host with no expiry in the registration record would refute the claim.
 - *Evidence:* high_confidence — [detectify.com](https://www.detectify.com/solutions/prevent-subdomain-takeover); [labs.watchtowr.com](https://labs.watchtowr.com/the-perils-of-expired-domains-were-reading-your-email/)
-
-**A subdomain takeover is established when a hostname's CNAME still points at a third-party PaaS domain that no longer serves, letting the tester register that third-party hostname and take control of the subdomain.**
-
-A subdomain takeover is established when a hostname's CNAME still points at a third-party PaaS domain that no longer serves, letting the tester register that third-party hostname and take control of the subdomain.
-
-HackTricks reference: easy methods (https://kathan19.gitbook.io/howtohunt/subdomain-takeover/easy_methods.md)
-
-- *Disproof:* The CNAME target still serves content or returns a provider-owned response other than a dangling 404, meaning the subscription is active and the hostname is unclaimable.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Subdomain_Takeover_Prevention_Cheat_Sheet.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/subdomain-takeover/easy_methods.md); [learn.microsoft.com](https://learn.microsoft.com/en-us/azure/security/fundamentals/subdomain-takeover)
 
 **Deleted S3 buckets referenced only inside JS bundles, npm packages or CI logs (no DNS record at all) were re-registered (Oct 2024-Jan 2025: ~150 buckets, 8M+ requests for container images, CloudFormation templates), serving malicious JS into build pipelines. Distinct from dangling-CNAME.**
 

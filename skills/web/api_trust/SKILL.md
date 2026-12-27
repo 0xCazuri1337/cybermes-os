@@ -1,5 +1,10 @@
 ---
-name: api_trust-hunting
+id: "api_trust-hunting"
+name: "API-to-API Trust Failures"
+class_id: "api_trust"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting API-to-API Trust Failures in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -165,5 +170,102 @@ A backend assumes its caller is trusted because the caller is internal, and the 
 ---
 Full class document: `skills/web/api_trust/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id api_trust`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **API-to-API Trust Failures** (class `api_trust`, surface `api`, CWE 918, OWASP API8:2023). Scope: detect and validate this weakness class against in-scope targets only. 26 curated items (26 supported), 6 false-positive rules, 2 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- An API whose per-application access policy is permissive rather than grant-based will mint a token for any registered client, so the observable signal is not a failed request but a successful token issuance from a client the target never approved.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The signal is false if the unapproved client's token request is denied, or if the granted scopes are empty or narrower than the API actually requires, in which case the permissive policy granted nothing exploitable. It is also false where the client is a first-party app in a tenant where the API is documented as open to any authenticated application.
+  - Sources: <https://tailscale.com/docs/reference/trust-credentials> · <https://auth0.com/blog/developers-guide-api-access-policies-auth0/>
+
+
+## Prerequisites & Inputs
+
+- A machine-to-machine client credential that reaches an API path intended only for logged-in users is the prerequisite for api_trust findings, and it must be shown by obtaining the M2M token and replaying it rather than inferred from the endpoint existing.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The prerequisite is absent if the M2M token is rejected at the token endpoint for the target audience, if the API returns 401 or 403 for the service token where it returns 200 for a user token, or if the endpoint was always intended to be machine-accessible and carries no user-scoped data. In each case there is no trust boundary crossed.
+  - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://tailscale.com/docs/features/workload-identity-federation>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- An access token minted for one audience that is accepted by a sibling API proves the resource server is not validating the audience claim, and the test is a straight cross-audience replay of one legitimate token against a second endpoint.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The finding is disproved if API B rejects the foreign-audience token with 401 or 403, if B's expected audience is deliberately the same shared value as A's, or if the 200 was served from a cache rather than an authorization decision. Also disprove it when the token carries a scope B independently enforces, which narrows the impact but does not make the audience check present.
+  - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://tailscale.com/docs/features/workload-identity-federation>
+- Client fetch of server URL returns metadata/internal body to server or logs.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Egress allowlist + private-IP/metadata deny ranges block before fetch; DNS-rebinding defense present.
+  - Sources: <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems> · <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security> · <https://www.encryptionconsulting.com/apis-the-new-attack-surface/>
+- Federated workload token returns user-scoped data (name/email/orders).  _(merged 1 duplicate row(s))_
+  - **Disproof:** User endpoints reject tokens lacking user principal or federated audience/actor scope; return service-scoped only.
+  - Sources: <https://tailscale.com/docs/features/workload-identity-federation> · <https://developers.openai.com/api/reference/python> · <https://www.encryptionconsulting.com/apis-the-new-attack-surface/>
+- First, test the \whoami endpoint, which requires authorization: Select + in the Postman workbench to open a new request tab.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“First, test the \whoami endpoint, which requires authorization: Select + in the ”) does not occur under a test that isolates that control.
+  - Sources: <https://auth0.com/docs/secure/tokens/token-best-practices> · <https://developer.okta.com/docs/guides/protect-your-api/main/>
+- Now test the hello endpoint that doesn't require authorization: Select + in the Postman workbench to open a new request tab.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Now test the hello endpoint that doesn't require authorization: Select + in the ”) does not occur under a test that isolates that control.
+  - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://tailscale.com/docs/features/workload-identity-federation>
+- Overview Background services and third-party APIs that access your APIs require the same levels of authentication and authorization (opens new window) as users who access your web apps.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Overview Background services and third-party APIs that access your APIs require ”) does not occur under a test that isolates that control.
+  - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://tailscale.com/docs/features/workload-identity-federation> · <https://tailscale.com/docs/reference/trust-credentials>
+- Upstream API accepts Agent-proxied user token whose audience names another service.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Upstream rejects token with mismatched `aud/resource`; agent obtains separate scoped token per target.
+  - Sources: <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems> · <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security> · <https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other>
+- When enabled, API AM allows you to create an authorization server that establishes a security boundary for your APIs.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“When enabled, API AM allows you to create an authorization server that establish”) does not occur under a test that isolates that control.
+  - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://tailscale.com/docs/features/workload-identity-federation>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: Adjacent behaviour that produces the same observable result: An API whose per-application access policy is permissive rather than grant-based will mint a token for any registered client, so the observable signal is not a failed request but a successful token issuance from a client the target never...  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (api_trust.fp_rule.auto.derived) states the full boundary.
+  - Sources: <https://developer.okta.com/docs/guides/protect-your-api/main/> · <https://auth0.com/blog/developers-guide-api-access-policies-auth0/>
+
+
+## Validation & False-Positive Rejection
+
+- An API trust boundary failure is proven when a machine-to-machine client credentials token reaches a user-scoped API path and returns user data, rather than being rejected as non-user.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the service token is rejected at the user-facing endpoint with 401 or 403 where the user token succeeds, so the trust boundary is enforced The distinguishing check is the response from the user-facing endpoint to the service token versus the response to a user token for the same resource If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
+  - Sources: <https://portswigger.net/web-security/api-testing> · <https://cheatsheetseries.owasp.org/cheatsheets/Microservices_Security_Cheat_Sheet.html>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **An internal API endpoint responded without a user token, so the internal trust boundary is broken** — killed by: the no-token call returned only public reference data identical to the user-token call, so no private data was exposed
+- **A token with an expired exp claim was still presented, so expired tokens are accepted** — killed by: the expired token was rejected with 401 while the fresh token succeeded, so expiry is enforced at the resource server
+- **An unauthenticated health-check 200 proves the API trust boundary is broken** — killed by: the unauthenticated private call returned 401 and the health body matched the authenticated status body, so no private data was exposed
+- **A service token reaching a user endpoint proves confused deputy** — killed by: the service-token response carried only reference data and a service role, identical for both callers except role, so no user data was returned
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: 918
+- OWASP: API8:2023
+- Related classes: `ssrf`
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

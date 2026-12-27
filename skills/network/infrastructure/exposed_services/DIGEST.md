@@ -2,7 +2,7 @@
 # Exposed Remote Services
 
 > surface: `net` · CWE: CWE-200 · OWASP: —
-> maturity: **mature** — 28 items, 28 supported, 8 FP rules, 1 chains
+> maturity: **mature** — 45 items, 43 supported, 8 FP rules, 1 chains
 
 An administrative protocol reachable from where it should not be concedes its authentication surface to that reachability.
 
@@ -34,21 +34,66 @@ An administrative protocol reachable from where it should not be concedes its au
 - **Adversaries leverage external-facing remote services for initial access, because an internet-reachable service accepts connections from anyone who can reach it.**  
   `high_confidence` · score 0.96 · disproved by: Wrong if the service is not externally reachable or refuses unauthenticated connections; then it is not an external initial access path.
   sources: <https://attack.mitre.org/techniques/T1133/> · <https://nmap.org/docs.html>
+- **Debug Endpoints Active on Production Server: Unprotected debug/vendor endpoints expose server configuration and internal APIs**  
+  `high_confidence` · score 0.8465 · disproved by: Debug endpoints are removed in production, or access is restricted by IP/authentication
+  sources: <https://owasp.org/www-community/attacks/Debug_Endpoints> · <https://www.cisa.gov/known-exploited-vulnerabilities>
+- **WebDAV Enabled on Server: Misconfigured WebDAV allows unauthorized file read/write on web server**  
+  `high_confidence` · score 0.838 · disproved by: WebDAV is disabled, restricted to internal networks, or WAF blocks WebDAV methods
+  sources: <https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/> · <https://owasp.org/www-community/attacks/Web_DAV>
 - **CVE-2020-9484 is a deserialization flaw in Apache Tomcat's persistent session handling: when an attacker controls a session file and Tomcat uses a FileStore-backed PersistenceManager, a crafted request can deserialize the attacker's object and execute code.**  
   `high_confidence` · score 0.8295 · disproved by: The finding fails when Tomcat is outside the affected branches, uses a different session store, has a filter that rejects the attacker's object, or the attacker cannot control a file at a path known to FileStore.
   sources: <https://cwe.mitre.org/data/definitions/502.html> · <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-9484>
-- **CVE-2019-12384 is a polymorphic deserialization flaw in FasterXML jackson-databind before 2.9.9.1; when logback-core is on the classpath, an attacker can use the deserialized object to reach code execution.**  
-  `high_confidence` · score 0.8295 · disproved by: The finding fails when jackson-databind is fixed, logback-core is absent, or the application does not deserialize attacker-controlled polymorphic data.
-  sources: <https://cwe.mitre.org/data/definitions/502.html> · <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2019-12384>
+- **Default Credentials on Exposed Services: Well-known default credentials (admin/admin, root/root) allow unauthorized access**  
+  `high_confidence` · score 0.819 · disproved by: Default credentials changed on first deployment, or credential management in place
+  sources: <https://www.cisa.gov/known-exploited-vulnerabilities> · <https://www.shodan.io/search?query=default+credential>
+- **MongoDB Exposed on Internet: Unauthenticated MongoDB instances accessible without authentication**  
+  `high_confidence` · score 0.819 · disproved by: MongoDB authentication enabled, bound to localhost, firewall restricts 27017
+  sources: <https://www.cisa.gov/known-exploited-vulnerabilities> · <https://www.shodan.io/search?query=mongodb+27017>
+- **RDP Open on Internet: Remote Desktop Protocol accessible without VPN or bastion host**  
+  `high_confidence` · score 0.819 · disproved by: RDP behind VPN/bastion, NLA enforced, 3389 firewalled, MFA required
+  sources: <https://learn.microsoft.com/en-us/remote/desktop-security/> · <https://www.cisa.gov/known-exploited-vulnerabilities>
+- **S3 Bucket Open/Unrestricted Access: Misconfigured AWS S3 bucket allows public read/write of sensitive data**  
+  `high_confidence` · score 0.819 · disproved by: S3 bucket private access only, block public access settings enabled, bucket policies deny public access
+  sources: <https://docs.aws.amazon.com/AmazonS3/latest/userguide/security-best-practices.html> · <https://www.cisa.gov/known-exploited-vulnerabilities>
+- **VNC Server Exposed on Internet: Unauthorized VNC access allows graphical system control**  
+  `high_confidence` · score 0.819 · disproved by: VNC behind VPN, strong auth enabled, disabled on public interfaces, firewall 5900+
+  sources: <https://www.cisa.gov/known-exploited-vulnerabilities> · <https://www.ncsc.gov.uk/information/guidance/vnc-security>
 - **A service exposed on an unexpected port is identified by matching its banner and behaviour to a known product, which is what makes the correct next step discoverable.**  
   `high_confidence` · score 0.818 · disproved by: Refuted when the service returns no banner and no identifiable protocol behaviour, leaving nothing to match against a known product.
   sources: <https://attack.mitre.org/tactics/TA0001/> · <https://cwe.mitre.org/data/definitions/200.html> · <https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/04.%20Footprinting.md>
+- **DNS Zone Transfer: Misconfigured DNS allows full zone transfer revealing all internal hostnames and records**  
+  `high_confidence` · score 0.8105 · disproved by: AXFR restricted to secondary servers only, or TSIG authentication required
+  sources: <https://datatracker.ietf.org/doc/html/rfc5936> · <https://www.sans.org/top25-dangerous-computer-flaws/>
 - **Treat unexpected HA failovers or appliance restarts on internet-facing Gateways within the same time window as supporting evidence of potential exploitation.**  
   `high_confidence` · score 0.802 · disproved by: Refuted when an unexpected HA failover or appliance restart occurs in the same window with no exploitation indicators such as NSPPE crash, pitboss failure, or new .sig files. Settle it by correlating the failover timestamps with those signals; if the failover is isolated and none of the exploitation markers appear, it is not supporting evidence of exploitation.
   sources: <https://cloud.google.com/blog/topics/threat-intelligence/defending-against-active-exploitation-of-citrix-netscaler-adc-and-gateway-appliances> · <https://trustedsec.com/blog/most-reported-web-findings-of-2023>
-- **CVE-2019-11043 is an out-of-bounds write in PHP-FPM's FastCGI path handling: NVD records that in PHP 7.1.x before 7.1.33, 7.2.x before 7.2.24, and 7.3.x before 7.3.11, certain FPM configurations allow a write past allocated buffers into FCGI protocol data, opening remote code execution.**  
-  `high_confidence` · score 0.802 · disproved by: The finding fails when the target runs a fixed PHP release, uses a non-FPM SAPI, or its FPM configuration does not expose the FCGI path described by the CVE; a banner match without the vulnerable path is only a version observation.
-  sources: <https://cwe.mitre.org/data/definitions/787.html> · <https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2019-11043>
+- **HTTP/HTTPS Service Enumeration and Technology Detection: Identifying web servers, frameworks, CMS, and applications running on HTTP ports.**  
+  `high_confidence` · score 0.79
+  sources: <https://github.com/projectdiscovery/httpx> · <https://github.com/projectdiscovery/nuclei> · <local://tool_output>
+- **SSH Brute-Force on Exposed Service: Port 22 accessible, weak passwords allow account compromise**  
+  `high_confidence` · score 0.783 · disproved by: Key-based auth only, fail2ban active, password auth disabled, MFA for SSH
+  sources: <https://www.cisa.gov/known-exploited-vulnerabilities> · <https://www.ncsc.gov.uk/information/guidance/ssh-configuration-best-practice>
+- **SNMP Service Enumeration and Information Disclosure: Extracting system information via SNMP community strings (public/private) and MIB walking.**  
+  `high_confidence` · score 0.73
+  sources: <https://github.com/offensive-security/exploitdb/tree/master/exploits/multiple/remote/5068.sh> · <https://nmap.org/nsedoc/scripts/snmp-brute.html> · <local://tool_output>
+- **Database Service Enumeration (MySQL, PostgreSQL, MSSQL, MongoDB, Redis): Detecting database versions, default credentials, authentication bypasses, and data exposure.**  
+  `supported` · score 0.7075
+  sources: <https://nmap.org/nsedoc/scripts/ms-sql-info.html> · <https://nmap.org/nsedoc/scripts/mysql-info.html> · <local://tool_output>
+- **Docker/Kubernetes Exposed API Enumeration: Detecting exposed Docker daemon (2375/2376), Kubernetes API (6443/8443), Kubelet (10250), and etcd (2379).**  
+  `supported` · score 0.7075
+  sources: <https://docs.docker.com/engine/security/protect-access/> · <https://github.com/aquasecurity/kube-hunter> · <local://tool_output>
+- **RDP Service Enumeration and BlueKeep/DejaBlue Detection: Detecting RDP exposure, version, encryption level, and critical vulnerabilities (BlueKeep CVE-2019-0708).**  
+  `supported` · score 0.7075
+  sources: <https://github.com/citronneur/rdpy> · <https://nmap.org/nsedoc/scripts/rdp-vuln-ms12-020.html> · <local://tool_output>
+- **Comprehensive Service Enumeration with Nmap: Full port scanning, service version detection, and script-based enumeration for attack surface mapping.**  
+  `supported` · score 0.7075
+  sources: <https://github.com/RustScan/RustScan> · <https://nmap.org/book/man.html> · <local://tool_output>
+- **SMB Service Enumeration and Share/Session/Null Session Analysis: Enumerating SMB shares, sessions, users, groups, and null session capabilities for lateral movement prep.**  
+  `supported` · score 0.7075
+  sources: <https://github.com/byt3bl33d3r/CrackMapExec> · <https://github.com/cddmp/enum4linux-ng> · <local://tool_output>
+- **SSH Service Enumeration and Weak Configuration Detection: Detecting SSH versions, supported algorithms, authentication methods, and misconfigurations.**  
+  `supported` · score 0.7075
+  sources: <https://github.com/jtesta/ssh-audit> · <https://nmap.org/nsedoc/scripts/ssh2-enum-algos.html> · <local://tool_output>
 
 ## Test
 

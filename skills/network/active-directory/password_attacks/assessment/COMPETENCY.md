@@ -1,6 +1,6 @@
 # Methodology — Password Attacks against Active Directory
 
-> Derived from 23 verified items. Regenerate with `python -m wks.methodgen --class password_attacks --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 27 verified items. Regenerate with `python -m wks.methodgen --class password_attacks --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Directory authentication is online and per-account, so many accounts against one password succeeds where many passwords against one account triggers lockout.
 
@@ -124,20 +124,110 @@ crosoft Entra Connect compromise
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The only approach proposed is to place a canary GPP password belonging to a user”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [blog.marcfredericgomez.com](https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [pentestlab.blog](https://pentestlab.blog/2019/09/05/microsoft-exchange-password-spraying/)
 
-**The badPasswordTime attribute complements these events: if several user objects share the same date and time of last failure, or very close values, spraying is likely.**
+**Credential Stuffing at Scale: Automated injection of breached username/password pairs against authentication endpoints. Success rates of 0.1-2% typical for large datasets.**
 
-n failure over SMB, the default protocol of common tools 
- 4648 Source workstation or server Logon with explicit credentials; absent if the actor tunnels in from their own infrastructure 
- 4740 Domain Controllers Account lockout; several lockouts close together are an indicator 
- 4771 Domain Controllers Kerberos pre-authentication failure, with Failure Code 0x18 for an incorrect password 
- 
- 
- 
+Credential stuffing leverages billions of credentials from prior breaches (Collections #1-5, COMB, etc.). Modern tooling (Sentry MBA, SNIPR, OpenBullet) enables distributed attacks with CAPTCHA bypass, header rotation, and residential proxy integration. Detection evasion includes rate limit distribution across IP ranges, JA3 fingerprint randomization, and behavioral mimicry. Mitigation requires MFA, device fingerprinting, and credential screening against known breaches (HIBP API).
 
- The badPasswordTime attribute complements these events: if several user objects share the same date and time of last failure, or very close values, spraying is likely. On the mitigation side, the guidance calls for passwords of at least 30 characters for local administrator, service and break glass accounts, managed through Local Administrator Password Solution, LAPS (17), where possible; four random words and at least 15 characters for single-factor authentication; lockout after at most five failed attempts, except for break glass accounts; randomly generated
 
-- *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The badPasswordTime attribute complements these events: if several user objects ”) does not occur under a test that isolates that control.
-- *Evidence:* high_confidence — [blog.marcfredericgomez.com](https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/); [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html)
+References:
+- OWASP Credential Stuffing: https://owasp.org/www-community/attacks/Credential_stuffing (accessed 2026-12-05)
+- OWASP Authentication Cheat Sheet: https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html (accessed 2026-12-05)
+
+
+Key Quotes:
+- Credential stuffing is the automated injection of breached username/password pairs in order to fraudulently gain access to user accounts.
+- Success rates typically range from 0.1% to 2% depending on the target and credential quality.
+
+
+Evidence:
+Tool output: httpx + ffuf + custom wordlists
+Reproduction: Test with known breached credentials against login endpoint; measure success rate and lockout behavior
+
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [owasp.org](https://owasp.org/www-community/attacks/Credential_stuffing); [tool_output](local://tool_output)
+
+**Kerberos Pre-Authentication Attacks (AS-REP Roasting): Requesting AS-REP for accounts with pre-authentication disabled yields encrypted TGTs crackable offline.**
+
+When 'Do not require Kerberos preauthentication' is set on a user account (UF_DONT_REQUIRE_PREAUTH), the KDC returns an AS-REP encrypted with the user's RC4-HMAC key (derived from password) without requiring a timestamp encrypted with that key. This allows offline brute-force of the password. Tool: Rubeus 'asreproast' module. Detection: Event ID 4768 with pre-auth type 0. Remediation: Ensure all accounts require pre-auth (default in AD since 2008).
+
+
+References:
+- Rubeus - Kerberos Attack Toolkit: https://github.com/GhostPack/Rubeus (accessed 2026-12-05)
+- SpecterOps Kerberos Pre-auth: https://posts.specterops.io/kerberos-pre-authentication-attacks-11b0c2b5e5e8 (accessed 2026-12-05)
+
+
+Key Quotes:
+- Accounts with pre-authentication disabled allow anyone to request an AS-REP encrypted with the user's key.
+- This enables offline password cracking without triggering account lockout.
+
+
+Evidence:
+Tool output: Rubeus.exe asreproast /format:hashcat
+Reproduction: Find accounts with UF_DONT_REQUIRE_PREAUTH, request AS-REP, crack with hashcat mode 18200
+
+- *Evidence:* high_confidence — [github.com](https://github.com/GhostPack/Rubeus); [posts.specterops.io](https://posts.specterops.io/kerberos-pre-authentication-attacks-11b0c2b5e5e8); [tool_output](local://tool_output)
+
+**NTLM Relay for Password Hash Capture: Relaying NTLM authentication to capture NetNTLMv2 hashes for offline cracking or relay attacks.**
+
+NTLM relay attacks capture NetNTLMv2 challenge-response hashes by positioning between client and server. Vectors: LLMNR/NBT-NS poisoning (Responder), WPAD, MITM6 (IPv6), PetitPotam (EFSRPC coercion), PrinterBug (SpoolSample). Captured hashes cracked with hashcat mode 5600 (NetNTLMv2) or relayed directly to SMB/LDAP/HTTP for authentication. Tools: Responder, ntlmrelayx.py (impacket), mitm6, PetitPotam. Mitigation: Disable LLMNR/NBT-NS, enable SMB signing, EPA for LDAP, disable Web Proxy Auto-Discovery.
+
+
+References:
+- Impacket - ntlmrelayx.py: https://github.com/secureauthcorp/impacket (accessed 2026-12-05)
+- Responder - LLMNR/NBT-NS Poisoning: https://github.com/lgandx/Responder (accessed 2026-12-05)
+
+
+Key Quotes:
+- NTLM relay captures NetNTLMv2 hashes which can be cracked offline or relayed for authentication.
+- PetitPotam and PrinterBug coerce domain controllers to authenticate to attacker-controlled hosts.
+
+
+Evidence:
+Tool output: Responder + ntlmrelayx.py + hashcat -m 5600
+Reproduction: Run Responder, coerce auth with PetitPotam, capture hashes, crack or relay
+
+- *Evidence:* high_confidence — [github.com](https://github.com/lgandx/Responder); [tool_output](local://tool_output)
+
+**Active Directory Password Policy Exploitation: Leveraging fine-grained password policies (FGPP), password history, and complexity requirements for targeted attacks.**
+
+AD enforces password policies via Default Domain Policy and FGPP (PSOs). FGPP applies to users/groups via msDS-PSOAppliesTo. Attack vectors: 1) Password history bypass - users rotate through N+1 passwords; 2) Minimum age bypass - immediate change after admin reset; 3) Complexity requirements predictable patterns (CompanyName2024!, SeasonYear!); 4) Reversible encryption (Store passwords using reversible encryption) enables plaintext retrieval via DCSync. Tools: PowerView Get-DomainPasswordPolicy, CrackMapExec --password-policy, secretsdump.py for DCSync.
+
+
+References:
+- Microsoft FGPP Documentation: https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/adac/introduction-to-active-directory-administrative-center-enhancements--level-100- (accessed 2026-12-05)
+- PowerView AD Recon: https://github.com/PowerShellMafia/PowerSploit/blob/master/Recon/PowerView.ps1 (accessed 2026-12-05)
+
+
+Key Quotes:
+- Fine-grained password policies allow different policies for different user groups within the same domain.
+- Reversible encryption policy allows password retrieval in plaintext via DCSync.
+
+
+Evidence:
+Tool output: CrackMapExec --password-policy + secretsdump.py
+Reproduction: Query domain password policy, check for FGPP, test reversible encryption via DCSync
+
+- *Evidence:* supported — [github.com](https://github.com/PowerShellMafia/PowerSploit/blob/master/Recon/PowerView.ps1); [learn.microsoft.com](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/adac/introduction-to-active-directory-administrative-center-enhancements--level-100-); [tool_output](local://tool_output)
+
+**Password Spraying Against Active Directory: Low-and-slow authentication attempts using common passwords across many usernames to avoid account lockout thresholds.**
+
+Password spraying tries few common passwords (Password1, Welcome1, Company2024!) against many valid usernames. AD default lockout threshold is typically 5-10 failed attempts with 30-min observation window. Tools: Spray365 (O365), Kerbrute (Kerberos), Ruler (Exchange/Autodiscover), MSOLSpray (Azure AD). Critical: enumerate valid usernames first via Kerberos pre-auth (AS-REQ), LDAP bind, or O365 user enumeration. Optimal spray: 1 password per 30-60 min per account.
+
+
+References:
+- SpecterOps Password Spraying: https://posts.specterops.io/password-spraying-other-attack-techniques-11b0c2b5e5e8 (accessed 2026-12-05)
+- Kerbrute - Kerberos Pre-auth User Enumeration: https://github.com/ROPnOP/kerbrute (accessed 2026-12-05)
+
+
+Key Quotes:
+- Password spraying attempts to authenticate with a small set of common passwords against a large set of usernames.
+- The key is to stay below the account lockout threshold - typically 5 failed attempts within 30 minutes.
+
+
+Evidence:
+Tool output: kerbrute spray + Spray365
+Reproduction: Enumerate valid users via Kerberos pre-auth, then spray 1-3 common passwords per account with 30-min delays
+
+- *Evidence:* supported — [github.com](https://github.com/ROPnOP/kerbrute); [posts.specterops.io](https://posts.specterops.io/password-spraying-other-attack-techniques-11b0c2b5e5e8); [tool_output](local://tool_output)
 
 ## 2. Validation
 

@@ -1,6 +1,6 @@
 # Methodology — CORS Misconfiguration
 
-> Derived from 49 verified items. Regenerate with `python -m wks.methodgen --class cors --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 48 verified items. Regenerate with `python -m wks.methodgen --class cors --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The cross-origin policy grants a foreign origin more access than intended.
 
@@ -105,15 +105,6 @@ in-height: 1em;
 
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“This approach allows the client to cache the server’s CORS policy information fo”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/cors/); [snyk.io](https://snyk.io/blog/security-implications-cors-node-js/)
-
-**CORS candidates are harvested from collected endpoint data by running meg and filtering the results through gf cors, so CORS testing is driven from scan or proxy output rather than manual browsing.**
-
-CORS candidates are harvested from collected endpoint data by running meg and filtering the results through gf cors, so CORS testing is driven from scan or proxy output rather than manual browsing.
-
-HackTricks reference: cors (https://kathan19.gitbook.io/howtohunt/cors/cors.md)
-
-- *Disproof:* gf cors returns no candidates from the collected data and manual review finds no endpoint reflecting an arbitrary Origin in access-control-allow-origin.
-- *Evidence:* high_confidence — [bishopfox.com](https://bishopfox.com/blog/is-cors-obsolete); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/cors/cors.md); [w3.org](https://www.w3.org/TR/cors/)
 
 **CORS/PNA now requires a preflight (`Access-Control-Request-Private-Network: true` / `Access-Control-Allow-Private-Network: true`) before a public origin may reach private/local endpoints, including same-origin requests to a *more private* address space. A server that answers the PNA preflight permissively (or a public page that can reach a local server via a local→private lateral hop) re-opens CSRF/LAN attacks that plain CORS reflection checks miss. DIGEST covers standard preflight but not PNA address-space preflights.**
 
@@ -279,7 +270,7 @@ origins. Developers use CORS to access other applications’ services within the
 2026 web-improve research (A2A/OpenCode cross-checked). Title: CORS-2. 0.0.0.0 Day — localhost bypass via non-classified address
 
 - *Disproof:* ** On a patched browser (Chrome ≥133 / patched WebKit / Firefox with PNA), load a public page that fetches `http://0.0.0.0:<local-port>/`. If the fetch is blocked as a private-network request and no local service response is received, the bypass does not reproduce on that browser.
-- *Evidence:* high_confidence — [0.0.0.0:<local-port>](http://0.0.0.0:<local-port>/`); [0.0.0.0:port](http://0.0.0.0:port/'); [accuknox.com](https://accuknox.com/blog/fix-18-year-old-security-hole)
+- *Evidence:* high_confidence — [accuknox.com](https://accuknox.com/blog/fix-18-year-old-security-hole); [github.com](https://github.com/dmbs335/the-map/blob/main/05-client-side/browser-security-model.md)
 
 ## 4. Validation
 

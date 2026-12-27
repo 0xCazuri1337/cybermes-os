@@ -1,6 +1,6 @@
 # Methodology — Web Cache Deception
 
-> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class cache_deception --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 27 verified items. Regenerate with `python -m wks.methodgen --class cache_deception --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A cache stores a personalised response under a key that other users can request.
 
@@ -39,13 +39,6 @@ The mechanism has two halves and both must be present. Cache half: the cache key
 
 - *Disproof:* ** Paired timing shows no consistent cache-busted vs non-busted delta (statistical test negative), or the deceptive URL is never served from cache to a second identity.
 - *Evidence:* high_confidence — [dl.acm.org](https://dl.acm.org/doi/10.1145/3678890.3678931); [github.com](https://github.com/Golim/hidden-web-caches-discovery)
-
-**A cache rule like `/share/*` (path-prefix, not extension) caches anything under that prefix; the CDN does not decode/normalize `%2F..%2F` but the origin does, so `/share/%2F..%2Fapi/auth/session` is cached under `/share/` yet serves `/api/auth/session` — leaking auth tokens (ChatGPT ATO). Escapes the rule's intended scope, not just a static-extension trick.**
-
-2026 web-improve research (A2A/OpenCode cross-checked). Title: CD-1 Wildcard cache deception via encoded traversal (2024)
-
-- *Disproof:* ** CDN and origin both decode/normalize identically, or the cache rule requires a real static extension / the traversal returns 404 and is not cached; a second anonymous request does not return the victim token.
-- *Evidence:* high_confidence — [nokline.github.io](https://nokline.github.io/bugbounty/2024/02/04/ChatGPT-ATO.html); [portswigger.net](https://portswigger.net/research/top-10-web-hacking-techniques-of-2024)
 
 **Delimiters (`$`, `;`, `%23`, `%3f`, `%0a`, `%00`) that are delimiters on the origin but not the cache (or vice-versa) let a static-directory rule (`/assets/`, `/static/`) match while the origin resolves `/assets/..%2fprofile` to the dynamic profile — full confidentiality compromise, incl. Nginx-behind-Cloudflare and Azure cases. Distinct from DIGEST's single `;` variant.**
 

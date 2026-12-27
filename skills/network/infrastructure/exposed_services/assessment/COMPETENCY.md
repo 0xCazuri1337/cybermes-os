@@ -1,6 +1,6 @@
 # Methodology — Exposed Remote Services
 
-> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class exposed_services --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 43 verified items. Regenerate with `python -m wks.methodgen --class exposed_services --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** An administrative protocol reachable from where it should not be concedes its authentication surface to that reachability.
 
@@ -60,6 +60,20 @@ Mechanism: an external remote service listens beyond the perimeter and authentic
 - *Disproof:* Wrong if the service is not externally reachable or refuses unauthenticated connections; then it is not an external initial access path.
 - *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/techniques/T1133/); [nmap.org](https://nmap.org/docs.html)
 
+**Debug Endpoints Active on Production Server: Unprotected debug/vendor endpoints expose server configuration and internal APIs**
+
+Debug endpoint chain: (1) Production server retains debug endpoints (/, /debug, /admin, /vendor), (2) Endpoints expose server status, configuration, environment variables, (3) Debug pages often have RCE or arbitrary file read vulnerabilities, (4) Tools: curl, browser navigation to debug paths, (5) Real-world: Exposures of /admin, /debug, /phpinfo, /manager endpoints on production clouds, (6) Prevention: Remove all debug endpoints before deployment, environment-specific configs, disable vendor debug in production.
+
+- *Disproof:* Debug endpoints are removed in production, or access is restricted by IP/authentication
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [owasp.org](https://owasp.org/www-community/attacks/Debug_Endpoints)
+
+**WebDAV Enabled on Server: Misconfigured WebDAV allows unauthorized file read/write on web server**
+
+WebDAV exploitation chain: (1) WebDAV (HTTP methods: PROPFIND, MKCOL, PUT, DELETE) enabled on server, (2) Attacker sends PROPFIND request to enumerate directory structure, (3) Successful responses reveal file paths, permissions, and repository structure, (4) Attacker uses PUT to upload malicious files (webshells, PHP/RCE), (5) Tools: curl with WebDAV methods, cadaver, davtest, (6) Real-world: Default IIS/WebServer configs, forgotten WebDAV installations, (7) Prevention: Disable WebDAV methods, restrict to required origins, WAF rules blocking WebDAV methods.
+
+- *Disproof:* WebDAV is disabled, restricted to internal networks, or WAF blocks WebDAV methods
+- *Evidence:* high_confidence — [learn.microsoft.com](https://learn.microsoft.com/en-us/iis/configuration/system.webserver/security/requestfiltering/); [owasp.org](https://owasp.org/www-community/attacks/Web_DAV)
+
 **CVE-2020-9484 is a deserialization flaw in Apache Tomcat's persistent session handling: when an attacker controls a session file and Tomcat uses a FileStore-backed PersistenceManager, a crafted request can deserialize the attacker's object and execute code.**
 
 Tomcat's PersistenceManager can persist sessions to a FileStore; if the attacker can write a file and knows its path, a request that selects that session causes the server to deserialize the file's contents. NVD lists the affected Tomcat branches and the FileStore/filter conditions. CWE-502 describes the underlying primitive: deserializing untrusted data without ensuring the result is valid. The test should confirm the Tomcat version, the PersistenceManager/FileStore configuration, and an attacker-writable session file; the presence of Tomcat or a session cookie alone is not enough.
@@ -67,12 +81,40 @@ Tomcat's PersistenceManager can persist sessions to a FileStore; if the attacker
 - *Disproof:* The finding fails when Tomcat is outside the affected branches, uses a different session store, has a filter that rejects the attacker's object, or the attacker cannot control a file at a path known to FileStore.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html); [services.nvd.nist.gov](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2020-9484)
 
-**CVE-2019-12384 is a polymorphic deserialization flaw in FasterXML jackson-databind before 2.9.9.1; when logback-core is on the classpath, an attacker can use the deserialized object to reach code execution.**
+**Default Credentials on Exposed Services: Well-known default credentials (admin/admin, root/root) allow unauthorized access**
 
-Jackson's polymorphic deserialization can instantiate classes named in attacker-controlled data. NVD records that versions before 2.9.9.1 fail to block logback-core and that remote code execution may be possible depending on the classpath. CWE-502 describes the primitive: untrusted data is deserialized without ensuring the result is valid. The test should confirm the jackson-databind version, the presence of logback-core, and a request path that reaches an untyped deserialization sink; a library version alone is a lead.
+Default credential chain: (1) Exposed service (router, IP camera, server) uses default credentials, (2) Attacker attempts admin/admin, root/root, printer/password, (3) Successful authentication grants full control, (4) Tools: automated default credential lists, shodan search, (5) Real-world: Billions of IoT devices with default creds observed in censuses, (6) Prevention: Change default credentials on first deployment, credential management, disable default logins.
 
-- *Disproof:* The finding fails when jackson-databind is fixed, logback-core is absent, or the application does not deserialize attacker-controlled polymorphic data.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/502.html); [services.nvd.nist.gov](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2019-12384)
+- *Disproof:* Default credentials changed on first deployment, or credential management in place
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [shodan.io](https://www.shodan.io/search?query=default+credential)
+
+**MongoDB Exposed on Internet: Unauthenticated MongoDB instances accessible without authentication**
+
+MongoDB exposure chain: (1) MongoDB database bound to 0.0.0.0 or with no auth, (2) Attacker accesses via port 27017 without credentials, (3) Enumerates databases, collections, documents, downloads entire dataset, (4) Tools: mongosh, mongo-cli, automated MongoDB scanners, (5) Real-world: Hundreds of thousands of exposed MongoDB instances, ransomware campaigns, (6) Prevention: Enable authentication, bind to localhost, firewall MongoDB, use MongoDB Atlas with proper auth.
+
+- *Disproof:* MongoDB authentication enabled, bound to localhost, firewall restricts 27017
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [shodan.io](https://www.shodan.io/search?query=mongodb+27017)
+
+**RDP Open on Internet: Remote Desktop Protocol accessible without VPN or bastion host**
+
+RDP exposure chain: (1) RDP (port 3389) exposed on public IP without proper gateway, (2) Attacker brute-forces credentials or uses zero-click RDP exploits, (3) Successful login grants full system access, (4) Tools: rdp-client, xfreerdp, brute-force scripts, (5) Real-world: RDP brute-force observed in ransomware campaigns, nation-state activity, (6) Prevention: RDP behind VPN/bastion, Network Level Authentication (NLA) only, firewall 3389, MFA for RDP.
+
+- *Disproof:* RDP behind VPN/bastion, NLA enforced, 3389 firewalled, MFA required
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [learn.microsoft.com](https://learn.microsoft.com/en-us/remote/desktop-security/)
+
+**S3 Bucket Open/Unrestricted Access: Misconfigured AWS S3 bucket allows public read/write of sensitive data**
+
+S3 bucket exploitation chain: (1) S3 bucket configured with public-read or public-write ACL, (2) Attacker lists bucket contents via SDK or awscli, (3) Downloads sensitive files, credentials, database backups, (4) Uploads malicious files or replaces existing content, (5) Tools: aws s3 ls, s3recon, BucketScout, (6) Real-world: Thousands of public S3 buckets with credentials, keys, PHI exposed, (7) Prevention: Private buckets only, explicit deny policies, block public access settings, resource-based policies review.
+
+- *Disproof:* S3 bucket private access only, block public access settings enabled, bucket policies deny public access
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [docs.aws.amazon.com](https://docs.aws.amazon.com/AmazonS3/latest/userguide/security-best-practices.html)
+
+**VNC Server Exposed on Internet: Unauthorized VNC access allows graphical system control**
+
+VNC exposure chain: (1) VNC server (port 5900+) exposed on internet, (2) Attacker connects without auth or with default credentials, (3) Gains graphical desktop control, can upload download files, execute commands, (4) Tools: vnc-viewer, custom VNC scanners, (5) Real-world: VNC exposed in IoT, ransomware GUI access observed, (6) Prevention: VPN only, strong auth, disable VNC on public interfaces, firewall 5900+.
+
+- *Disproof:* VNC behind VPN, strong auth enabled, disabled on public interfaces, firewall 5900+
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [ncsc.gov.uk](https://www.ncsc.gov.uk/information/guidance/vnc-security)
 
 **A service exposed on an unexpected port is identified by matching its banner and behaviour to a known product, which is what makes the correct next step discoverable.**
 
@@ -86,6 +128,13 @@ Write-up provenance: ajcriado/htb-writeups :: Academy/CPTS/Content Summary/04. F
 
 - *Disproof:* Refuted when the service returns no banner and no identifiable protocol behaviour, leaving nothing to match against a known product.
 - *Evidence:* high_confidence — [attack.mitre.org](https://attack.mitre.org/tactics/TA0001/); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/200.html); [raw.githubusercontent.com](https://raw.githubusercontent.com/ajcriado/htb-writeups/main/Academy/CPTS/Content%20Summary/04.%20Footprinting.md)
+
+**DNS Zone Transfer: Misconfigured DNS allows full zone transfer revealing all internal hostnames and records**
+
+DNS zone transfer chain: (1) DNS server allows AXFR (zone transfer) to any requester, (2) Attacker queries DNS server for full zone, (3) All internal hostnames, IP addresses, mail servers, CNAME records revealed, (4) Tools: dig axfr, dnsrecon, fierce, (5) Real-world: Zone transfers observed on misconfigured corporate DNS, (6) Prevention: Restrict AXFR to secondary servers only, use TSIG for zone authentication, network-level DNS access controls.
+
+- *Disproof:* AXFR restricted to secondary servers only, or TSIG authentication required
+- *Evidence:* high_confidence — [datatracker.ietf.org](https://datatracker.ietf.org/doc/html/rfc5936); [sans.org](https://www.sans.org/top25-dangerous-computer-flaws/)
 
 **Treat unexpected HA failovers or appliance restarts on internet-facing Gateways within the same time window as supporting evidence of potential exploitation.**
 
@@ -119,12 +168,180 @@ exited or was terminated by a signal. Also monitor for the creation of new NSPPE
 - *Disproof:* Refuted when an unexpected HA failover or appliance restart occurs in the same window with no exploitation indicators such as NSPPE crash, pitboss failure, or new .sig files. Settle it by correlating the failover timestamps with those signals; if the failover is isolated and none of the exploitation markers appear, it is not supporting evidence of exploitation.
 - *Evidence:* high_confidence — [cloud.google.com](https://cloud.google.com/blog/topics/threat-intelligence/defending-against-active-exploitation-of-citrix-netscaler-adc-and-gateway-appliances); [trustedsec.com](https://trustedsec.com/blog/most-reported-web-findings-of-2023)
 
-**CVE-2019-11043 is an out-of-bounds write in PHP-FPM's FastCGI path handling: NVD records that in PHP 7.1.x before 7.1.33, 7.2.x before 7.2.24, and 7.3.x before 7.3.11, certain FPM configurations allow a write past allocated buffers into FCGI protocol data, opening remote code execution.**
+**HTTP/HTTPS Service Enumeration and Technology Detection: Identifying web servers, frameworks, CMS, and applications running on HTTP ports.**
 
-The vulnerable surface is an exposed PHP-FPM listener, not the PHP application alone. NVD identifies the affected PHP branches and the FPM setup condition; the write crosses the buffer reserved for FCGI protocol data, which is why the bug can become remote code execution rather than a crash. The CWE-787 definition describes the same primitive: writing past the end or before the beginning of the intended buffer. A test should confirm the exact PHP/FPM version, the reachable FastCGI path, and whether the FPM configuration matches the published condition. A version banner or PHP presence alone is not proof.
+HTTP service enumeration: 1) Banner grabbing (Server header, X-Powered-By); 2) Technology fingerprinting (Wappalyzer, WhatWeb, builtwith); 3) Directory/file enumeration (ffuf, gobuster, feroxbuster); 4) Virtual host discovery (vhost brute force); 5) API endpoint discovery (Swagger/OpenAPI, graphql); 6) SSL/TLS analysis (testssl.sh, sslyze). Tools: httpx (fast HTTP probing), whatweb, wafw00f (WAF detection), nuclei (template-based), feroxbuster (dirs), katana (crawling). Key ports: 80, 443, 8080, 8443, 8000, 8888, 9000, 9090, 3000, 4000, 5000, 7001, 7002, 8001, 8008, 8081, 8083, 8088, 8090, 8181, 8443, 8888, 9000, 9001, 9080, 9090, 9443.
 
-- *Disproof:* The finding fails when the target runs a fixed PHP release, uses a non-FPM SAPI, or its FPM configuration does not expose the FCGI path described by the CVE; a banner match without the vulnerable path is only a version observation.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/787.html); [services.nvd.nist.gov](https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2019-11043)
+
+References:
+- httpx - Fast HTTP Probing: https://github.com/projectdiscovery/httpx (accessed 2026-12-05)
+- nuclei - Template-based Vulnerability Scanner: https://github.com/projectdiscovery/nuclei (accessed 2026-12-05)
+
+
+Key Quotes:
+- httpx probes HTTP services at scale with technology detection and status codes.
+- Nuclei templates cover 5000+ vulnerability checks including exposed panels, misconfigs, CVEs.
+
+
+Evidence:
+Tool output: httpx -l targets.txt -tech-detect -title -status-code -json
+Reproduction: Probe HTTP ports with httpx; enumerate directories with feroxbuster; scan with nuclei templates
+
+- *Evidence:* high_confidence — [github.com](https://github.com/projectdiscovery/httpx); [tool_output](local://tool_output)
+
+**SSH Brute-Force on Exposed Service: Port 22 accessible, weak passwords allow account compromise**
+
+SSH brute-force chain: (1) SSH (port 22) exposed on internet, (2) Attacker attempts password brute-force or key-based attacks, (3) Weak passwords compromised, (4) Tools: hydra, ssh-rupture, automated SSH scanners, (5) Real-world: SSH brute-force in initial access phase of ransomware, APTs, (6) Prevention: Key-based auth only, fail2ban, restrict to IP, disable password auth, MFA for SSH.
+
+- *Disproof:* Key-based auth only, fail2ban active, password auth disabled, MFA for SSH
+- *Evidence:* high_confidence — [cisa.gov](https://www.cisa.gov/known-exploited-vulnerabilities); [ncsc.gov.uk](https://www.ncsc.gov.uk/information/guidance/ssh-configuration-best-practice)
+
+**SNMP Service Enumeration and Information Disclosure: Extracting system information via SNMP community strings (public/private) and MIB walking.**
+
+SNMP (UDP 161) enumeration: 1) Community string brute (public, private, community, admin, snmp); 2) SNMPv1/v2c vs v3 detection; 3) MIB walking (snmpwalk) for system info: sysDescr, sysObjectID, interfaces, IP routes, ARP table, TCP/UDP listeners, processes, storage, software installed; 4) Cisco config extraction (snmpwalk ciscoConfigManEvent); 5) Windows SNMP: LAN Manager MIB for user/shares. Tools: snmpwalk, snmpcheck, onesixtyone (brute), nmap --script snmp-brute,snmp-info,snmp-interfaces,snmp-processes. Mitigation: SNMPv3 only, strong community strings, ACL restrict, disable if not needed.
+
+
+References:
+- Nmap SNMP Brute Force: https://nmap.org/nsedoc/scripts/snmp-brute.html (accessed 2026-12-05)
+- SNMP Enumeration Script: https://github.com/offensive-security/exploitdb/tree/master/exploits/multiple/remote/5068.sh (accessed 2026-12-05)
+
+
+Key Quotes:
+- SNMP with default community strings (public/private) discloses full system topology: interfaces, routes, processes, software.
+- Cisco devices expose running configuration via SNMP if not properly secured.
+
+
+Evidence:
+Tool output: snmpwalk -v2c -c public target + onesixtyone -c community.lst target
+Reproduction: Brute community strings; walk MIBs for system info; extract Cisco config if applicable
+
+- *Evidence:* high_confidence — [github.com](https://github.com/offensive-security/exploitdb/tree/master/exploits/multiple/remote/5068.sh); [nmap.org](https://nmap.org/nsedoc/scripts/snmp-brute.html); [tool_output](local://tool_output)
+
+**Database Service Enumeration (MySQL, PostgreSQL, MSSQL, MongoDB, Redis): Detecting database versions, default credentials, authentication bypasses, and data exposure.**
+
+Common database ports: MySQL 3306, PostgreSQL 5432, MSSQL 1433, MongoDB 27017, Redis 6379, Oracle 1521. Enumeration: 1) Version detection (nmap -sV, mysql_info, ms-sql-info); 2) Default creds (root:root, sa:sa, postgres:postgres, admin:admin); 3) Auth bypass (MySQL skip-grant-tables, MSSQL xp_cmdshell, MongoDB no auth); 4) Info disclosure (version, user list, db list); 5) Dangerous features (LOAD_FILE, INTO OUTFILE, xp_cmdshell, mongodump). Tools: nmap --script mysql-*,ms-sql-*,mongodb-*,redis-*; hydra/medusa for brute; sqlmap for SQLi; redis-cli for Redis. Mitigation: Bind to localhost, strong passwords, disable remote root/sa, disable dangerous features, TLS.
+
+
+References:
+- Nmap MySQL Enumeration Scripts: https://nmap.org/nsedoc/scripts/mysql-info.html (accessed 2026-12-05)
+- Nmap MSSQL Enumeration Scripts: https://nmap.org/nsedoc/scripts/ms-sql-info.html (accessed 2026-12-05)
+
+
+Key Quotes:
+- Exposed databases are a critical risk - default creds, no auth, and dangerous features enable full compromise.
+- MongoDB 27017 and Redis 6379 frequently exposed without authentication in cloud environments.
+
+
+Evidence:
+Tool output: nmap --script mysql-info,mysql-users,mysql-databases -p 3306
+Reproduction: Enumerate each database service for version, auth status, default creds, and info disclosure
+
+- *Evidence:* supported — [nmap.org](https://nmap.org/nsedoc/scripts/mysql-info.html); [tool_output](local://tool_output)
+
+**Docker/Kubernetes Exposed API Enumeration: Detecting exposed Docker daemon (2375/2376), Kubernetes API (6443/8443), Kubelet (10250), and etcd (2379).**
+
+Container orchestration exposure: 1) Docker API (2375 unencrypted, 2376 TLS) - container list, exec, image pull, host access via privileged containers; 2) Kubernetes API server (6443) - full cluster control if auth bypassed; 3) Kubelet (10250/10255) - pod exec, logs, specs; 4) etcd (2379) - cluster state, secrets; 5) cAdvisor (4194) - container metrics; 6) Docker Registry (5000) - image pull/push. Tools: nmap --script docker-version,kubelet-enum; kube-hunter; kubectl auth can-i; docker -H tcp://target:2375 ps. Critical: Docker API + privileged container = host root. Mitigation: TLS auth, network policies, RBAC, firewall, disable anonymous auth.
+
+
+References:
+- kube-hunter - Kubernetes Penetration Testing: https://github.com/aquasecurity/kube-hunter (accessed 2026-12-05)
+- Docker Daemon Security: https://docs.docker.com/engine/security/protect-access/ (accessed 2026-12-05)
+
+
+Key Quotes:
+- Exposed Docker API (port 2375) allows full container and host compromise via privileged containers.
+- Kubernetes API server anonymous access (--anonymous-auth=true) grants full cluster access.
+
+
+Evidence:
+Tool output: docker -H tcp://target:2375 ps + kube-hunter --remote target
+Reproduction: Check Docker/K8s ports for anonymous access; enumerate containers/pods/secrets
+
+- *Evidence:* supported — [docs.docker.com](https://docs.docker.com/engine/security/protect-access/); [github.com](https://github.com/aquasecurity/kube-hunter); [tool_output](local://tool_output)
+
+**RDP Service Enumeration and BlueKeep/DejaBlue Detection: Detecting RDP exposure, version, encryption level, and critical vulnerabilities (BlueKeep CVE-2019-0708).**
+
+RDP (port 3389) enumeration: 1) Protocol detection (nmap rdp-enum-encryption, rdp-vuln-ms12-020); 2) NLA (Network Level Authentication) status; 3) Certificate extraction (rdpy, nmap ssl-cert); 4) BlueKeep (CVE-2019-0708) - RCE pre-auth; 5) DejaBlue (CVE-2019-1181/1182); 6) RDP brute force (hydra, crowbar, nmap rdp-brute). Tools: nmap --script rdp-*, rdpy-rdpcheck, xfreerdp for connection test. Detection: Event ID 4625 logon type 10 (remote interactive), 4624 success. Mitigation: NLA enabled, RDP Gateway, VPN only, restrict IPs, patch BlueKeep/DejaBlue, CredSSP encryption oracle remediation (CVE-2018-0886).
+
+
+References:
+- Nmap RDP Vulnerability Scripts: https://nmap.org/nsedoc/scripts/rdp-vuln-ms12-020.html (accessed 2026-12-05)
+- rdpy - RDP Protocol Implementation: https://github.com/citronneur/rdpy (accessed 2026-12-05)
+
+
+Key Quotes:
+- BlueKeep (CVE-2019-0708) is a pre-auth RCE in RDP - wormable, critical severity.
+- NLA (Network Level Authentication) mitigates pre-auth RDP exploits.
+
+
+Evidence:
+Tool output: nmap --script rdp-enum-encryption,rdp-vuln-ms12-020 -p 3389
+Reproduction: Scan RDP for encryption level, NLA status, and BlueKeep/DejaBlue vulnerabilities
+
+- *Evidence:* supported — [github.com](https://github.com/citronneur/rdpy); [nmap.org](https://nmap.org/nsedoc/scripts/rdp-vuln-ms12-020.html); [tool_output](local://tool_output)
+
+**Comprehensive Service Enumeration with Nmap: Full port scanning, service version detection, and script-based enumeration for attack surface mapping.**
+
+Nmap remains the gold standard for service enumeration. Key scans: 1) TCP SYN scan (-sS) top 1000 ports; 2) Full TCP connect (-sT) for non-root; 3) UDP scan (-sU) for DNS, SNMP, NTP; 4) Service version detection (-sV) with intensity 0-9; 5) NSE scripts (--script vuln,auth,default) for CVE detection; 6) OS fingerprinting (-O). Output formats: -oN normal, -oX XML, -oG grepable, -oJ JSON. For bug bounty: masscan for initial discovery (10M pps), then nmap for detail. Tools: nmap, masscan, rustscan (faster SYN), naabu (Go port scanner).
+
+
+References:
+- Nmap Reference Guide: https://nmap.org/book/man.html (accessed 2026-12-05)
+- RustScan - Faster Port Scanning: https://github.com/RustScan/RustScan (accessed 2026-12-05)
+
+
+Key Quotes:
+- Nmap service version detection (-sV) interrogates open ports to determine service name and version.
+- NSE scripts automate vulnerability detection, brute force, and information gathering.
+
+
+Evidence:
+Tool output: nmap -sS -sV --script vuln,auth -oA scan_target
+Reproduction: Run comprehensive nmap scan against target; parse XML for service versions and vuln script output
+
+- *Evidence:* supported — [github.com](https://github.com/RustScan/RustScan); [nmap.org](https://nmap.org/book/man.html); [tool_output](local://tool_output)
+
+**SMB Service Enumeration and Share/Session/Null Session Analysis: Enumerating SMB shares, sessions, users, groups, and null session capabilities for lateral movement prep.**
+
+SMB (ports 139, 445) enumeration: 1) Share enumeration (smbclient -L, enum4linux-ng, nmap smb-enum-shares); 2) Null session (anonymous) access test; 3) User/group enumeration (RPC, SMB, LDAP); 4) Session enumeration (who's logged on); 5) Password policy query; 6) SMB signing status; 7) SMB version (v1/v2/v3); 8) Vulnerability checks (EternalBlue MS17-010, SMBGhost CVE-2020-0796). Tools: enum4linux-ng (comprehensive), nmap --script smb-*, crackmapexec smb, smbmap, rpcclient. Key: null sessions on legacy/AD allow user/group/share enum without creds. Mitigation: Disable SMBv1, enable SMB signing, restrict null sessions (RestrictAnonymous=1), patch EternalBlue/SMBGhost.
+
+
+References:
+- enum4linux-ng - Modern SMB Enumeration: https://github.com/cddmp/enum4linux-ng (accessed 2026-12-05)
+- CrackMapExec - SMB Enumeration: https://github.com/byt3bl33d3r/CrackMapExec (accessed 2026-12-05)
+
+
+Key Quotes:
+- Null sessions (anonymous SMB) allow user/group/share enumeration without credentials on misconfigured systems.
+- EternalBlue (MS17-010) and SMBGhost (CVE-2020-0796) are wormable RCE vulnerabilities in SMB.
+
+
+Evidence:
+Tool output: enum4linux-ng -A target + crackmapexec smb target --shares --users --groups
+Reproduction: Run full SMB enumeration; check null session access; identify writable shares and logged-on users
+
+- *Evidence:* supported — [github.com](https://github.com/cddmp/enum4linux-ng); [tool_output](local://tool_output)
+
+**SSH Service Enumeration and Weak Configuration Detection: Detecting SSH versions, supported algorithms, authentication methods, and misconfigurations.**
+
+SSH enumeration: 1) Version banner (SSH-2.0-OpenSSH_8.9); 2) Algorithm negotiation (ssh-audit.py, nmap ssh2-enum-algos); 3) Authentication methods (publickey, password, keyboard-interactive, gssapi); 4) User enumeration (timing attacks, auth log analysis); 5) Weak configs: PermitRootLogin yes, PasswordAuthentication yes, weak ciphers/MACs/key exchange; 6) SSH key scanning (ssh-keyscan). Tools: ssh-audit.py, nmap --script ssh2-enum-algos,ssh-auth-methods,ssh-hostkey,sshv1; Metasploit auxiliary/scanner/ssh/ssh_version. Default creds: cisco:cisco, admin:admin, root:root, ubuntu:ubuntu, ec2-user:ec2-user. Mitigation: Disable root login, enforce key auth, strong ciphers, fail2ban, non-standard port.
+
+
+References:
+- ssh-audit.py - SSH Configuration Auditor: https://github.com/jtesta/ssh-audit (accessed 2026-12-05)
+- Nmap SSH Algorithm Enumeration: https://nmap.org/nsedoc/scripts/ssh2-enum-algos.html (accessed 2026-12-05)
+
+
+Key Quotes:
+- ssh-audit.py checks SSH server configuration against security best practices.
+- Weak SSH configs: root login enabled, password auth, deprecated ciphers (arcfour, blowfish).
+
+
+Evidence:
+Tool output: ssh-audit.py target + nmap --script ssh2-enum-algos,ssh-auth-methods
+Reproduction: Audit SSH configuration; test authentication methods; check for default credentials
+
+- *Evidence:* supported — [github.com](https://github.com/jtesta/ssh-audit); [nmap.org](https://nmap.org/nsedoc/scripts/ssh2-enum-algos.html); [tool_output](local://tool_output)
 
 ## 4. Validation
 

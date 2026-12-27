@@ -1,5 +1,10 @@
 ---
-name: host_header-hunting
+id: "host_header-hunting"
+name: "Host Header Injection"
+class_id: "host_header"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting Host Header Injection in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `web` · CWE 644 · OWASP A05:2021
-> evidence: 37 items, 37 supported, 11 FP rules, 1 chains
+> evidence: 36 items, 35 supported, 11 FP rules, 2 chains
 > maturity: **mature**
 
 The server builds a security-relevant URL or decision from a caller-controlled Host header.
@@ -40,15 +45,9 @@ The server builds a security-relevant URL or decision from a caller-controlled H
 - More specifically, if a web application uses the host header for authorization checks or to construct absolute links, an attacker may be able to manipulate the host header to bypass these checks or force the construction of malicious links.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the application validates the Host header against an allowlist and uses only validated values for authorization checks and absolute link construction. Settle it by sending requests with a forged Host header and checking whether authorization is bypassed or malicious links are generated; if the forged host is rejected or ignored, the manipulation does not succeed.
   - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://www.proofpoint.com/us/blog/threat-insight/access-granted-phishing-device-code-authorization-account-takeover> · <https://portswigger.net/web-security/host-header/exploiting/password-reset-poisoning>
-- On any AEM instance the /api.json path is worth poisoning with Host, X-Forwarded-Server and X-Forwarded-Host (or a localhost Host value) to see whether an attacker-controlled host value ends up in a cached response.  _(merged 1 duplicate row(s))_
-  - **Disproof:** None of those headers is reflected into the response body or stored in a cache entry, and cache keys vary so no poisoned value is ever served to another user.
-  - Sources: <https://www.rfc-editor.org/rfc/rfc9110.html> · <https://portswigger.net/web-security/host-header/exploiting> · <https://kathan19.gitbook.io/howtohunt/host-header-attack/host-header.md>
 - Self-hosted Next.js 13.4–14.1.0 Server Actions that `redirect('/relative')` built an internal fetch URL from the attacker-controlled `Host` header (`new URL(proto://host+redirect)`), letting an unauthenticated attacker make server-originated requests to any reachable destination (internal microservices, `169.254.169.254` IMDS) and read the full HTTP response (HEAD→GET via `text/x-component`). Fixed 14.1.1 via `__NEXT_PRIVATE_ORIGIN`. DIGEST covers reset-link/cache poisoning but not SSR self-fetch SSRF.  _(merged 1 duplicate row(s))_
   - **Disproof:** ** On a patched Next.js (≥14.1.1) or with `__NEXT_PRIVATE_ORIGIN` set, submit a Server Action with a spoofed `Host: <attacker/internal>`. If no server-originated request to that host is observed (no HEAD/GET in OAST logs) and the response is the normal redirect, the SSRF does not reproduce.
   - Sources: <https://nvd.nist.gov/vuln/detail/cve-2024-34351> · <https://github.com/Jinlei-Chen-UWO/cve-2024-34351-demo> · <https://www.slcyber.io/research/advisory-next-js-ssrf-cve-2024-34351>
-- The Vault server sends the pre-signed requests to the STS host and extracts the AWS IAM information out of the result.  _(merged 1 duplicate row(s))_
-  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The Vault server sends the pre-signed requests to the STS host and extracts the ”) does not occur under a test that isolates that control.
-  - Sources: <https://www.rfc-editor.org/rfc/rfc9110.html> · <https://googleprojectzero.blogspot.com/2020/10/enter-the-vault-auth-issues-hashicorp-vault.html>
 - The smuggled request in the example above would be sent to the correct origin IP address per customer configuration, but some origin servers would respond to the rewritten attacker Host header with a 301 redirect.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the origin server ignores the rewritten Host header and returns the original site without a 301 to the attacker hostname. Settle it by replaying the smuggled request and observing the Location header; if the 301 to attacker.example.com does not appear and the follow-up request does not reach the malicious origin, the secondary effect does not occur.
   - Sources: <https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora> · <https://www.php.net/manual/en/function.header.php>
@@ -192,5 +191,100 @@ The server builds a security-relevant URL or decision from a caller-controlled H
 ---
 Full class document: `skills/web/host_header/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id host_header`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **Host Header Injection** (class `host_header`, surface `web`, CWE 644, OWASP A05:2021). Scope: detect and validate this weakness class against in-scope targets only. 36 curated items (35 supported), 11 false-positive rules, 2 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+Engage when recon surfaces the entry points listed under Recon signals, or when a target's behaviour matches a technique below. Do not start without the prerequisites.
+
+
+## Prerequisites & Inputs
+
+- Host-header injection requires the application to derive an absolute URL, link, or cache key from the request Host field, which may differ from the connection's host or port.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If the application never reflects the Host value into any response body, header or outbound link, a forged Host produces no observable difference and the prerequisite fails.
+  - Sources: <https://httpwg.org/specs/rfc9110.html> · <https://snyk.io/blog/how-to-avoid-web-cache-poisoning-attacks/>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- Let’s take a look. sts:GetCallerIdentity Vault’s aws auth method supports two different authentication mechanisms internally: iam and ec2 .  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Let’s take a look. sts:GetCallerIdentity Vault’s aws auth method supports two di”) does not occur under a test that isolates that control.
+  - Sources: <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations> · <https://googleprojectzero.blogspot.com/2020/10/enter-the-vault-auth-issues-hashicorp-vault.html>
+- Middleware that resolves `req.hostname` (Express `trust proxy` → `X-Forwarded-Host` → `req.hostname`) to a tenant and selects that tenant's DB connection (`tenantRepo.findByDomain` → `dbPool.getConnection(tenant.databaseConfig)`) lets a forged Host/X-Forwarded-Host select another tenant's context, crossing tenant isolation without any reset-link or cache step. DIGEST covers vhost *routing* to a backend but not tenant→DB selection as the sink.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** Send identical requests with forged Host/X-Forwarded-Host for another tenant. If the response is the baseline tenant's data (or 400/404) and no cross-tenant data/DB context is selected, tenant poisoning does not reproduce.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc9110.html> · <https://portswigger.net/web-security/host-header/exploiting> · <https://unk9vvn.gitbook.io/penetration-testing/web/input-validation/host-header-injection>
+- More specifically, if a web application uses the host header for authorization checks or to construct absolute links, an attacker may be able to manipulate the host header to bypass these checks or force the construction of malicious links.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the application validates the Host header against an allowlist and uses only validated values for authorization checks and absolute link construction. Settle it by sending requests with a forged Host header and checking whether authorization is bypassed or malicious links are generated; if the forged host is rejected or ignored, the manipulation does not succeed.
+  - Sources: <https://cwe.mitre.org/data/definitions/287.html> · <https://www.proofpoint.com/us/blog/threat-insight/access-granted-phishing-device-code-authorization-account-takeover> · <https://portswigger.net/web-security/host-header/exploiting/password-reset-poisoning>
+- Self-hosted Next.js 13.4–14.1.0 Server Actions that `redirect('/relative')` built an internal fetch URL from the attacker-controlled `Host` header (`new URL(proto://host+redirect)`), letting an unauthenticated attacker make server-originated requests to any reachable destination (internal microservices, `169.254.169.254` IMDS) and read the full HTTP response (HEAD→GET via `text/x-component`). Fixed 14.1.1 via `__NEXT_PRIVATE_ORIGIN`. DIGEST covers reset-link/cache poisoning but not SSR self-fetch SSRF.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** On a patched Next.js (≥14.1.1) or with `__NEXT_PRIVATE_ORIGIN` set, submit a Server Action with a spoofed `Host: <attacker/internal>`. If no server-originated request to that host is observed (no HEAD/GET in OAST logs) and the response is the normal redirect, the SSRF does not reproduce.
+  - Sources: <https://nvd.nist.gov/vuln/detail/cve-2024-34351> · <https://github.com/Jinlei-Chen-UWO/cve-2024-34351-demo> · <https://www.slcyber.io/research/advisory-next-js-ssrf-cve-2024-34351>
+- The smuggled request in the example above would be sent to the correct origin IP address per customer configuration, but some origin servers would respond to the rewritten attacker Host header with a 301 redirect.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the origin server ignores the rewritten Host header and returns the original site without a 301 to the attacker hostname. Settle it by replaying the smuggled request and observing the Location header; if the 301 to attacker.example.com does not appear and the follow-up request does not reach the malicious origin, the secondary effect does not occur.
+  - Sources: <https://blog.cloudflare.com/resolving-a-request-smuggling-vulnerability-in-pingora> · <https://www.php.net/manual/en/function.header.php>
+- WAF reads first/only header value or misses LF-continuation lines (`X-Query: Value\n\t' or '1'='1' --`) while Node/Express backend reads last value or attributes the continuation to the header, so a payload the WAF sees as benign is consumed by the backend in a Host-derived sink (absolute URL, cache key, authz). Systematic WAFFLED (Mar 2025) cataloguing across frameworks. Distinct from DIGEST's X-Forwarded-Host *override* bypass.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** Send duplicate-Host, whitespace-before-colon, tab-folding and LF-continuation variants. If WAF and backend agree on the effective Host (differential response identical to baseline, no attacker value in generated URL/cache/Location), the discrepancy does not reproduce.
+  - Sources: <https://github.com/h0tak88r/Sec-88/blob/main/methodologies-checklists/web-services-based-checklist.md> · <https://ar5iv.labs.arxiv.org/html/2503.10846>
+- When a front-end injects X-Forwarded-Host to preserve the original host through a load balancer, an attacker can inject the payload through that header and bypass validation applied to Host, because the framework resolves the override header instead of the validated one.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is wrong, and the override header is inert, if the response is byte-identical to the clean baseline with the override present, meaning the framework ignored it; the only change is in a header or body region no browser or downstream consumer uses to make a security decision; or the deployment genuinely terminates at a proxy that strips every override header before the framework sees it, which must be shown by observing that the attacker value never reaches any application-controlled output. Validate by diffing, not by the presence of the header in the request.
+  - Sources: <https://academy.hackthebox.com/course/preview/abusing-http-misconfigurations> · <https://portswigger.net/web-security/host-header/exploiting>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+Capture request/response pairs, payloads, timestamps and response hashes for every probe. Store them as evidence rows linked to the finding; an unrecorded observation is not evidence.
+
+
+## Validation & False-Positive Rejection
+
+- The convincing host-header validation is a request/response pair where a reset or confirmation email is requested while sending a foreign Host, and the response body contains an absolute link or token-bearing URL pointing at the attacker's domain rather than the legitimate one.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If the emitted URL always uses a server-side configured canonical domain regardless of the Host sent, the pair fails and the injection does not exist; if the endpoint is unauthenticated but the URL is still server-derived, this is not host-header injection at all.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc9110.html> · <https://portswigger.net/web-security/host-header> · <https://httpd.apache.org/docs/2.4/mod/core.html>
+- Virtual hosting that dispatches a request to the target virtual host based on the Host header value is proven when different Host values serve different virtual hosts while the same path on each host returns distinct content.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when different Host values with the same path return identical content, so the header does not select a virtual host. The distinguishing check is the content for the second Host versus the baseline first Host.
+  - Sources: <https://owasp.github.io/www-project-web-security-testing-guide/v41/4-Web_Application_Security_Testing/07-Input_Validation_Testing/17-Testing_for_Host_Header_Injection> · <https://portswigger.net/web-security/host-header>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **A 200 response to a request with a forged Host header proves host header injection** — killed by: both responses were identical and contained no forged host in any link or redirect, so the application ignored the Host value for content generation
+- **A redirect to the forged host proves cache poisoning via the Host header** — killed by: the anonymous request received its own normal response and the forged host appeared nowhere in it, so no poisoned entry was cached
+- **A 404 for an unknown Host proves the application trusts the Host header** — killed by: both returned the same generic 404 with no host value reflected, so the 404 came from routing and not from host-based content generation
+- **A password-reset email containing the forged host proves the reset flow is poisonable** — killed by: both emails contained the canonical application host and neither contained the forged value, so the reset flow used a configured base URL not the request Host
+- **An attacker-controlled hostname appearing inside an absolute URL in a response body is not an open redirect, because the user must still act on a link whose destination is chosen by the application; the class is open redirect only when the server itself issues a 3xx whose Location the attacker controls.** — killed by: It IS an open redirect when a request parameter or header is reflected into the Location header of a 302 or 301 and the browser follows it off-site; it is not when the host appears only in body content the client renders as text, in which case the correct finding is host-header injection or content injection rather than redirection.
+- **A Host header whose value length exactly equals the server's configured maximum produces a one-byte NULL overwrite in the server's own parser, which is a length-check defect and not host-header routing or cache steering.** — killed by: Changing only the Host header to another valid hostname changes the response body, an absolute URL, or the cache entry served, which shows the field is being consumed for routing or keying rather than only for length validation.
+- **A Host or X-Forwarded-Host value reflected unencoded into the response markup, with no shared cache in front of the page, is not a finding on its own: no attacker can force a victim's browser to send an incorrect host in a useful manner.** — killed by: The rule is wrong, and there is a real finding, if: a shared cache serves the poisoned response to a second, different session (then it is cache poisoning, and cache_deception.technique.unkeyed_reflection_below_a_dynamic_segment_becomes_a_shared_key is the right class); or the reflected value is consumed server-side, changing an authz decision, a Location header, or a generated absolute URL even in a single-request replay; or the reflection reaches an HTTP response header that the browser treats as navigable (Location, Link, Refresh). Same-request reflection into HTML markup alone never qualifies.
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: 644
+- OWASP: A05:2021
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

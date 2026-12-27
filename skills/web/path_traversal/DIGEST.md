@@ -2,7 +2,7 @@
 # Path Traversal / File Inclusion
 
 > surface: `web` · CWE: CWE-22 · OWASP: A01:2021
-> maturity: **mature** — 68 items, 68 supported, 8 FP rules, 1 chains
+> maturity: **mature** — 68 items, 67 supported, 8 FP rules, 1 chains
 
 A filename or path built from user input escapes its intended directory.
 
@@ -40,9 +40,6 @@ A filename or path built from user input escapes its intended directory.
 - **The in-flight request body is reachable through the process file-descriptor table, so once /proc walking yields fd paths, feeding those paths straight into the LFI parameter includes the buffered request bytes directly.**  
   `high_confidence` · score 0.853 · disproved by: Refuted if the discovered fd paths return empty or non-executable content through the sink, or return whatever file the descriptor points at rather than the buffered request body.
   sources: <https://httpwg.org/specs/rfc9110.html> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/file-inclusion/lfi2rce-via-nginx-temp-files.md>
-- **Stackfield (CVE-2026-28373) derives output locations during decryption of an organisation data export from attacker-controlled `filePath`/`fileGuid` values without validation, letting a low-privileged attacker write arbitrary files outside the export directory and reach RCE — traversal via archive/export metadata, not a URL filename parameter.**  
-  `high_confidence` · score 0.836 · disproved by: ** If a crafted export with traversing `filePath`/`fileGuid` values writes only inside the export directory (or is rejected) on a patched build, the metadata fields are validated/contained and the traversal does not exist.
-  sources: <https://cwe.mitre.org/data/definitions/22.html> · <https://portswigger.net/web-security/path-traversal> · <https://www.rcesecurity.com/categories/exploit/>
 - **A directory listing from a traversal probe is only a map, not a result - the real file surface is reached by pushing the discovered folder name through the LFI sink and seeing whether it resolves to server-side files.**  
   `high_confidence` · score 0.8355 · disproved by: Refuted if the discovered folder name through the LFI sink errors out while other known local files resolve fine, or if the listing is a static client-side index that does not correspond to any server-side path.
   sources: <https://docs.djangoproject.com/en/5.0/howto/static-files/> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/file-inclusion/README.md>

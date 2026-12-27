@@ -1,6 +1,6 @@
 # Methodology — Kerberos Authentication Weaknesses
 
-> Derived from 28 verified items. Regenerate with `python -m wks.methodgen --class ad_kerberos --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 29 verified items. Regenerate with `python -m wks.methodgen --class ad_kerberos --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Kerberos issues tickets that can be requested offline and cracked, or forged outright when the relevant key material is reachable.
 
@@ -126,6 +126,27 @@ Thursday, October 27, 2022
 
 - *Disproof:* Refuted when the KDC negotiates AES instead of RC4 and rejects the downgraded encryption type, or when network capture shows the AS-REQ/REP exchange completes with AES keys only. Settle it by capturing Kerberos traffic and checking the encryption types on the TKT; if no RC4 downgrade occurs and authentication as another user fails despite interposition, the RC4 issue is not present.
 - *Evidence:* high_confidence — [googleprojectzero.blogspot.com](https://googleprojectzero.blogspot.com/2022/10/); [nccgroup.com](https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-combating-kerberoasting-in-active-directory/)
+
+**Pass-the-Ticket (PtT) - Kerberos Ticket Reuse: Injecting stolen Kerberos TGT/TGS tickets into current session for authentication as another user.**
+
+PtT extracts Kerberos tickets (TGT for user, TGS for service) from LSASS memory and injects them into current logon session. Tools: Mimikatz sekurlsa::tickets /export, Rubeus dump /ptt, Kekeo tgt::ask / ptt. Silver Ticket (forged TGS) targets specific service with service account hash. Golden Ticket (forged TGT) targets domain with KRBTGT hash. Detection: Event ID 4624 logon type 9, 4672 special privileges, PAC validation failures. Mitigation: Protected Users, Credential Guard, KRBTGT rotation, PAC validation.
+
+
+References:
+- Rubeus - Ticket Operations: https://github.com/GhostPack/Rubeus (accessed 2026-12-05)
+- AD Security - Golden/Silver Tickets: https://adsecurity.org/?p=1640 (accessed 2026-12-05)
+
+
+Key Quotes:
+- Pass-the-Ticket injects stolen Kerberos tickets into the current session for authentication.
+- Silver Tickets target specific services; Golden Tickets forge domain-wide TGTs using KRBTGT hash.
+
+
+Evidence:
+Tool output: Rubeus dump /ptt + Mimikatz sekurlsa::tickets
+Reproduction: Extract tickets from LSASS, inject with Rubeus ptt, verify access to target service
+
+- *Evidence:* high_confidence — [adsecurity.org](https://adsecurity.org/?p=1640); [github.com](https://github.com/GhostPack/Rubeus); [tool_output](local://tool_output)
 
 ## Validation
 

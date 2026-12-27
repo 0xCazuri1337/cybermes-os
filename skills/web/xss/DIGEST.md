@@ -2,7 +2,7 @@
 # Cross-Site Scripting
 
 > surface: `client` · CWE: CWE-79 · OWASP: A03:2021
-> maturity: **mature** — 105 items, 105 supported, 28 FP rules, 1 chains
+> maturity: **mature** — 102 items, 102 supported, 28 FP rules, 1 chains
 
 Attacker-controlled data reaches a script execution context in another user's browser without neutralisation.
 
@@ -16,9 +16,6 @@ Attacker-controlled data reaches a script execution context in another user's br
 - **Stored XSS requires the payload to persist in a server-side store and later render in another user's response, so proof needs two distinct steps.**  
   `high_confidence` · score 0.861 · disproved by: The payload executes only in the submitting user's own session and never renders for any other user or role.
   sources: <https://cwe.mitre.org/data/definitions/79.html> · <https://portswigger.net/web-security/cross-site-scripting/stored>
-- **A message listener that never checks the origin of incoming messages turns cross-origin postMessage data into a cross-site scripting vector, because any hostile page can then drive the handler.**  
-  `high_confidence` · score 0.83 · disproved by: A handler that rejects messages whose origin is not the expected one, and never writes the received data into a scriptable sink, is not reachable cross-origin.
-  sources: <https://owasp.org/www-community/attacks/xss/> · <https://portswigger.net/web-security/cross-site-scripting/content-security-policy> · <https://developer.mozilla.org/en-US/docs/Web/API/Window/postMessage> · <https://kathan19.gitbook.io/howtohunt/xss/post_message_xss.md>
 - **Service-worker XSS is only reachable when two prerequisites line up: a place to serve attacker JavaScript from the target origin, either a file upload or a JSONP endpoint whose output can be filled with arbitrary JS, plus an XSS that can load and register that script as the worker.**  
   `high_confidence` · score 0.8255 · disproved by: Registering and controlling a worker script on the origin with neither arbitrary-JS hosting nor a JSONP endpoint that can be made to emit arbitrary JS refutes these as the required prerequisites.
   sources: <https://portswigger.net/web-security/cross-site-scripting/dom-based> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/xss-cross-site-scripting/abusing-service-workers.md>
@@ -112,9 +109,6 @@ Attacker-controlled data reaches a script execution context in another user's br
 - **Input validation will not always prevent XSS, especially if you are required to support free-form text fields that could contain arbitrary characters.**  
   `high_confidence` · score 0.8215 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Input validation will not always prevent XSS, especially if you are required to ”) does not occur under a test that isolates that control.
   sources: <https://cwe.mitre.org/data/definitions/79.html> · <https://owasp.org/www-community/attacks/xss/> · <https://portswigger.net/web-security/cross-site-scripting> · <https://portswigger.net/web-security/cross-site-scripting/contexts> · <https://portswigger.net/web-security/cross-site-scripting/cheat-sheet>
-- **The DOM sink to hunt for is a message handler that assigns the received event data straight into innerHTML, which makes the injected markup execute in the receiving page's origin.**  
-  `high_confidence` · score 0.814 · disproved by: If the same handler writes the message through a text-only assignment, or the written content does not execute script or event handlers, the sink is not exploitable.
-  sources: <https://owasp.org/www-community/attacks/xss/> · <https://portswigger.net/web-security/cross-site-scripting/content-security-policy> · <https://kathan19.gitbook.io/howtohunt/xss/post_message_xss.md>
 - **Sanitizer output that parses as safe in the sanitizer's DOM becomes executable when re-parsed by the browser on `innerHTML` assignment. Four DOMPurify ≤3.1.2 bypasses disclosed 2024 (nesting-depth flattening CVE-2024-47875, template-regex CVE-2025-26791, triple-parse `<form>/<table>` in Mermaid, second-order DOM clobbering of `__depth`) mean a payload that is inert in sanitizer logs executes as DOM XSS. DIGEST covers generic sanitizer-bypass and DOM clobbering→textContent, but not serialization-mutation/coercion where the *sanitizer itself* creates the payload.**  
   `high_confidence` · score 0.8085 · disproved by: ** On a patched DOMPurify ≥3.1.3/3.2.4 build, take the exact 2024 PoC payloads, sanitize, assign via `innerHTML`, and diff sanitizer-expected tree vs browser DOM. If no new event-handler/`javascript:`/`data:` node appears and no callback fires across all four PoCs, mXSS does not reproduce on this version.
   sources: <https://github.com/dmbs335/the-map/blob/main/05-client-side/mutation-xss.md> · <https://breachvex.com/learn/xss-mutation> · <https://chs.us/guides/xss/>
@@ -295,9 +289,6 @@ Attacker-controlled data reaches a script execution context in another user's br
 - **The same reflected XSS has materially higher impact on a page behind login than on an unauthenticated page, because the victim's session grants privileged in-origin actions.**  
   `high_confidence` · score 0.8335 · disproved by: The vulnerable endpoint is reachable and exploitable only while unauthenticated, and no authenticated page on the same origin reflects the same parameter.
   sources: <https://owasp.org/www-community/attacks/xss/> · <https://portswigger.net/web-security/cross-site-scripting>
-- **HTML injection in an unprivileged page is routinely rated low to medium, but injecting a link element pointing at an attacker-controlled domain escalates it into a redirect to a spoofed page that harvests credentials, or a bridge to a previously found cross-site scripting page to take cookies.**  
-  `high_confidence` · score 0.814 · disproved by: If the injected markup is escaped or sanitized so neither a link element nor a redirect renders, the escalation path never materialises and the finding stays at HTML injection severity.
-  sources: <https://owasp.org/www-community/attacks/xss/> · <https://portswigger.net/web-security/cross-site-scripting/contexts> · <https://kathan19.gitbook.io/howtohunt/html-injection/html_injection_on_password_reset_page.md>
 - **Where the template is evaluated decides the ceiling of the finding: a client-side injection buys arbitrary JavaScript in the victim's browser, not code execution on the remote server, so the two must not be reported with the same severity.**  
   `high_confidence` · score 0.808 · disproved by: A client-side template injection that yields code execution on the remote server, or that produces no JavaScript execution in the victim's browser at all, refutes this impact boundary.
   sources: <https://snyk.io/blog/thymeleaf-injection/> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/client-side-template-injection-csti.md>

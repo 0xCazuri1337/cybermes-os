@@ -1,6 +1,6 @@
 # Methodology — Mass Assignment / Excessive Data Exposure
 
-> Derived from 25 verified items. Regenerate with `python -m wks.methodgen --class mass_assign --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 22 verified items. Regenerate with `python -m wks.methodgen --class mass_assign --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The server binds client-supplied fields straight onto a model, so a client can set properties the UI never exposes — including privilege fields.
 

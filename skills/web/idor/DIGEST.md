@@ -2,7 +2,7 @@
 # IDOR / BOLA (Object-Level Authorization)
 
 > surface: `api` · CWE: CWE-639 · OWASP: API1:2023
-> maturity: **mature** — 37 items, 37 supported, 5 FP rules, 2 chains
+> maturity: **mature** — 35 items, 34 supported, 5 FP rules, 2 chains
 
 A server fails to verify that the authenticated caller is entitled to the specific object identified by the request, so one user reaches another's data.
 
@@ -40,12 +40,6 @@ A server fails to verify that the authenticated caller is entitled to the specif
 - **The core test is substituting the object identifier in every carrier of the same request - path, query, body, and header - with no other change.**  
   `high_confidence` · score 0.924 · disproved by: Every carrier version of the request returns 403/404 or a B-owned payload identical in length and content to the baseline denial.
   sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://portswigger.net/web-security/access-control/idor>
-- **The IDOR test is to modify the value of the parameter that points directly at an object and observe whether authorization is still enforced for the newly referenced object.**  
-  `high_confidence` · score 0.8815 · disproved by: Requesting another user's object id with the same session returns an authorization error and no data belonging to the other account.
-  sources: <https://portswigger.net/web-security/access-control> · <https://www.postgresql.org/docs/current/ddl-rowsecurity.html> · <https://kathan19.gitbook.io/howtohunt/idor/idor.md>
-- **Object ids that are GUIDs or so-called encrypted values must still be tested, because obscuring the object id is not an ownership check.**  
-  `high_confidence` · score 0.854 · disproved by: Two accounts swapping or altering opaque object ids never see each other's object, showing the authorization decision is enforced on something other than the id value.
-  sources: <https://portswigger.net/web-security/access-control> · <https://www.postgresql.org/docs/current/ddl-rowsecurity.html> · <https://kathan19.gitbook.io/howtohunt/idor/idor.md>
 - **Nested child refs, URL-matching discrepancies and GraphQL global node IDs all reach objects the checked field never validated.**  
   `high_confidence` · score 0.8415 · disproved by: Both legs of every nested path are independently authorized, routing variants 404, and node(id:)/nodes(ids:) is absent from the schema or enforces ownership.
   sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://docs.github.com/en/graphql/guides/using-global-node-ids>
@@ -58,9 +52,6 @@ A server fails to verify that the authenticated caller is entitled to the specif
 - **Ideally, User IDs should be randomly generated to prevent the creation of predictable or sequential IDs, which could pose a security risk, especially in systems where User IDs might be exposed or inferred from external sources.**  
   `high_confidence` · score 0.8055 · disproved by: Refuted when: the response is byte-identical to the baseline when the same request is made without the crafted input. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Ideally, User IDs should be randomly generated to prevent the creation of predic”) does not occur under a test that isolates that control.
   sources: <https://portswigger.net/web-security/access-control> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
-- **`GET /api/obj/{id}` as B, then replay as A without Authorization (or swapping X-Tenant-ID / tenant slug / subdomain) returns B's object.**  
-  `high_confidence` · score 0.781 · disproved by: A gets 401/403 or own-tenant object on every key variation; cache key includes Authorization+tenant.
-  sources: <https://gist.github.com/mq1n/6452eebe6f8c0c66f24dd84ffc6ea1ae> · <https://github.com/dmbs335/the-map/blob/main/02-auth/idor-bola.md> · <https://breachvex.com/learn/idor>
 - **`POST /api/batch {ids:[mine,victim]}` or import archive with foreign keys binds victim objects to caller's project.**  
   `high_confidence` · score 0.7785 · disproved by: Entire batch fails atomic 403/404 and import drops/rejects all foreign keys.
   sources: <https://portswigger.net/web-security/access-control/idor> · <https://github.com/anamorsyai/bugbounty-writeup-study-lab/blob/main/study/01-IDOR-BOLA.md> · <https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md>

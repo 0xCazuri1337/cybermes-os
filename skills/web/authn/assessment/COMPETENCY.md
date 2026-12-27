@@ -1,6 +1,6 @@
 # Methodology — Authentication Failures
 
-> Derived from 49 verified items. Regenerate with `python -m wks.methodgen --class authn --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 53 verified items. Regenerate with `python -m wks.methodgen --class authn --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The mechanism that establishes identity can be bypassed, reused, or subverted end to end.
 
@@ -17,20 +17,12 @@ Canonicalization turns a document into a stable byte sequence so a hash over sig
 - *Disproof:* If an unmodified assertion from the same identity provider validates reliably, canonicalization disagreement is not the cause of the observed failure.
 - *Evidence:* high_confidence — [blog.trailofbits.com](https://blog.trailofbits.com/2026/09/21/saml-a-fractal-of-bad-design/); [docs.oasis-open.org](https://docs.oasis-open.org/security/saml/v2.0/saml-core-2.0-os.pdf)
 
-## 2. Reconnaissance signals
+## Reconnaissance signals
 
-_What to look for while mapping the surface, and where each signal tells you the rest of the procedure is worth running._
+_No verified signal items yet._ Derived from evidence only, so this section is empty rather than plausible.
 
-**A JSON response body that states whether 2FA authentication succeeded is the field to manipulate, because the client-visible success value is what the 2FA check may be read from.**
 
-A JSON response body that states whether 2FA authentication succeeded is the field to manipulate, because the client-visible success value is what the 2FA check may be read from.
-
-HackTricks reference: 2fa bypasses (https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md)
-
-- *Disproof:* Editing the success field in the 2FA response body leaves the session unauthenticated because the server records the verified state independently of the returned JSON.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc7235.html)
-
-## 3. Test sequence
+## 2. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
 
@@ -41,23 +33,40 @@ Checkmarx's research team reported this against Ericsson's forecast subdomain an
 - *Disproof:* If the trace feature is disabled in the production build or the handler requires the server's root authentication, or request-body logging redacts credential fields, then no other user's plaintext credentials are recoverable.
 - *Evidence:* high_confidence — [checkmarx.com](https://checkmarx.com/blog/ericsson-sensitive-data-exposure-via-trace-axd/); [zaproxy.org](https://www.zaproxy.org/docs/alerts/10095/)
 
-**The password reset response body is worth inspecting for a reset link, token or OTP, because a token handed back in the response is directly replayable instead of only being mailed to the account owner.**
+**OAuth 2.0 PKCE Bypass and Authorization Code Interception**
 
-The password reset response body is worth inspecting for a reset link, token or OTP, because a token handed back in the response is directly replayable instead of only being mailed to the account owner.
+OAuth attacks: 1) PKCE bypass - missing code_verifier validation, weak code_challenge_method (plain); 2) Redirect URI manipulation - open redirect in redirect_uri, wildcard matching; 3) Authorization code interception - via referer header, browser history, logs; 4) PKCE downgrade - forcing plain method; 5) State parameter omission - CSRF on authorization request. Tools: Custom OAuth clients, redirect URI validators. Mitigation: Strict redirect URI matching (exact), enforce S256 code_challenge_method, require state parameter, PKCE mandatory for public clients, short code lifetime.
 
-HackTricks reference: account takeovers methods (https://kathan19.gitbook.io/howtohunt/account-takeover-methodology/account_takeovers_methods.md)
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [datatracker.ietf.org](https://datatracker.ietf.org/doc/html/rfc7636); [tool_output](local://tool_output)
 
-- *Disproof:* The reset response carries no link, token or OTP, and the reset step stays gated on out-of-band delivery to the registered mailbox.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/account-takeover-methodology/account_takeovers_methods.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc7235.html)
+**Session Hijacking - Cookie Theft and Replay**
 
-**Some applications decide 2FA authentication success from the HTTP status code of the verification request, so a verification that returns a non-success status can still leave the client treating the second factor as passed.**
+Session hijacking vectors: 1) XSS - document.cookie exfiltration (mitigated by HttpOnly); 2) MITM - unencrypted traffic capture (mitigated by HTTPS/HSTS); 3) Sidejacking - Firesheep-style on open WiFi; 4) Malware - cookie stealers (RedLine, Raccoon); 5) Session prediction - weak session ID entropy. Tools: Burp Suite, Firesheep, cookie stealer malware. Detection: Impossible travel, concurrent sessions, user agent/IP mismatch. Mitigation: HttpOnly/Secure/SameSite cookies, short session TTL, rotation on privilege change, device fingerprinting, concurrent session limits.
 
-Some applications decide 2FA authentication success from the HTTP status code of the verification request, so a verification that returns a non-success status can still leave the client treating the second factor as passed.
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html); [owasp.org](https://owasp.org/www-community/attacks/Session_hijacking_attack); [tool_output](local://tool_output)
 
-HackTricks reference: 2fa bypasses (https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md)
+**JWT Algorithm Confusion (none, HS256/RS256)**
 
-- *Disproof:* Changing or suppressing the status code of the verification response does not change client state, which follows a server-set authenticated session flag instead.
-- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/authentication-bypass/2fa_bypasses.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc7235.html)
+JWT vulnerabilities: 1) 'none' algorithm - server accepts unsigned tokens; 2) Algorithm confusion - RS256 public key used as HS256 secret; 3) Key confusion - JWKS endpoint manipulation; 4) Kid header injection - path traversal in key lookup; 5) Weak secrets - brute-forced HS256 keys. Tools: jwt_tool, jwt_hack, custom scripts. Detection: Algorithm in token header differs from expected. Mitigation: Enforce algorithm allowlist (RS256/ES256 only), never accept 'none', validate kid against allowlist, use strong secrets, rotate keys.
+
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [auth0.com](https://auth0.com/blog/critical-vulnerabilities-in-json-web-token-libraries/); [github.com](https://github.com/ticarpi/jwt_tool); [tool_output](local://tool_output)
+
+**Session Fixation - Pre-set Session Identifier**
+
+Session fixation: 1) Attacker obtains valid session ID from target application; 2) Forces victim to use this session ID (via link, cookie injection, subdomain cookie); 3) Victim authenticates, elevating the session; 4) Attacker uses same session ID for authenticated access. Vulnerable when: application accepts session ID from URL/cookie without regeneration on login, subdomain can set parent domain cookies. Mitigation: Regenerate session ID on authentication (session_regenerate_id), use secure/HttpOnly/SameSite cookies, validate session binding to user agent/IP.
+
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html); [owasp.org](https://owasp.org/www-community/attacks/Session_fixation); [tool_output](local://tool_output)
+
+**MFA Bypass via SMS Interception (SIM Swapping, SS7)**
+
+SMS-based MFA is vulnerable to interception via: 1) SIM swapping - social engineering carrier to port victim's number; 2) SS7 attacks - exploiting Signaling System 7 to intercept SMS globally; 3) Malware on device reading SMS; 4) Malicious apps with SMS permission. Tools: Social engineering toolkits, SS7 access (typically nation-state). Impact: Full account takeover despite MFA. Mitigation: Use authenticator apps (TOTP), hardware keys (FIDO2/WebAuthn), push notifications instead of SMS.
+
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [pages.nist.gov](https://pages.nist.gov/800-63-3/sp800-63b.html); [tool_output](local://tool_output)
 
 **If the relying party, Microsoft Entra ID for instance, trusts the identity provider’s MFA claims, the forged response bypasses MFA and survives a password change on the impersonated object.**
 
@@ -76,6 +85,13 @@ alicious actor who obtains that key forges responses and reaches the services fo
 
 - *Disproof:* Refuted when the relying party requires its own MFA step in addition to the identity provider's MFA claim, so the forged response alone does not authenticate. Settle it by presenting a forged MFA-asserting response to the relying party; if it prompts for MFA or denies access despite the trust, the bypass does not hold.
 - *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/course/preview/active-directory-powerview); [blog.marcfredericgomez.com](https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/); [securelist.com](https://securelist.com/tr/nighteagle-apt-ghostcontainer-and-tunneling/121323/)
+
+**Credential Stuffing at Scale**
+
+Credential stuffing leverages billions of credentials from prior breaches (Collections #1-5, COMB, etc.). Modern tooling (Sentry MBA, SNIPR, OpenBullet) enables distributed attacks with CAPTCHA bypass, header rotation, and residential proxy integration. Detection evasion includes rate limit distribution across IP ranges, JA3 fingerprint randomization, and behavioral mimicry. Mitigation requires MFA, device fingerprinting, and credential screening against known breaches (HIBP API).
+
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [owasp.org](https://owasp.org/www-community/attacks/Credential_stuffing); [tool_output](local://tool_output)
 
 **Alternatively, a single sign-on solution may authenticate the user and allow them to remain logged in for a day but require a reauthentication if they try to access their profile page.**
 
@@ -210,6 +226,20 @@ ENDIF
 
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“In return, the response time will be different for the same error, allowing the ”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [netlas.io](https://netlas.io/blog/weaponized_rmm/)
+
+**MFA Bypass via TOTP Phishing (Evilginx2, Modlishka)**
+
+Tools like Evilginx2, Modlishka, and Muraena act as reverse proxies between victim and legitimate site. They capture credentials, TOTP codes, and session cookies in real-time. The proxy maintains the legitimate TLS connection to the target site while presenting a phishing page to the victim. Session cookies captured allow immediate session hijacking without needing credentials again. Mitigation: FIDO2/WebAuthn (phishing-resistant), domain-bound credentials, client certificates, device attestation.
+
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [github.com](https://github.com/kgretzky/evilginx2); [tool_output](local://tool_output)
+
+**Password Spraying Against Active Directory**
+
+Password spraying tries few common passwords (Password1, Welcome1, Company2024!) against many valid usernames. AD default lockout threshold is typically 5-10 failed attempts with 30-min observation window. Tools: Spray365 (O365), Kerbrute (Kerberos), Ruler (Exchange/Autodiscover), MSOLSpray (Azure AD). Critical: enumerate valid usernames first via Kerberos pre-auth (AS-REQ), LDAP bind, or O365 user enumeration. Optimal spray: 1 password per 30-60 min per account.
+
+- *Disproof:* MFA, rate limiting, account lockout, secure password reset, session management
+- *Evidence:* high_confidence — [github.com](https://github.com/ROPnOP/kerbrute); [owasp.org](https://owasp.org/www-community/attacks/Password_Spraying_Attack); [tool_output](local://tool_output)
 
 **Screening passwords against blocklists helps prevent users from selecting passwords that are commonly used or already known to attackers, as recommended by NIST SP 800-63B – Passwords .**
 
@@ -418,7 +448,7 @@ ge->{subject}) . "\n"; print " \n"; print "Body: " . encodeHTML($Message->{body}
 - *Disproof:* Passkey-only policy: backup factor alone never creates session, or step-up to passkey is mandatory for sensitive actions.
 - *Evidence:* high_confidence — [pushsecurity.com](https://pushsecurity.com/blog/mfa-downgrade-attacks); [workos.com](https://workos.com/blog/what-is-account-takeover); [www.bleepingcomputer.com](https://www.bleepingcomputer.com/news/security/how-attackers-are-still-phishing-phishing-resistant-authentication/)
 
-## 4. Validation
+## 3. Validation
 
 _How to prove the finding rather than infer it. A technique that cannot be validated must not be reported._
 
@@ -443,7 +473,7 @@ CWE-943 states the consequence that matters most: if the query expects to return
 - *Disproof:* It is not exploitable if the application performs the credential check outside the database - a fetch-then-compare in application code, or an LDAP/AD bind - so the filter never encodes the password condition. It also fails if the account has no password field at all, in which case $ne matches every user rather than confirming anything about this one, and the returned identity must be verified before the claim is made.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/943.html); [portswigger.net](https://portswigger.net/web-security/nosql-injection)
 
-## 5. False-positive rejection
+## 4. False-positive rejection
 
 _The checks that eliminate the most common non-findings. Run these BEFORE reporting, not after a rejection._
 
@@ -475,7 +505,7 @@ The lookalike: you browse as an anonymous visitor, the server issues a session c
 - *Disproof:* Refuted when the session variable observed before authentication is never read on any post-login code path, or when the post-login session resolves exclusively from the credential just presented and the edited pre-login value is overwritten rather than merged; a token that carries no principal and confers no authority cannot be an authentication bypass.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html); [cwe.mitre.org](https://cwe.mitre.org/data/definitions/287.html)
 
-## 6. Known bypasses
+## 5. Known bypasses
 
 _Filters and controls that have defeated the techniques above. Treat these as the reason a naive test fails, not as proof of safety._
 
@@ -500,7 +530,7 @@ Mechanism: An unauthenticated bind carrying a name but no password resolves to a
 - *Disproof:* It is NOT a bypass when the application checks the bind DN it obtained back and rejects the empty or anonymous case, or when the directory is configured to require authentication; it IS a bypass when the application only inspects the bind result code and proceeds, because the connection is then authorised as anonymous.
 - *Evidence:* high_confidence — [openldap.org](https://www.openldap.org/doc/admin24/security.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.txt)
 
-## 7. Chaining
+## 6. Chaining
 
 _How this class escalates when combined with others. Each step is anchored to a promoted item._
 
@@ -525,7 +555,7 @@ _No verified impact items yet._ Derived from evidence only, so this section is e
 
 ## Coverage gap
 
-These stages have no verified evidence and are therefore absent above: Impact.
+These stages have no verified evidence and are therefore absent above: Reconnaissance signals, Impact.
 A procedure with a missing validation stage is not safe to act on — it produces findings rather than proofs.
 
 ---

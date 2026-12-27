@@ -1,6 +1,6 @@
 # Methodology — WebSocket Weaknesses
 
-> Derived from 31 verified items. Regenerate with `python -m wks.methodgen --class websocket --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 30 verified items. Regenerate with `python -m wks.methodgen --class websocket --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The persistent channel inherits origin, authorisation and message-validation weaknesses of its upgrade request.
 
@@ -55,15 +55,6 @@ encryption (SSE), for transport. The Claude Code extension also used a WebSocket
 
 - *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connect”) does not occur under a test that isolates that control.
 - *Evidence:* high_confidence — [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc6455.txt); [securitylabs.datadoghq.com](https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/); [socket.io](https://socket.io/docs/v4/handling-cors/)
-
-**Take into account that cookies will work just fine if the web app and the API are served from the same domain, so you might not need token based authentication.**
-
-use scope=openid in token-based authentication to avoid having a huge token. You can control any standard OpenID Connect (OIDC) claims that you want to get in the token by adding them as scope values. For example, scope=openid name email family_name address phone_number . To learn more, see Standard Claims on openid.net . 
- You can mix token-based authentication with cookie-based authentication. Take into account that cookies will work just fine if the web app and the API are served from the same domain, so you might not need token based authentication. If you need to, we also return a JWT on the web app flow. Each of our SDKs will do it differently. If you want to call your APIs from JavaScript(instead of using the existing cookie), then you have to set the access tokens using Web Workers or JavaScript closures to handle token transmissions and storage. To learn more, read the Browser in-memory scenarios section of our Token Storage page. 
- ​ R
-
-- *Disproof:* Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Take into account that cookies will work just fine if the web app and the API ar”) does not occur under a test that isolates that control.
-- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/websockets); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc6455.txt); [securitylabs.datadoghq.com](https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/)
 
 **** A server that completes `101 Switching Protocols` without validating `Sec-WebSocket-Key` (16-byte nonce, base64) or `Sec-WebSocket-Version: 13` accepts handshakes that no compliant browser would produce, opening the socket to crafted clients that bypass browser-side controls and complicate forensic attribution.**
 

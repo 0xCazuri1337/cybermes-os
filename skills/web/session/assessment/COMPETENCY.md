@@ -1,6 +1,6 @@
 # Methodology — Session Management Flaws
 
-> Derived from 37 verified items. Regenerate with `python -m wks.methodgen --class session --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 32 verified items. Regenerate with `python -m wks.methodgen --class session --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Session identity, lifetime or binding is weaker than the operation's risk requires.
 

@@ -1,5 +1,10 @@
 ---
-name: websocket-hunting
+id: "websocket-hunting"
+name: "WebSocket Weaknesses"
+class_id: "websocket"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting WebSocket Weaknesses in a web target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `web` · CWE 1004 · OWASP A04:2021
-> evidence: 31 items, 31 supported, 12 FP rules, 1 chains
+> evidence: 30 items, 30 supported, 12 FP rules, 1 chains
 > maturity: **mature**
 
 The persistent channel inherits origin, authorisation and message-validation weaknesses of its upgrade request.
@@ -49,9 +54,6 @@ The persistent channel inherits origin, authorisation and message-validation wea
 - Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connections are not restricted by the browser's same-origin policy.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connect”) does not occur under a test that isolates that control.
   - Sources: <https://socket.io/docs/v4/handling-cors/> · <https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/> · <https://www.rfc-editor.org/rfc/rfc6455.txt>
-- Take into account that cookies will work just fine if the web app and the API are served from the same domain, so you might not need token based authentication.  _(merged 1 duplicate row(s))_
-  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Take into account that cookies will work just fine if the web app and the API ar”) does not occur under a test that isolates that control.
-  - Sources: <https://portswigger.net/web-security/websockets> · <https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/> · <https://www.rfc-editor.org/rfc/rfc6455.txt>
 
 ## Tests
 
@@ -179,5 +181,115 @@ The persistent channel inherits origin, authorisation and message-validation wea
 ---
 Full class document: `skills/web/websocket/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id websocket`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **WebSocket Weaknesses** (class `websocket`, surface `web`, CWE 1004, OWASP A04:2021). Scope: detect and validate this weakness class against in-scope targets only. 30 curated items (30 supported), 12 false-positive rules, 1 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+Engage when recon surfaces the entry points listed under Recon signals, or when a target's behaviour matches a technique below. Do not start without the prerequisites.
+
+
+## Prerequisites & Inputs
+
+Target access, scope confirmation and credentials as required by the engagement. Record every input in the evidence bundle before testing.
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- ** A server that completes `101 Switching Protocols` without validating `Sec-WebSocket-Key` (16-byte nonce, base64) or `Sec-WebSocket-Version: 13` accepts handshakes that no compliant browser would produce, opening the socket to crafted clients that bypass browser-side controls and complicate forensic attribution.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If upgrades with missing, non-base64, or wrong-length `Sec-WebSocket-Key` or with `Sec-WebSocket-Version != 13` are rejected (not 101) and only the compliant handshake completes, there is no handshake-validation gap.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html> · <https://deepstrike.io/blog/mastering-websockets-vulnerabilities> · <https://websocket.org/reference/headers/>
+- ** A server that echoes an unvalidated subprotocol (or dispatches on it without allowlisting) lets the client select a privileged subprotocol namespace (e.g. `graphql-ws`, `mqtt`, vendor admin) the server enabled for a different origin or role, bypassing per-message auth when only the HTTP upgrade was checked.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If an unlisted subprotocol is rejected or falls back to a non-privileged default and the server never dispatches on `Sec-WebSocket-Protocol` to pick a different handler, there is no subprotocol bypass on that endpoint.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html> · <https://blog.includesecurity.com/2025/04/cross-site-websocket-hijacking-exploitation-in-2025/> · <https://websocket.org/reference/headers/>
+- ** Enabling `permessage-deflate` without a server-side expansion / ratio limit lets a single small compressed frame expand to gigabytes of decompressed memory, turning one WebSocket connection into a server-side DoS even under strict per-request rate limits (limits count HTTP requests, not frame bytes).  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If a highly compressible small frame is either rejected, truncated, or accepted with bounded decompressed size and server memory / event-loop latency stays flat across increasing ratios, there is no compression-bomb on that server.
+  - Sources: <https://deepstrike.io/blog/mastering-websockets-vulnerabilities> · <https://websocket.org/guides/security/> · <https://websocket.org/reference/headers/>
+- A WebSocket handshake that authenticates the connection through an ambient session cookie, but never compares the Origin request header against an allow-list, lets any malicious page open a real-time channel on behalf of an authenticated victim.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when a foreign-origin upgrade is answered 403 or 401, or when the handshake requires a per-connection secret the attacker's page cannot supply; also refuted when the endpoint independently re-authorizes every message after the handshake.
+  - Sources: <https://portswigger.net/web-security/cross-site-websocket-hijacking> · <https://www.rfc-editor.org/rfc/rfc6455.txt> · <https://www.w3.org/TR/websockets/>
+- A client that can read and modify outbound WebSocket frames - such as price, quantity, user id, or amount - can cause the server to execute privileged actions on attacker-controlled payload values that it would never accept from an HTTP request.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when frames are MAC-protected or encrypted per-message so a reader cannot modify them in-flight, or when the receiving side verifies a signature on every payload before acting.
+  - Sources: <https://cwe.mitre.org/data/definitions/940.html> · <https://www.rfc-editor.org/rfc/rfc6455.txt> · <https://www.w3.org/TR/websockets/>
+- A live socket.io endpoint can be version-fingerprinted from its handshake, so a hunter must compare the observed version against released advisories rather than assuming a framework version is safe.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Falsified if the handshake does not expose a version that can be matched, or if the deployed version corresponds to a patched release whose advisory has been updated to exclude the observed flaw.
+  - Sources: <https://nvd.nist.gov/vuln/search/results?form_type=CMP&results_type=overview&query_text=CVE-2020-7662> · <https://portswigger.net/web-security/cross-site-websocket-hijacking>
+- Because the browser handshake cannot carry an Authorization header, a WebSocket endpoint is only authenticated if the credential arrives through the Sec-WebSocket-Protocol value or an explicit post-connect authentication frame; test each channel by omitting it and observing whether the connection still receives application data.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The channel test fails if a connection with no credential still receives application data, or if an invalid or unsigned token is accepted. It also fails to implicate this endpoint if the deployment terminates authentication in a reverse proxy that injects an identity header rather than in the socket handler, in which case the trust boundary to test is the proxy, not the frame.
+  - Sources: <https://www.w3.org/TR/websockets/> · <https://auth0.com/blog/cross-site-request-forgery-csrf/> · <https://developer.okta.com/blog/2020/10/28/secure-web-apps-websockets-nodejs>
+- Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connections are not restricted by the browser's same-origin policy.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connect”) does not occur under a test that isolates that control.
+  - Sources: <https://socket.io/docs/v4/handling-cors/> · <https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/> · <https://www.rfc-editor.org/rfc/rfc6455.txt>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A WebSocket endpoint that returns no Access-Control-Allow-Origin header is not thereby safe, because the upgrade handshake is not subject to CORS: the cross-origin request is delivered and accepted regardless, so the absence of CORS headers is the expected baseline rather than evidence of a control.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim that the handshake bypasses CORS does not establish a vulnerability, and must not be reported as one by itself: an endpoint that validates Origin inside its own handshake handler, or that requires a non-cookie credential, is protected by a control CORS would never have supplied. The claim is also inapplicable to a transport that is not a browser WebSocket upgrade - a native client, a server-to-server connection, or a managed gateway that terminates the socket and re-origin-checks upstream - and to polling transports, where CORS does apply and its absence may genuinely block the cross-origin read.
+  - Sources: <https://socket.io/docs/v4/handling-cors/> · <https://cwe.mitre.org/data/definitions/940.html> · <https://www.w3.org/TR/websockets/>
+- A server that accepts the upgrade without an Origin header at all, or with one that is unvalidated, proves nothing about its intent but does prove the endpoint cannot be relying on the browser's origin model, because nothing in the accepted handshake ever established who asked.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false where the origin restriction is enforced by a different mechanism entirely - a per-connection token bound to the session, mutual TLS on the upgrade, or a gateway that terminates and re-checks - since the handshake need not carry Origin for the channel to be safe. It is also false for deployments where every legitimate client is non-browser and cannot send Origin, where requiring it would break the protocol without adding a control. An upgrade rejected specifically for a missing Origin is the opposite of the claim and is a working control.
+  - Sources: <https://socket.io/docs/v4/handling-cors/> · <https://developer.mozilla.org/en-US/docs/Web/API/WebSocket> · <https://www.rfc-editor.org/rfc/rfc8441.html>
+- Cross-site WebSocket hijacking is proven when a handshake sent from a page on a foreign origin is answered 101 Switching Protocols and the connection then delivers a server frame, because the artifact is an established bidirectional channel the attacker page opened, not a rejected upgrade.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the handshake is refused - a 403, a 401, or any status other than 101 - or when the connection is accepted but immediately closed before any frame is delivered, since no channel was established. It is also false where the WebSocket is authenticated by something the foreign page cannot supply, such as a bearer token in the URL query or a per-connection signature the attacker does not hold; a cookie-authenticated socket whose origin check passes because the attacker's page is same-origin is not cross-site and proves nothing. A 101 obtained from a raw client outside a browser is likewise not evidence, since it never demonstrated cross-origin reachability.
+  - Sources: <https://cwe.mitre.org/data/definitions/940.html> · <https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/readyState> · <https://www.rfc-editor.org/rfc/rfc8441.html>
+- The consequence of the hijack is proven when a frame the server pushes to the connection opened from the foreign origin contains data that page is not entitled to read - the victim's account state, another user's message, or an internal identifier - because that data left the server over a channel the attacker opened.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the connection delivers only data the attacker's own session is entitled to - its own messages, its own account state - since identical bytes on both sides mean nothing crossed a boundary. It is also false where no server frame arrives at all and the channel permits only client-to-server writes, where the pushed data is a public or already-unauthenticated feed, and where the frame was fetched by an ordinary authenticated HTTP request from the same page rather than arriving over the socket. A frame observed without a corresponding accepted foreign-origin handshake is unattributable and cannot support the claim.
+  - Sources: <https://cwe.mitre.org/data/definitions/940.html> · <https://developer.mozilla.org/en-US/docs/Web/API/MessageEvent> · <https://developer.mozilla.org/en-US/docs/Web/API/WebSocket/readyState>
+
+
+## Validation & False-Positive Rejection
+
+- A WebSocket that only pushes object identifiers has no data exposure to demonstrate, so a CSWSH or unauthenticated-socket report on such a channel is not substantiated until a test shows the frame itself carrying a field the reader could not otherwise obtain.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The report is substantiated and this item disproved the moment a captured frame contains a real field: a full record, a permission-bearing value, or an internal identifier that resolves to data with no further authorization check. Also disprove it if the socket genuinely required authentication before any frame was emitted, since then there is no unauthenticated read to demonstrate.
+  - Sources: <https://tailscale.com/docs/features/tailscale-serve> · <https://developer.okta.com/blog/2018/09/25/spring-webflux-websockets-react>
+- A WebSocket validation is proven when browser cookies included in the handshake let a malicious site hijack the authenticated connection, because the handshake carries the session cookie cross-site.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the malicious-site connection returns no authenticated messages and matches the unauthenticated control, so the handshake did not hijack the session. The distinguishing check is the malicious-site messages versus the baseline.
+  - Sources: <https://cwe.mitre.org/data/definitions/1385.html> · <https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html>
+- The convincing evidence for cross-site WebSocket reach is a raw upgrade request carrying an attacker-controlled Origin that still completes with HTTP 101 and then exchanges frames with the victim's authenticated session, which proves the handshake has no origin gate.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If the same request with a foreign Origin receives 403 or 401 the handshake is gated and the finding fails; a 101 alone is not enough if the follow-on frames are unauthenticated, since an anonymous channel proves missing origin control but not victim-session impact.
+  - Sources: <https://tomcat.apache.org/tomcat-9.0-doc/web-socket-howto.html> · <https://www.rfc-editor.org/rfc/rfc6455.txt>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **A WebSocket handshake accepted from any origin proves cross-site WebSocket hijacking** — killed by: the attacker-origin handshake was rejected and the own-origin handshake received the session data, so the origin check held
+- **A WebSocket message that changes state proves the channel lacks authorization** — killed by: the WebSocket message was rejected for the low-privilege user while the same action over HTTP was also rejected, so both channels enforced the same check
+- **An unencrypted WebSocket connection proves session data is exposed** — killed by: the plaintext endpoint refused the upgrade and redirected to the encrypted endpoint, so no session data travelled in clear
+- **A WebSocket echo of a script string proves stored XSS over the socket** — killed by: the fresh page load rendered the string as inert text and no script executed, so the socket echoed data without an execution sink
+- **Receiving messages injected into a WebSocket channel by a malicious page is not XSS unless the handler reflects or evaluates the payload in an HTML context, so an attacker-controlled frame that is merely parsed as JSON is a data-integrity finding, not a script-execution one.** — killed by: It IS XSS when the frame content is concatenated into a response body, written into innerHTML, or evaluated by the client; it is not when the payload stays inside JSON.parse or a typed schema field and no HTML sink receives it, in which case the correct class is injection into a data consumer rather than script execution.
+- **A WebSocket endpoint that only accepts a connection, echoes the caller's own frames back, and serves no other user's data is not cross-site WebSocket hijacking unless the handshake ALSO lacks Origin validation and the connection carries ambient credentials: hijack is the combination of cross-site connectability and session-authorised state.** — killed by: It IS CSWSH if Origin is unvalidated AND the connection carries a session cookie or bearer token that lets the attacker read or mutate state belonging to the victim: another user's message, a private channel, an account action. Prove impact with a second identity, not with the attacker's own frame.
+- **A page or config string containing wss:// is not by itself evidence that the WebSocket channel is protected, because confidentiality and integrity come from actually running the handshake over TLS end to end rather than from the scheme label appearing in source.** — killed by: It IS protected when the handshake reaches wss:// and the transport negotiates TLS with a certificate the client validates; it is not protected when a wss:// literal is present but a proxy terminates or downgrades the upgrade, or when the code builds the URL from an attacker-controlled scheme value so the same code path can be handed a ws:// target.
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: 1004
+- OWASP: A04:2021
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

@@ -2,7 +2,7 @@
 # Session Management Flaws
 
 > surface: `identity` · CWE: 384 · OWASP: A07:2021
-> maturity: **mature** — 37 items, 37 supported, 14 FP rules, 1 chains
+> maturity: **mature** — 32 items, 32 supported, 14 FP rules, 1 chains
 
 Session identity, lifetime or binding is weaker than the operation's risk requires.
 
@@ -46,12 +46,6 @@ Session identity, lifetime or binding is weaker than the operation's risk requir
 
 ## Test
 
-- **To decide this case, observe: How to apply it in the field: treat this as the validation it is — a hunter must be able to state the concrete observation that demonstrates it, with a request and response in hand, before the finding is reportable.**  
-  `high_confidence` · score 0.9365 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (session.validation.prove_fixation_by_replaying_the_preauth_id_after_login) states the full boundary.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html> · <https://docs.python.org/3/library/secrets.html> · <https://www.php.net/manual/en/session.configuration.php>
-- **To decide this case, observe: Step: with a valid session cookie, request the private endpoint and capture the response body as a baseline, then replay the same request with the cookie removed and a path suffix such as /x.css appended, comparing the two responses and the Age or X-Cache headers on both.**  
-  `high_confidence` · score 0.924 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (cache_deception.validation.uri_keyed_cache_serves_another_identity) states the full boundary.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html> · <https://httpwg.org/specs/rfc9111.html> · <https://www.w3.org/TR/fetch-metadata/>
 - **A session cookie that is not regenerated after authentication proves session fixation when an attacker-set cookie becomes the authenticated session, because the server accepts the pre-authentication identifier.**  
   `high_confidence` · score 0.908 · disproved by: Refuted when an attacker-set cookie is not accepted after authentication and the session identity matches the baseline with a fresh cookie, so fixation did not occur. The distinguishing check is the authenticated session identity for the attacker cookie versus the baseline.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html> · <https://cwe.mitre.org/data/definitions/384.html>
@@ -64,15 +58,6 @@ Session identity, lifetime or binding is weaker than the operation's risk requir
 - **Session logout invalidation is proved by replaying the session cookie after logout and receiving a redirect to login rather than authenticated content.**  
   `high_confidence` · score 0.908 · disproved by: Refuted when the replayed session cookie after logout returns a redirect to login for every replay, showing the session was invalidated and no authenticated content was served.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html> · <https://cwe.mitre.org/data/definitions/384.html>
-- **To decide this case, observe: Discard the finding when the auth cookie you captured in the replay carries SameSite=Strict or SameSite=Lax, or the Set-Cookie on login sets it without a SameSite=None; Secure pair, because the browser then has no credential to attach to the forged request and the forged request is anonymous.**  
-  `high_confidence` · score 0.8905 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (csrf.fprule.samesite_cookie_blocks_cross_site_credential) states the full boundary.
-  sources: <https://httpwg.org/http-extensions/draft-ietf-httpbis-rfc6265bis.html> · <https://projectdiscovery.io/blog/inside-the-benchmark-pp-architectures-finding-walkthroughs-and-what-each-scanner-actually-caught>
-- **To decide this case, observe: Triage rule: before calling repeated interactive logons lateral movement, check whether the sessions share a session id or reconnect marker, and whether the earlier session was disconnected rather than logged off.**  
-  `high_confidence` · score 0.869 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (rdp.fp_rule.reconnect_after_abandoned_session_is_not_lateral_movement) states the full boundary.
-  sources: <https://attack.mitre.org/techniques/T1021/001/> · <https://learn.microsoft.com/en-us/windows/win32/termserv/remote-desktop-protocol>
-- **To decide this case, observe: Define acceptance before testing: HTTP 200, a redirect into an authenticated area, a Set-Cookie establishing a session, or an API response body containing another user's data.**  
-  `high_confidence` · score 0.853 · disproved by: This test does not apply where the surrounding behaviour is unobservable -- for example when the response is identical in every case, or when the only evidence is server-side and not reflected to the requester. The originating rule (jwt.validation.rejection_is_not_a_finding) states the full boundary.
-  sources: <https://cwe.mitre.org/data/definitions/347.html> · <https://portswigger.net/web-security/jwt>
 
 ## Validation
 

@@ -2,7 +2,7 @@
 # Kerberos Authentication Weaknesses
 
 > surface: `ad` · CWE: CWE-287 · OWASP: —
-> maturity: **mature** — 28 items, 28 supported, 8 FP rules, 1 chains
+> maturity: **mature** — 29 items, 29 supported, 8 FP rules, 3 chains
 
 Kerberos issues tickets that can be requested offline and cracked, or forged outright when the relevant key material is reachable.
 
@@ -37,6 +37,9 @@ Kerberos issues tickets that can be requested offline and cracked, or forged out
 - **In June 2022 I found an interesting issue number 2310 with the handling of RC4 encryption that allowed you to authenticate as another user if you could either interpose on the Kerberos network traffic to and from the KDC or directly if the user was configured to disable typical pre-authentication requirements.**  
   `high_confidence` · score 0.772 · disproved by: Refuted when the KDC negotiates AES instead of RC4 and rejects the downgraded encryption type, or when network capture shows the AS-REQ/REP exchange completes with AES keys only. Settle it by capturing Kerberos traffic and checking the encryption types on the TKT; if no RC4 downgrade occurs and authentication as another user fails despite interposition, the RC4 issue is not present.
   sources: <https://googleprojectzero.blogspot.com/2022/10/> · <https://www.nccgroup.com/research/defending-your-directory-an-expert-guide-to-combating-kerberoasting-in-active-directory/>
+- **Pass-the-Ticket (PtT) - Kerberos Ticket Reuse: Injecting stolen Kerberos TGT/TGS tickets into current session for authentication as another user.**  
+  `high_confidence` · score 0.735
+  sources: <https://adsecurity.org/?p=1640> · <https://github.com/GhostPack/Rubeus> · <local://tool_output>
 
 ## Test
 

@@ -1,6 +1,6 @@
 # Methodology — Cross-Site Request Forgery
 
-> Derived from 45 verified items. Regenerate with `python -m wks.methodgen --class csrf --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 43 verified items. Regenerate with `python -m wks.methodgen --class csrf --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A state-changing request is accepted from another origin because the server never proves the request was intentionally initiated.
 
@@ -34,15 +34,6 @@ _No verified signal items yet._ Derived from evidence only, so this section is e
 ## 2. Test sequence
 
 _Concrete mutations to try. Each is written to be executable, not to be a description of the vulnerability._
-
-**A hunter can break anti-forgery defences without ever forging a token value, by changing the request shape itself: switching the request method POST to GET, dropping the token parameter, blanking it, replaying an unused valid token, feeding the victim the attacker's own token, matching only the token's length, mutating one character, or switching Content-Type to a multipart form instead of json/x-www-form-urlencoded.**
-
-A hunter can break anti-forgery defences without ever forging a token value, by changing the request shape itself: switching the request method POST to GET, dropping the token parameter, blanking it, replaying an unused valid token, feeding the victim the attacker's own token, matching only the token's length, mutating one character, or switching Content-Type to a multipart form instead of json/x-www-form-urlencoded.
-
-HackTricks reference: cross site request forgery bypass (https://kathan19.gitbook.io/howtohunt/csrf/cross_site_request_forgery_bypass.md)
-
-- *Disproof:* If the endpoint rejects every one of those mutations (method switch, removed/blanked/altered token, replayed or attacker-supplied token, Content-Type change, stripped referer) with the same consistent rejection, the anti-forgery control is holding.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/1275.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/csrf/cross_site_request_forgery_bypass.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9110.txt)
 
 **A WebSocket handshake that relies on the session cookie is a CSRF target, so cross-site WebSocket hijacking is the same request-forgery class aimed at a different handshake.**
 

@@ -1,5 +1,10 @@
 ---
-name: oauth-hunting
+id: "oauth-hunting"
+name: "OAuth 2.0 / OIDC Misconfiguration"
+class_id: "oauth"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting OAuth 2.0 / OIDC Misconfiguration in a identity target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `identity` · CWE CWE-346 · OWASP API8:2023
-> evidence: 37 items, 37 supported, 7 FP rules, 3 chains
+> evidence: 33 items, 33 supported, 7 FP rules, 5 chains
 > maturity: **mature**
 
 The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
@@ -34,15 +39,6 @@ The authorization server or client accepts a redirect, scope, token audience or 
 
 ## Recon signals (where to look)
 
-- A front-channel GET to the /authorization endpoint carrying response_type=code, followed by a redirect of the user to the registered redirect_uri after consent, is how a hunter confirms the client is using the authorization code grant and captures the endpoints to attack.  _(merged 1 duplicate row(s))_
-  - **Disproof:** If the authorization request uses a different response_type, or no /authorization request and provider redirect are captured at all, this flow signature does not identify the grant in use.
-  - Sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
-- In the authorization code grant the credential is handed over in the front-channel redirect, arriving as a query parameter on the redirect_uri, so it is visible in proxy history and server logs rather than kept server-side.  _(merged 1 duplicate row(s))_
-  - **Disproof:** A callback that delivers the code outside the query string means the code is not exposed in the captured GET request.
-  - Sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
-- Only the front-channel legs of the authorization code flow appear in the proxy: the code-for-access-token exchange and the subsequent API calls run back-end and are never observed, so the flow must be identified from response_type=code plus an authorization code parameter on the /callback request.  _(merged 1 duplicate row(s))_
-  - **Disproof:** Seeing the token request or the API calls in captured traffic shows they are front-channel and refutes the assumption that this leg is server-side only.
-  - Sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
 - The authorization request URL itself is the recon artifact: its parameters reveal client_id, redirect_uri, response_type, scope and whether state/nonce are used.  _(merged 1 duplicate row(s))_
   - **Disproof:** The authorization request is a POST-only or fully server-side flow with no browser-visible query parameters and no third-party AS.
   - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
@@ -58,9 +54,6 @@ The authorization server or client accepts a redirect, scope, token audience or 
 - An authorization request with no state/nonce lets an attacker pre-initiate the flow and bind the victim's client-side session to the attacker's AS identity.  _(merged 1 duplicate row(s))_
   - **Disproof:** A random, single-use state bound to the user agent is present and the callback rejects any state the client did not issue for that browser session.
   - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
-- Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.  _(merged 1 duplicate row(s))_
-  - **Disproof:** An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
-  - Sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc7636.html> · <https://kathan19.gitbook.io/howtohunt/saml/saml.md>
 - For the application to work with authentication, express-openid-connect requires some environment variables to be present.  _(merged 1 duplicate row(s))_
   - **Disproof:** Refuted when the application starts and serves authenticated routes with the environment variables unset or with a different configuration source. Settle it by removing ISSUER_BASE_URL, CLIENT_ID, BASE_URL and APP_SESSION_SECRET and restarting the app; if authentication still works and the API gate is enforced without them, the requirement does not hold.
   - Sources: <https://capec.mitre.org/data/definitions/61.html> · <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
@@ -203,5 +196,117 @@ The authorization server or client accepts a redirect, scope, token audience or 
 ---
 Full class document: `skills/web/oauth/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id oauth`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **OAuth 2.0 / OIDC Misconfiguration** (class `oauth`, surface `identity`, CWE CWE-346, OWASP API8:2023). Scope: detect and validate this weakness class against in-scope targets only. 33 curated items (33 supported), 7 false-positive rules, 5 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- The authorization request URL itself is the recon artifact: its parameters reveal client_id, redirect_uri, response_type, scope and whether state/nonce are used.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The authorization request is a POST-only or fully server-side flow with no browser-visible query parameters and no third-party AS.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+- response_type=token still being honoured, or a client_secret shipped inside an SPA/mobile bundle, means tokens and client credentials are exposed by design.  _(merged 1 duplicate row(s))_
+  - **Disproof:** response_type=token is rejected with unsupported_response_type, and no client_secret exists in any client-side artifact.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc9700.html>
+
+
+## Prerequisites & Inputs
+
+- Code interception is only exploitable when the client is public (SPA/mobile) or PKCE is not enforced; a confidential client with client_secret + PKCE blocks redemption of a stolen code.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Authorization request always sends code_challenge=S256 and the token endpoint rejects a redemption without the matching code_verifier.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth> · <https://www.rfc-editor.org/rfc/rfc9700.html>
+- OAuth is only attackable where a live authorization endpoint accepts client_id, redirect_uri and response_type; nothing to hunt if that first hop never appears.  _(merged 1 duplicate row(s))_
+  - **Disproof:** No authorization request with OAuth-specific query parameters appears anywhere in the flow; login is plain password/OIDC-less form auth.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth> · <https://www.rfc-editor.org/rfc/rfc9700.html>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- Adding scope= to the /token exchange or to /userinfo returns a token with more privilege than the user ever consented to.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Both exchanges return invalid_scope, or the issued token's scope claim equals exactly the consented scope.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+- An authorization request with no state/nonce lets an attacker pre-initiate the flow and bind the victim's client-side session to the attacker's AS identity.  _(merged 1 duplicate row(s))_
+  - **Disproof:** A random, single-use state bound to the user agent is present and the callback rejects any state the client did not issue for that browser session.
+  - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+- For the application to work with authentication, express-openid-connect requires some environment variables to be present.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the application starts and serves authenticated routes with the environment variables unset or with a different configuration source. Settle it by removing ISSUER_BASE_URL, CLIENT_ID, BASE_URL and APP_SESSION_SECRET and restarting the app; if authentication still works and the API gate is enforced without them, the requirement does not hold.
+  - Sources: <https://capec.mitre.org/data/definitions/61.html> · <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
+- Leaked token accepted at RS from any sender (no proof-of-possession) and refresh token replayable from foreign key.  _(merged 1 duplicate row(s))_
+  - **Disproof:** RS requires DPoP/mTLS proof matching `cnf.jkt`/cert thumbprint; no-proof request → invalid_request.
+  - Sources: <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/> · <https://phasetwo.io/docs/security/oauth-security-bcp/>
+- Modified/deleted request_uri achieves code issuance to attacker redirect.  _(merged 1 duplicate row(s))_
+  - **Disproof:** AS rejects unsigned/tampered request objects; PAR request_uri is single-use, short-lived, bound to session.
+  - Sources: <https://www.rfc-editor.org/rfc/rfc9700.html> · <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/>
+- Redirect URI allowlists are bypassable via prefix/duplicate/localhost tricks, path traversal on the callback path, or a dangling wildcard subdomain.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every mutated redirect_uri outside the exact registered string is rejected (invalid_redirect_uri / 400), Location always stays on the registered host, and no dangling subdomain exists.
+  - Sources: <https://cwe.mitre.org/data/definitions/346.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+- The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the authorization server returns tokens via query fragment or code exchange instead of POSTing a form body to the redirect URI. Settle it by intercepting the redirect response and inspecting Content-Type and body parsing; if no URL-encoded form post carries the tokens, this flow is not in use.
+  - Sources: <https://capec.mitre.org/data/definitions/61.html> · <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
+- Token exchanged for Agent/Service B is accepted as User A token at API B.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Downstream checks `act` chain + audience; exchanged token scoped only to intended resource.
+  - Sources: <https://corsair.dev/blog/connect-ai-agents-internal-apis-private-systems> · <https://frontegg-7f203039.mintlify.app/frontmcp/v/1.4/plugins/skilled-openapi/security> · <https://mnemoverse.com/docs/library/how-ai-agents-trust-each-other>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: That comparison is the observable - an authorization response carrying an iss different from the one the request went to, accepted without abort.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (oauth.validation.mix_up_defence_is_only_required_when_a_client_talks_to_two_authorization_servers) states the full boundary.
+  - Sources: <https://openid.net/specs/openid-connect-core-1_0.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt>
+
+
+## Validation & False-Positive Rejection
+
+- A client that sends code_challenge proves nothing on its own: PKCE defeats code injection only if the authorization server enforced the challenge and the client supplied the matching code_verifier at the token endpoint.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the challenge cannot be substituted because the client generates it inside the flow and signs or encrypts the authorization request, or where the authorization server binds the challenge to a value the attacker cannot influence. It is also false when the server rejects a code_challenge_method it does not support rather than silently downgrading to plain, which is the classic downgrade to a challenge the verifier trivially satisfies. And PKCE is not the only valid defence - a confidential client whose code is bound to a client secret, or a single-use code invalidated immediately after first redemption, breaks the attack independently, so the absence of PKCE is not itself the finding.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://www.rfc-editor.org/rfc/rfc7636.txt>
+- Account takeover is proven only when the victim's browser session is bound to the attacker's AS identity, not merely when a code was observed.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The victim's session resolves to their own pre-existing identity, or the client rejects the callback and never issues a session cookie.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth> · <https://www.rfc-editor.org/rfc/rfc9700.html>
+- Reporting a missing mix-up defence on a single-issuer client is a false positive, because RFC 9700 states the defence is only required when the client interacts with two or more authorization servers.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is false when the client does federate even if only one server is reachable during the test - a mobile or multi-tenant app with a configurable issuer list, an aggregator that brokers several identity providers, or a client whose issuer list is set from configuration the tester cannot see, all require the defence and can be misreported as single-issuer. It also fails as an assessment where the issuer identifier is unavailable: RFC 9700 contemplates that and points to alternative binding strategies, so the absence of an iss response parameter alone is not proof the client is unprotected. And a client that sends the issuer as an extra parameter and pins the response to it satisfies the requirement even without RFC 9207.
+  - Sources: <https://openid.net/specs/openid-connect-core-1_0.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt>
+- Scope escalation is proven by replaying the upgraded token against a resource you were never granted, not by observing a wider scope string in the response.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every out-of-scope field and every secondary audience returns 403/invalid_scope, or the response scope equals the consented scope exactly.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **Tokens stored in localStorage are readable by any script, therefore account takeover** — killed by: No script execution was demonstrable on any origin; the token was not readable cross-origin and no XSS existed to read it
+- **A redirect_uri allowlist entry must match the host EXACTLY: example.com does not permit evil-example.com, example.com.evil.tld, or example.com@evil.tld.** — killed by: A victim-simulated authorization request returns Location pointing to an attacker-controlled domain carrying code= or access_token=.
+- **A 'successful' takeover that only reproduces because your own session was already logged in, or tokens in localStorage without demonstrable XSS, is not a finding.** — killed by: The same result reproduces in an incognito session with no cookies, or no script-execution primitive exists on the origin holding the token.
+- **Registering a wildcard redirection URI pattern is a configuration weakness worth reporting once, but it is not proof of account takeover - the pattern has to actually match an attacker-controlled origin and the authorization server has to honour the match.** — killed by: The claim is false when the wildcard is scoped to a domain the attacker cannot obtain an origin under, or when the pattern syntax the tester assumes is not the syntax the server implements - a regex-based matcher, a strict host-suffix check, or a literal-string comparison that happens to contain an asterisk. It is also false as an account-takeover claim when the authorization server detects the mismatch and shows the user rather than redirecting, which RFC 9700 describes as a legitimate response: it SHOULD only automatically redirect if it trusts the redirection URI, and MAY inform the user otherwise. And a third-party consent screen showing the real client name to the user is a mitigating layer, not a control the attacker can be assumed to defeat.
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: CWE-346
+- OWASP: API8:2023
+- Related classes: `authn`
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

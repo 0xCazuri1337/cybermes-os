@@ -1,6 +1,6 @@
 # Methodology — Active Directory ACL Abuse
 
-> Derived from 33 verified items. Regenerate with `python -m wks.methodgen --class ad_acl_abuse --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 31 verified items. Regenerate with `python -m wks.methodgen --class ad_acl_abuse --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** A principal holds a permission on an object that permits changing what that object grants, so read access becomes control of the domain.
 
@@ -88,31 +88,6 @@ HackTricks reference: IDOR - testing guidance
 
 - *Disproof:* Refuted when identifiers are non-sequential, non-guessable, and still authorised server-side: an unauthorised 200 that returns another user's object is the only evidence, not a low entropy id.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/access-control/idor); [raw.githubusercontent.com](https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md)
-
-**Attackers and defenders commonly have difficulty discovering or auditing all the accesses of a user or how these accesses are interconnected to give privileges to a user that are not supposed to exist.**
-
-odules can be considered prerequisites for successful completion of this module: 
- 
- Introduction to Networking 
- Linux Fundamentals 
- Active Directory LDAP 
- Active Directory PowerView 
- 
- 
- 
- 
- BloodHound Overview 
- 
- Active Directory Access Management 
- Access management in Active Directory is complex, and it is easy to introduce vulnerabilities or bad practices in day-to-day configurations. 
- Attackers and defenders commonly have difficulty discovering or auditing all the accesses of a user or how these accesses are interconnected to give privileges to a user that are not supposed to exist. 
- Because the attack surface and the amount of data produced in Active Directory environments are highly complex and evolving, and because we needed a way to automate the collection and analysis of this data, @_wald0 , @harmj0y , and @CptJesus created BloodHound . 
- 
- 
- Note: To understand more about Active Directory, we can look at these modules Introduction to Active Directory and Active Direct
-
-- *Disproof:* Refuted when: the action is unreachable for the lower-privileged identity tested, i.e. the same request returns an authorisation failure rather than the elevated result. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Attackers and defenders commonly have difficulty discovering or auditing all the”) does not occur under a test that isolates that control.
-- *Evidence:* high_confidence — [academy.hackthebox.com](https://academy.hackthebox.com/course/preview/active-directory-bloodhound); [attack.mitre.org](https://attack.mitre.org/techniques/T1222/001/); [securelist.com](https://securelist.com/tr/payload-ransomware-via-group-policy/121335/)
 
 **With StrongCertificateBindingEnforcement configured as 0, an account with GenericWrite permissions can be exploited to compromise any other account.**
 
@@ -318,13 +293,6 @@ Discard when the report stops at the ACE: the abuse catalogue states these abuse
 
 - *Disproof:* Would be wrong where the same principal is low-privilege and reachable, or where the ACE grants the right to a group the tester already belongs to.
 - *Evidence:* high_confidence — [specterops.io](https://specterops.io/blog/2019/02/28/a-case-study-in-wagging-the-dog-computer-takeover/); [thehacker.recipes](https://www.thehacker.recipes/ad/movement/dacl/)
-
-**A BloodHound attack path or AdminTo-style edge is a capability finding and not an exploitation finding, because the graph records what is permitted rather than what was performed.**
-
-The most common false positive in this class is escalating a graph edge into an incident. BloodHound represents relationships as edges between objects - member of a group, AdminTo, and similar - and its value is finding attack paths that traditional enumeration cannot see, which is exactly why the edges are a capability map. An edge says the ACL permits the transition. It does not say anyone took it. In a real incident the route taken often cannot be reconstructed at all: privileged-access routes such as DCSync, Kerberoasting of privileged service accounts, or Pass-the-Hash/Pass-the-Ticket may be left genuinely unresolved because the telemetry needed to choose between them was not collected. Therefore report a capability with a severity tied to reachability, and reserve incident language for an edge you have independent execution evidence for.
-
-- *Disproof:* If the privileged route was never executed - no ticket request matching the edge, no DCSync replication event, no hash-authenticated logon on the downstream host - then the edge remains a latent misconfiguration and the exploitation claim built on it is unsupported.
-- *Evidence:* high_confidence — [bloodhound.readthedocs.io](https://bloodhound.readthedocs.io/en/latest/data-analysis/edges.html); [bloodhound.specterops.io](https://bloodhound.specterops.io/resources/edges/generic-all); [learn.microsoft.com](https://learn.microsoft.com/en-us/dotnet/api/system.directoryservices.activedirectoryrights?view=net-8.0)
 
 ## Known bypasses
 

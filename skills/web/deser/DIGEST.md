@@ -2,7 +2,7 @@
 # Insecure Deserialization
 
 > surface: `web` · CWE: CWE-502 · OWASP: A08:2021
-> maturity: **mature** — 44 items, 44 supported, 6 FP rules, 1 chains
+> maturity: **mature** — 44 items, 43 supported, 6 FP rules, 1 chains
 
 Data is reconstructed into a live object graph whose type system then invokes attacker-reachable behaviour.
 
@@ -70,9 +70,6 @@ Data is reconstructed into a live object graph whose type system then invokes at
 - **Since Pickle allows objects to define the process for how they should be unpickled, the attacker can direct the unpickle process to call Popen in the subprocess module and execute /bin/sh.**  
   `high_confidence` · score 0.7975 · disproved by: Refuted when: the value is bound as a parameter or written through the framework's own encoder, so the interpreter never sees attacker text as syntax. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Since Pickle allows objects to define the process for how they should be unpickl”) does not occur under a test that isolates that control.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Deserialization_Cheat_Sheet.html> · <https://cwe.mitre.org/data/definitions/502.html>
-- **PHP's phar:// stream wrapper deserializes a PHAR's serialized manifest metadata implicitly when any filesystem operation is performed on the stream, so a polyglot file masquerading as an image can achieve RCE through an innocuous method such as file_exists().**  
-  `high_confidence` · score 0.784 · disproved by: The PHAR technique requires the application to (1) accept a file that the attacker can upload, (2) pass that file into a phar:// stream, and (3) trigger a filesystem operation that reaches the phar wrapper. If uploads are restricted to non-executable types, the file is stored outside the web root, or no filesystem function is called on user input, the attack path is blocked.
-  sources: <https://www.sonarsource.com/blog/phpbb3-phar-deserialization-to-remote-code-execution/> · <https://portswigger.net/web-security/deserialization/exploiting>
 - **Magic methods invoked automatically during deserialization (PHP __wakeup()/__destruct(), Java readObject()) and gadget chains let an attacker pass data into dangerous sinks without manually invoking functions; pre-built tools such as ysoserial (Java) and PHPGCC (PHP) ship known chains.**  
   `high_confidence` · score 0.783 · disproved by: A class with a magic method is not inherently vulnerable: the magic method is only dangerous if it passes attacker-controlled data into a dangerous sink, and if the application does not deserialize untrusted input at all. Similarly, a gadget chain is only exploitable if the required classes and gadgets exist on the server's classpath.
   sources: <https://community.owasp.org/vulnerabilities/Deserialization_of_untrusted_data> · <https://portswigger.net/web-security/deserialization/exploiting>

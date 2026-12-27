@@ -1,6 +1,6 @@
 # Methodology — OAuth 2.0 / OIDC Misconfiguration
 
-> Derived from 37 verified items. Regenerate with `python -m wks.methodgen --class oauth --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 33 verified items. Regenerate with `python -m wks.methodgen --class oauth --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
 
@@ -28,15 +28,6 @@ Determine client type: does the bundle or app contain a client_secret (public cl
 
 _What to look for while mapping the surface, and where each signal tells you the rest of the procedure is worth running._
 
-**Only the front-channel legs of the authorization code flow appear in the proxy: the code-for-access-token exchange and the subsequent API calls run back-end and are never observed, so the flow must be identified from response_type=code plus an authorization code parameter on the /callback request.**
-
-Only the front-channel legs of the authorization code flow appear in the proxy: the code-for-access-token exchange and the subsequent API calls run back-end and are never observed, so the flow must be identified from response_type=code plus an authorization code parameter on the /callback request.
-
-HackTricks reference: oauth 2.0 hunting methodology (https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md)
-
-- *Disproof:* Seeing the token request or the API calls in captured traffic shows they are front-channel and refutes the assumption that this leg is server-side only.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/565.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9700.txt)
-
 **The authorization request URL itself is the recon artifact: its parameters reveal client_id, redirect_uri, response_type, scope and whether state/nonce are used.**
 
 Capture the full GET /authorization?client_id=...&redirect_uri=...&response_type=...&scope=...&state=... line. Absence of state or nonce is the loudest signal. Identify the provider from the Host header, then pull /.well-known/openid-configuration for the full endpoint list and supported grant/response types.
@@ -44,30 +35,12 @@ Capture the full GET /authorization?client_id=...&redirect_uri=...&response_type
 - *Disproof:* The authorization request is a POST-only or fully server-side flow with no browser-visible query parameters and no third-party AS.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/oauth)
 
-**A front-channel GET to the /authorization endpoint carrying response_type=code, followed by a redirect of the user to the registered redirect_uri after consent, is how a hunter confirms the client is using the authorization code grant and captures the endpoints to attack.**
-
-A front-channel GET to the /authorization endpoint carrying response_type=code, followed by a redirect of the user to the registered redirect_uri after consent, is how a hunter confirms the client is using the authorization code grant and captures the endpoints to attack.
-
-HackTricks reference: oauth 2.0 hunting methodology (https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md)
-
-- *Disproof:* If the authorization request uses a different response_type, or no /authorization request and provider redirect are captured at all, this flow signature does not identify the grant in use.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/565.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9700.txt)
-
 **response_type=token still being honoured, or a client_secret shipped inside an SPA/mobile bundle, means tokens and client credentials are exposed by design.**
 
 Flip response_type=code to response_type=token on a live authorization request; if the AS returns #access_token= in the fragment the implicit grant is enabled and the front channel is your exfil path. Separately grep JS bundles, apk smali and .env files for client_secret / clientSecret alongside client_id - a secret in a public bundle makes the client effectively public.
 
 - *Disproof:* response_type=token is rejected with unsupported_response_type, and no client_secret exists in any client-side artifact.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9700.html)
-
-**In the authorization code grant the credential is handed over in the front-channel redirect, arriving as a query parameter on the redirect_uri, so it is visible in proxy history and server logs rather than kept server-side.**
-
-In the authorization code grant the credential is handed over in the front-channel redirect, arriving as a query parameter on the redirect_uri, so it is visible in proxy history and server logs rather than kept server-side.
-
-HackTricks reference: oauth 2.0 hunting methodology (https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md)
-
-- *Disproof:* A callback that delivers the code outside the query string means the code is not exposed in the captured GET request.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/565.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc9700.txt)
 
 ## 3. Test sequence
 
@@ -107,15 +80,6 @@ nitiated (such as clicking on a Login button)
 
 - *Disproof:* Refuted when the authorization server returns tokens via query fragment or code exchange instead of POSTing a form body to the redirect URI. Settle it by intercepting the redirect response and inspecting Content-Type and body parsing; if no URL-encoded form post carries the tokens, this flow is not in use.
 - *Evidence:* high_confidence — [auth0.com](https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies); [capec.mitre.org](https://capec.mitre.org/data/definitions/61.html)
-
-**Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.**
-
-Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.
-
-HackTricks reference: saml (https://kathan19.gitbook.io/howtohunt/saml/saml.md)
-
-- *Disproof:* An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/565.html); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/saml/saml.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc7636.html)
 
 **Modified/deleted request_uri achieves code issuance to attacker redirect.**
 

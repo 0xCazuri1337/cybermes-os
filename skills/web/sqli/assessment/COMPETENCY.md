@@ -1,6 +1,6 @@
 # Methodology — SQL Injection
 
-> Derived from 53 verified items. Regenerate with `python -m wks.methodgen --class sqli --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 51 verified items. Regenerate with `python -m wks.methodgen --class sqli --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Attacker-controlled input is concatenated into a SQL statement, so the query structure becomes attacker-controlled.
 
@@ -69,15 +69,6 @@ Time-based blind SQLi is used when the injected query produces no output to the 
 - *Disproof:* The claim is false when the observed delay is identical regardless of the condition, which means the database never evaluated the predicate, or when the delay is caused by the endpoint's own behaviour (slow query, saturation, upstream dependency) rather than by the injected predicate. It also fails when the payload is bound, since the function then receives a literal string and never sleeps.
 - *Evidence:* high_confidence — [owasp.org](https://owasp.org/www-community/attacks/SQL_Injection); [portswigger.net](https://portswigger.net/web-security/sql-injection)
 
-**A UNION-based SQL injection is confirmed by matching the result-set column count through successively longer runs of NULL placeholders, and NULL is used as the filler because it type-checks in any column position and so maximises the chance the payload succeeds.**
-
-A UNION-based SQL injection is confirmed by matching the result-set column count through successively longer runs of NULL placeholders, and NULL is used as the filler because it type-checks in any column position and so maximises the chance the payload succeeds.
-
-HackTricks reference: sql injection (https://kathan19.gitbook.io/howtohunt/sqli/sql_injection.md)
-
-- *Disproof:* If no NULL-counted payload ever produces the extra result set or alters the response, the column count was never matched and the UNION injection is not demonstrated.
-- *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/89.html); [docs.djangoproject.com](https://docs.djangoproject.com/en/5.0/topics/db/sql/); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/sqli/sql_injection.md)
-
 **Where one server-side script dispatches on the presence of a parameter, deleting the parameter name selects a different branch, so an attacker reaches code paths the UI never exposes.**
 
 PortSwigger names the mistaken assumption and the reachability consequence. One misconception is that users will always supply values for mandatory input fields; browsers may prevent ordinary users from submitting a form without a required input, but attackers can tamper with parameters in transit, and this even extends to removing parameters entirely. This is a particular issue in cases where multiple functions are implemented within the same server-side script, in which case the presence or absence of a particular parameter may determine which code is executed; removing parameter values may allow an attacker to access code paths that are supposed to be out of reach. The test procedure matters because the two deletions behave differently: remove one parameter at a time so all relevant code paths are reached, and try deleting the name of the parameter as well as the value, because the server will typically handle both cases differently. Follow multi-stage processes to completion, because tampering with a parameter in one step may have an effect on another step further along in the workflow. Include cookies in the sweep.
@@ -118,13 +109,6 @@ Write-up provenance: Esther7171/HackTheBox-Writeups-Walkthroughs :: Write-ups/Ac
 
 - *Disproof:* ** If the same XML-entity-encoded payload and its plain-text twin are both blocked, or the encoded form returns a parse error / literal-match control identical to baseline, the WAF normalises XML entities before inspection and the bypass does not exist on that target.
 - *Evidence:* high_confidence — [cheatsheetseries.owasp.org](https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html); [portswigger.net](https://portswigger.net/web-security/sql-injection)
-
-**A UNION-based SQL injection is confirmed by matching the number of columns in the injected result set against the original query using successive NULL placeholders, then selecting data from other tables.**
-
-UNION-based injection requires the injected SELECT to produce the same number of columns as the original query, so the tester probes column counts with ' UNION SELECT NULL --, then ' UNION SELECT NULL, NULL --, and so on, until the response changes. NULL is the preferred filler because it type-checks in any column position and therefore maximises the chance the payload is accepted. Once the column count is matched, the attacker substitutes with useful values: database version, current user, and table and column names drawn from information_schema or equivalent metadata tables, ending with full data extraction of the target schema.
-
-- *Disproof:* The claim is false when the original query always returns a fixed number of columns unrelated to the injection point, when the database does not expose the metadata used (a closed source or heavily restricted RDBMS), or when the response is identical across every NULL-count probe, which proves no UNION result set reached the output.
-- *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/sql-injection/union-based); [w3schools.com](https://www.w3schools.com/sql/sql_union.asp)
 
 **UNION SELECT NULL with increasing NULL counts finds the column count, then a string marker in each position finds a column type that can carry exfiltrated data.**
 

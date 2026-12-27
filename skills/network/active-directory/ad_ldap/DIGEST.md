@@ -2,7 +2,7 @@
 # LDAP as an Attack Surface
 
 > surface: `ad` · CWE: CWE-90 · OWASP: —
-> maturity: **mature** — 26 items, 26 supported, 6 FP rules, 1 chains
+> maturity: **mature** — 27 items, 27 supported, 6 FP rules, 1 chains
 
 Directory queries are attacker-reachable structure: an unescaped filter changes the query, and an unsigned bind lets the response be forged.
 
@@ -31,6 +31,9 @@ Directory queries are attacker-reachable structure: an unescaped filter changes 
 - **An LDAP search filter is a structured query supplied by the client, so any code path that concatenates unescaped user input into a filter lets the input redefine the query rather than narrow it.**  
   `high_confidence` · score 0.8805 · disproved by: If a filter containing ')' and '*' returns the identical entry set as the escaped form, or the server rejects unbalanced filter syntax outright, then filter injection is not reachable on this path.
   sources: <https://cwe.mitre.org/data/definitions/90.html> · <https://www.rfc-editor.org/rfc/rfc4511.html>
+- **LDAPS/Schannel Bypass: Exploit weak TLS configuration on LDAPS (636) for MITM or downgrade to LDAP (389)**  
+  `high_confidence` · score 0.799 · disproved by: LDAPS only enforced, LDAP 389 disabled, client cert validation required, TLS 1.2+ enforced
+  sources: <https://blog.fox-it.com/2018/12/20/dumping-ldap-credentials-via-mitm/> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/9f1f44a3-2483-4e9e-87d4-4e8b95712f8f> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/configure-ldaps> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/enable-tls-1-2> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/ldap-channel-binding-token>
 - **Nmap LDAP scripts enumerate naming contexts, users, and groups from a domain controller on ports 389 and 636.**  
   `high_confidence` · score 0.764 · disproved by: LDAP ports are filtered or the server requires signing and rejects the query.
   sources: <https://hoop.dev/blog/ldap-with-nmap-finding-and-enumerating-directory-services> · <https://h3ll-ka1ser.gitbook.io/boot2root/active-directory-penetration-testing/enumeration/no-credentials/ldap-enumeration> · <https://tryhackme.com/room/adbasicenumeration>

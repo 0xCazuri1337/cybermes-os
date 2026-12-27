@@ -2,7 +2,7 @@
 # Mass Assignment / Excessive Data Exposure
 
 > surface: `api` · CWE: CWE-915 · OWASP: API3:2023
-> maturity: **mature** — 25 items, 25 supported, 10 FP rules, 1 chains
+> maturity: **mature** — 22 items, 22 supported, 10 FP rules, 1 chains
 
 The server binds client-supplied fields straight onto a model, so a client can set properties the UI never exposes — including privilege fields.
 
@@ -40,14 +40,8 @@ The server binds client-supplied fields straight onto a model, so a client can s
 
 ## Test
 
-- **Mass assignment fields that can be guessed without source access let an attacker set writable attributes, because the binder accepts discovered field names from the request.**  
-  `high_confidence` · score 0.924 · disproved by: Refuted when a guessed privileged field is ignored and the state matches the baseline, so binder did not accept it. The distinguishing check is the object state with the guessed field versus the baseline.
-  sources: <https://cwe.mitre.org/data/definitions/915.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html>
 - **A mass assignment test is proven when extra fields in a form are bound to the domain object, because the binder sets properties the user should not edit.**  
   `high_confidence` · score 0.924 · disproved by: Refuted when the extra field is ignored and the property matches the baseline, so binding did not set it. The distinguishing check is the property value versus the baseline.
-  sources: <https://cwe.mitre.org/data/definitions/915.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html>
-- **Mass assignment of role is proved by adding a role field to a profile update request and observing the account role change in the response.**  
-  `high_confidence` · score 0.924 · disproved by: Refuted when the role parameter is ignored and the account role in the response and in a follow-up profile read remains unchanged.
   sources: <https://cwe.mitre.org/data/definitions/915.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html>
 - **A mass assignment flaw is proven when adding an unintended isAdmin parameter to a profile update request causes the created or updated object to carry administrative privilege.**  
   `high_confidence` · score 0.924 · disproved by: Refuted when the additional isAdmin parameter is ignored and the resulting object matches the baseline without administrative privilege, so binding is allowlisted The distinguishing check is the resulting object state after the over-posted request versus the baseline object state from the intended fields only If that check shows the protected behaviour did not occur for the probe request, the claim does not hold for this endpoint.
@@ -87,9 +81,6 @@ The server binds client-supplied fields straight onto a model, so a client can s
 
 - **A mass assignment variant binds a sensitive isAdmin property from the request body, so adding isAdmin true to an otherwise ordinary profile update parameter set promotes the caller's account to administrator.**  
   `high_confidence` · score 0.96 · disproved by: Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the added isAdmin parameter is ignored and the account's privileges match the baseline, showing only allow-listed properties are bound.
-  sources: <https://cwe.mitre.org/data/definitions/915.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html>
-- **Mass assignment of isAdmin is a variant where adding isAdmin to a registration or update payload creates an administrator account.**  
-  `high_confidence` · score 0.924 · disproved by: Refuted when isAdmin in the payload is ignored and the created account has the default non-admin role in a follow-up check.
   sources: <https://cwe.mitre.org/data/definitions/915.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Mass_Assignment_Cheat_Sheet.html>
 - **A mass assignment variant binds a nested object in the request payload, so a parameter that the API never documents reaches an internal object and modifies a sensitive nested field.**  
   `high_confidence` · score 0.924 · disproved by: Refuted when the changed request returns the same response as the baseline for an object the caller owns, or when a second account replaying the same payload receives a denial, so the nested object is rejected or unchanged and matches the baseline, showing nested binding is not exposed.

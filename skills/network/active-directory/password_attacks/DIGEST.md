@@ -2,7 +2,7 @@
 # Password Attacks against Active Directory
 
 > surface: `ad` · CWE: CWE-521 · OWASP: —
-> maturity: **mature** — 23 items, 23 supported, 6 FP rules, 1 chains
+> maturity: **mature** — 27 items, 27 supported, 6 FP rules, 1 chains
 
 Directory authentication is online and per-account, so many accounts against one password succeeds where many passwords against one account triggers lockout.
 
@@ -37,9 +37,21 @@ Directory authentication is online and per-account, so many accounts against one
 - **A canary GPP password for a user object that should never be used is the proposed detection approach.**  
   `high_confidence` · score 0.788 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The only approach proposed is to place a canary GPP password belonging to a user”) does not occur under a test that isolates that control.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/> · <https://pentestlab.blog/2019/09/05/microsoft-exchange-password-spraying/>
-- **The badPasswordTime attribute complements these events: if several user objects share the same date and time of last failure, or very close values, spraying is likely.**  
-  `high_confidence` · score 0.772 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The badPasswordTime attribute complements these events: if several user objects ”) does not occur under a test that isolates that control.
-  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://blog.marcfredericgomez.com/active-directory-the-2026-revision-of-the-cisa-guide/>
+- **Credential Stuffing at Scale: Automated injection of breached username/password pairs against authentication endpoints. Success rates of 0.1-2% typical for large datasets.**  
+  `high_confidence` · score 0.7875
+  sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html> · <https://owasp.org/www-community/attacks/Credential_stuffing> · <local://tool_output>
+- **Kerberos Pre-Authentication Attacks (AS-REP Roasting): Requesting AS-REP for accounts with pre-authentication disabled yields encrypted TGTs crackable offline.**  
+  `high_confidence` · score 0.7575
+  sources: <https://github.com/GhostPack/Rubeus> · <https://posts.specterops.io/kerberos-pre-authentication-attacks-11b0c2b5e5e8> · <local://tool_output>
+- **NTLM Relay for Password Hash Capture: Relaying NTLM authentication to capture NetNTLMv2 hashes for offline cracking or relay attacks.**  
+  `high_confidence` · score 0.735
+  sources: <https://github.com/lgandx/Responder> · <https://github.com/secureauthcorp/impacket> · <local://tool_output>
+- **Active Directory Password Policy Exploitation: Leveraging fine-grained password policies (FGPP), password history, and complexity requirements for targeted attacks.**  
+  `supported` · score 0.7075
+  sources: <https://github.com/PowerShellMafia/PowerSploit/blob/master/Recon/PowerView.ps1> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/get-started/adac/introduction-to-active-directory-administrative-center-enhancements--level-100-> · <local://tool_output>
+- **Password Spraying Against Active Directory: Low-and-slow authentication attempts using common passwords across many usernames to avoid account lockout thresholds.**  
+  `supported` · score 0.7075
+  sources: <https://github.com/ROPnOP/kerbrute> · <https://posts.specterops.io/password-spraying-other-attack-techniques-11b0c2b5e5e8> · <local://tool_output>
 
 ## Test
 

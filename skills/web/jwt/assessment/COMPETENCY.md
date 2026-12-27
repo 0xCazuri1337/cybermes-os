@@ -1,6 +1,6 @@
 # Methodology — JWT / Token Validation Failures
 
-> Derived from 40 verified items. Regenerate with `python -m wks.methodgen --class jwt --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 38 verified items. Regenerate with `python -m wks.methodgen --class jwt --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** The application fails to verify a token's signature, algorithm or claims before making an authorization decision.
 
@@ -34,15 +34,6 @@ Base64url-decode the header of every token the target issues, record the `alg` v
 
 - *Disproof:* The `alg:none` token is rejected with 401/403 or an 'invalid signature' response, identical to a token whose payload was tampered with.
 - *Evidence:* high_confidence — [portswigger.net](https://portswigger.net/web-security/jwt); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc8725.html)
-
-**The JWT header is client-readable and names the algorithm used for signing, which makes the alg value the first field to inspect and the first one to tamper with.**
-
-The JWT header is client-readable and names the algorithm used for signing, which makes the alg value the first field to inspect and the first one to tamper with.
-
-HackTricks reference: jwt (https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md)
-
-- *Disproof:* The server ignores the alg stated in the header and validates only tokens it verifies against its own pinned key, so changing alg has no effect.
-- *Evidence:* high_confidence — [datatracker.ietf.org](https://datatracker.ietf.org/doc/html/rfc8725); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc8725.txt)
 
 **A server that accepts a token signed with a key you supplied inside the token itself (jwk, jku, x5u, x5c) is resolving its trust anchor from unauthenticated token input.**
 
@@ -221,15 +212,6 @@ Map which claim the server acts on: `username`/`sub` for session lookup, `isAdmi
 ## 8. Impact
 
 _What is actually demonstrable, and what to stop claiming._
-
-**A JWT exists to establish authenticity, not to hide data, so every claim in the token is readable and rewritable by the client and only signature verification should be trusted.**
-
-A JWT exists to establish authenticity, not to hide data, so every claim in the token is readable and rewritable by the client and only signature verification should be trusted.
-
-HackTricks reference: jwt (https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md)
-
-- *Disproof:* The token is encrypted so its claims are unreadable without the key, or altering a claim makes the server reject the signature.
-- *Evidence:* high_confidence — [datatracker.ietf.org](https://datatracker.ietf.org/doc/html/rfc8725); [kathan19.gitbook.io](https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc8725.txt)
 
 **Reading JWT claims is not a finding: a signed JWT provides integrity and authenticity but not confidentiality, so only forgery or failed verification is a vulnerability.**
 

@@ -2,7 +2,7 @@
 # OAuth 2.0 / OIDC Misconfiguration
 
 > surface: `identity` · CWE: CWE-346 · OWASP: API8:2023
-> maturity: **mature** — 37 items, 37 supported, 7 FP rules, 3 chains
+> maturity: **mature** — 33 items, 33 supported, 7 FP rules, 5 chains
 
 The authorization server or client accepts a redirect, scope, token audience or PKCE flow that it should reject.
 
@@ -19,21 +19,12 @@ The authorization server or client accepts a redirect, scope, token audience or 
 
 ## Signal
 
-- **Only the front-channel legs of the authorization code flow appear in the proxy: the code-for-access-token exchange and the subsequent API calls run back-end and are never observed, so the flow must be identified from response_type=code plus an authorization code parameter on the /callback request.**  
-  `high_confidence` · score 0.9065 · disproved by: Seeing the token request or the API calls in captured traffic shows they are front-channel and refutes the assumption that this leg is server-side only.
-  sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
 - **The authorization request URL itself is the recon artifact: its parameters reveal client_id, redirect_uri, response_type, scope and whether state/nonce are used.**  
   `high_confidence` · score 0.894 · disproved by: The authorization request is a POST-only or fully server-side flow with no browser-visible query parameters and no third-party AS.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://portswigger.net/web-security/oauth>
-- **A front-channel GET to the /authorization endpoint carrying response_type=code, followed by a redirect of the user to the registered redirect_uri after consent, is how a hunter confirms the client is using the authorization code grant and captures the endpoints to attack.**  
-  `high_confidence` · score 0.879 · disproved by: If the authorization request uses a different response_type, or no /authorization request and provider redirect are captured at all, this flow signature does not identify the grant in use.
-  sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
 - **response_type=token still being honoured, or a client_secret shipped inside an SPA/mobile bundle, means tokens and client credentials are exposed by design.**  
   `high_confidence` · score 0.855 · disproved by: response_type=token is rejected with unsupported_response_type, and no client_secret exists in any client-side artifact.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/OAuth2_Cheat_Sheet.html> · <https://www.rfc-editor.org/rfc/rfc9700.html>
-- **In the authorization code grant the credential is handed over in the front-channel redirect, arriving as a query parameter on the redirect_uri, so it is visible in proxy history and server logs rather than kept server-side.**  
-  `high_confidence` · score 0.8515 · disproved by: A callback that delivers the code outside the query string means the code is not exposed in the captured GET request.
-  sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc9700.txt> · <https://kathan19.gitbook.io/howtohunt/oauth/oauth-2.0-hunting-methodology.md>
 
 ## Technique
 
@@ -49,9 +40,6 @@ The authorization server or client accepts a redirect, scope, token audience or 
 - **The authorization server POSTs the tokens to the redirect URI as a URL-encoded form post.**  
   `high_confidence` · score 0.833 · disproved by: Refuted when the authorization server returns tokens via query fragment or code exchange instead of POSTing a form body to the redirect URI. Settle it by intercepting the redirect response and inspecting Content-Type and body parsing; if no URL-encoded form post carries the tokens, this flow is not in use.
   sources: <https://capec.mitre.org/data/definitions/61.html> · <https://auth0.com/docs/manage-users/cookies/spa-authenticate-with-cookies>
-- **Base64 in a SAML message is an encoding and not a protection, so a captured assertion decodes in one step and exposes the identity claims it carries for tampering analysis.**  
-  `high_confidence` · score 0.824 · disproved by: An assertion that is genuinely encrypted rather than base64-encoded, or a capture that never exposes the message, cannot be read by decoding it.
-  sources: <https://cwe.mitre.org/data/definitions/565.html> · <https://www.rfc-editor.org/rfc/rfc7636.html> · <https://kathan19.gitbook.io/howtohunt/saml/saml.md>
 - **Modified/deleted request_uri achieves code issuance to attacker redirect.**  
   `high_confidence` · score 0.806 · disproved by: AS rejects unsigned/tampered request objects; PAR request_uri is single-use, short-lived, bound to session.
   sources: <https://www.rfc-editor.org/rfc/rfc9700.html> · <https://datatracker.ietf.org/doc/draft-ietf-oauth-v2-1/> · <https://datatracker.ietf.org/doc/rfc9700/>

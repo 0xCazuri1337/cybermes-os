@@ -2,7 +2,7 @@
 # WebSocket Weaknesses
 
 > surface: `web` · CWE: 1004 · OWASP: A04:2021
-> maturity: **mature** — 31 items, 31 supported, 12 FP rules, 1 chains
+> maturity: **mature** — 30 items, 30 supported, 12 FP rules, 1 chains
 
 The persistent channel inherits origin, authorisation and message-validation weaknesses of its upgrade request.
 
@@ -22,9 +22,6 @@ The persistent channel inherits origin, authorisation and message-validation wea
 - **Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connections are not restricted by the browser's same-origin policy.**  
   `high_confidence` · score 0.8155 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Browser WebSocket behavior : Unlike traditional HTTP requests, WebSocket connect”) does not occur under a test that isolates that control.
   sources: <https://socket.io/docs/v4/handling-cors/> · <https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/> · <https://www.rfc-editor.org/rfc/rfc6455.txt>
-- **Take into account that cookies will work just fine if the web app and the API are served from the same domain, so you might not need token based authentication.**  
-  `high_confidence` · score 0.788 · disproved by: Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Take into account that cookies will work just fine if the web app and the API ar”) does not occur under a test that isolates that control.
-  sources: <https://portswigger.net/web-security/websockets> · <https://securitylabs.datadoghq.com/articles/claude-mcp-cve-2025-52882/> · <https://www.rfc-editor.org/rfc/rfc6455.txt>
 - **** A server that completes `101 Switching Protocols` without validating `Sec-WebSocket-Key` (16-byte nonce, base64) or `Sec-WebSocket-Version: 13` accepts handshakes that no compliant browser would produce, opening the socket to crafted clients that bypass browser-side controls and complicate forensic attribution.**  
   `high_confidence` · score 0.7785 · disproved by: ** If upgrades with missing, non-base64, or wrong-length `Sec-WebSocket-Key` or with `Sec-WebSocket-Version != 13` are rejected (not 101) and only the compliant handshake completes, there is no handshake-validation gap.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html> · <https://deepstrike.io/blog/mastering-websockets-vulnerabilities> · <https://websocket.org/reference/headers/>

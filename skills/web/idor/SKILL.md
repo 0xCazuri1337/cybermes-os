@@ -1,5 +1,10 @@
 ---
-name: idor-hunting
+id: "idor-hunting"
+name: "IDOR / BOLA (Object-Level Authorization)"
+class_id: "idor"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting IDOR / BOLA (Object-Level Authorization) in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `api` · CWE CWE-639 · OWASP API1:2023
-> evidence: 37 items, 37 supported, 5 FP rules, 2 chains
+> evidence: 35 items, 34 supported, 5 FP rules, 2 chains
 > maturity: **mature**
 
 A server fails to verify that the authenticated caller is entitled to the specific object identified by the request, so one user reaches another's data.
@@ -64,12 +69,6 @@ A server fails to verify that the authenticated caller is entitled to the specif
 - Nested child refs, URL-matching discrepancies and GraphQL global node IDs all reach objects the checked field never validated.  _(merged 1 duplicate row(s))_
   - **Disproof:** Both legs of every nested path are independently authorized, routing variants 404, and node(id:)/nodes(ids:) is absent from the schema or enforces ownership.
   - Sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://docs.github.com/en/graphql/guides/using-global-node-ids>
-- Object ids that are GUIDs or so-called encrypted values must still be tested, because obscuring the object id is not an ownership check.  _(merged 1 duplicate row(s))_
-  - **Disproof:** Two accounts swapping or altering opaque object ids never see each other's object, showing the authorization decision is enforced on something other than the id value.
-  - Sources: <https://portswigger.net/web-security/access-control> · <https://www.postgresql.org/docs/current/ddl-rowsecurity.html> · <https://kathan19.gitbook.io/howtohunt/idor/idor.md>
-- The IDOR test is to modify the value of the parameter that points directly at an object and observe whether authorization is still enforced for the newly referenced object.  _(merged 1 duplicate row(s))_
-  - **Disproof:** Requesting another user's object id with the same session returns an authorization error and no data belonging to the other account.
-  - Sources: <https://portswigger.net/web-security/access-control> · <https://www.postgresql.org/docs/current/ddl-rowsecurity.html> · <https://kathan19.gitbook.io/howtohunt/idor/idor.md>
 - The core test is substituting the object identifier in every carrier of the same request - path, query, body, and header - with no other change.  _(merged 1 duplicate row(s))_
   - **Disproof:** Every carrier version of the request returns 403/404 or a B-owned payload identical in length and content to the baseline denial.
   - Sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://portswigger.net/web-security/access-control/idor>
@@ -79,9 +78,6 @@ A server fails to verify that the authenticated caller is entitled to the specif
 - Token/URL issued to tenant A reaches tenant B object.  _(merged 1 duplicate row(s))_
   - **Disproof:** Cross-tenant replay returns 403 and signature includes tenant+principal+expiry, fully bound.
   - Sources: <https://securestartkit.com/blog/supabase-storage-multi-tenant-rls-2026> · <https://github.com/ShulkwiSEC/bb-huge/blob/main/skills/curated/bola-idor/SKILL.md> · <https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md>
-- `GET /api/obj/{id}` as B, then replay as A without Authorization (or swapping X-Tenant-ID / tenant slug / subdomain) returns B's object.  _(merged 1 duplicate row(s))_
-  - **Disproof:** A gets 401/403 or own-tenant object on every key variation; cache key includes Authorization+tenant.
-  - Sources: <https://gist.github.com/mq1n/6452eebe6f8c0c66f24dd84ffc6ea1ae> · <https://github.com/dmbs335/the-map/blob/main/02-auth/idor-bola.md> · <https://breachvex.com/learn/idor>
 - `POST /api/batch {ids:[mine,victim]}` or import archive with foreign keys binds victim objects to caller's project.  _(merged 1 duplicate row(s))_
   - **Disproof:** Entire batch fails atomic 403/404 and import drops/rejects all foreign keys.
   - Sources: <https://portswigger.net/web-security/access-control/idor> · <https://github.com/anamorsyai/bugbounty-writeup-study-lab/blob/main/study/01-IDOR-BOLA.md> · <https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md>
@@ -203,5 +199,129 @@ A server fails to verify that the authenticated caller is entitled to the specif
 ---
 Full class document: `skills/web/idor/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id idor`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **IDOR / BOLA (Object-Level Authorization)** (class `idor`, surface `api`, CWE CWE-639, OWASP API1:2023). Scope: detect and validate this weakness class against in-scope targets only. 35 curated items (34 supported), 5 false-positive rules, 2 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- A response that differs materially when you substitute another user's object id (200 + their data instead of 403/404) is the primary recon signal for BOLA.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The substituted-id response is byte-identical in status and body to the own-object response, or returns 403/404 with no B-owned fields anywhere in the payload.
+  - Sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://portswigger.net/web-security/access-control> · <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html>
+- Gaps in otherwise sequential id sequences, and object responses that embed foreign owner ids, are recon signals that a collection is enumerable and unfiltered.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every id returned is an opaque non-sequential token with no gaps to infer, and no response contains any foreign owner or tenant identifier.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/12-API_Testing/01-Testing_GraphQL/>
+
+
+## Prerequisites & Inputs
+
+- An IDOR hunt needs a parameter whose user-supplied value directly selects an object such as a picture, a comment, PII or a department, because that handle is what an attacker can repoint.  _(merged 1 duplicate row(s))_
+  - **Disproof:** No request parameter takes an object identifier from the client, so the object is chosen server-side and there is nothing for the tester to repoint.
+  - Sources: <https://cwe.mitre.org/data/definitions/639.html> · <https://portswigger.net/web-security/access-control> · <https://kathan19.gitbook.io/howtohunt/idor/idor.md>
+- IDOR is exploitable at scale when object references are nested (child object under a parent path) or are sequential/guessable values.  _(merged 1 duplicate row(s))_
+  - **Disproof:** All references are high-entropy and non-derivable, or every nested route validates the parent-child relationship against the session owner before acting.
+  - Sources: <https://cwe.mitre.org/data/definitions/639.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html>
+- IDOR/BOLA is only possible where a client-supplied identifier selects the object the server acts on, in the path, query string, header or body.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every request either carries no object identifier at all, or the identifier is server-generated/signed and cannot be altered without invalidating the request.
+  - Sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html>
+- IDOR/BOLA needs two things at once: an endpoint that accepts a user-controllable object id, and the absence of any check that the caller may access or modify the object that id resolves to.  _(merged 1 duplicate row(s))_
+  - **Disproof:** An endpoint that accepts an attacker-supplied object id but still refuses cross-account access with 403 or 404 because it verifies the caller's ownership refutes the missing-authorization half of the claim.
+  - Sources: <https://portswigger.net/web-security/access-control/idor> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- An insecure direct object reference is proven by requesting an identical endpoint under another user's identifier and receiving that user's record instead of a 403/404.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when the server enforces an ownership check on the object identifier and returns 403/404 for a foreign object, which is the correct behaviour.
+  - Sources: <https://cwe.mitre.org/data/definitions/639.html> · <https://portswigger.net/web-security/access-control/idor> · <https://raw.githubusercontent.com/Esther7171/HackTheBox-Writeups-Walkthroughs/main/Write-ups/Academy/05.%20Web%20Exploitation/30.%20Web%20Attacks/Web%20Attacks.md>
+- Call `AdminService.DeleteUser` / WS `admin:delete` / enqueue job with victim `object_id` succeeds as low-priv.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Non-HTTP transports return PERMISSION_DENIED/close with diff for low-priv vs admin; jobs validate tenant_id on dequeue.
+  - Sources: <https://portswigger.net/web-security/access-control> · <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://github.com/BitterSecurity/Decepticon/blob/cc6044561ff32188dc0aa899bcc7d3666ffcfd1c/packages/decepticon/decepticon/skills/standard/exploit/web/bfla/SKILL.md>
+- IDOR coverage comes from pairing a forced-browse / auth-matrix pass that maps which roles may reach each endpoint with bulk sweeps of collected object ids, rather than probing one identifier at a time by hand.  _(merged 1 duplicate row(s))_
+  - **Disproof:** A hunt that only issues single-id probes, or that never maps roles to endpoints, refutes this pairing as the thing that actually produces IDOR coverage.
+  - Sources: <https://portswigger.net/web-security/access-control/idor> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/idor.md>
+- Ideally, User IDs should be randomly generated to prevent the creation of predictable or sequential IDs, which could pose a security risk, especially in systems where User IDs might be exposed or inferred from external sources.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the response is byte-identical to the baseline when the same request is made without the crafted input. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“Ideally, User IDs should be randomly generated to prevent the creation of predic”) does not occur under a test that isolates that control.
+  - Sources: <https://portswigger.net/web-security/access-control> · <https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html>
+- Nested child refs, URL-matching discrepancies and GraphQL global node IDs all reach objects the checked field never validated.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Both legs of every nested path are independently authorized, routing variants 404, and node(id:)/nodes(ids:) is absent from the schema or enforces ownership.
+  - Sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://docs.github.com/en/graphql/guides/using-global-node-ids>
+- The core test is substituting the object identifier in every carrier of the same request - path, query, body, and header - with no other change.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every carrier version of the request returns 403/404 or a B-owned payload identical in length and content to the baseline denial.
+  - Sources: <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/> · <https://portswigger.net/web-security/access-control/idor>
+- The system's authorization functionality does not prevent one user from gaining access to another user's data or record by modifying the key value identifying the data.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Refuted when: the same behaviour is absent when the single named control in the claim is present, and the control is shown to be present rather than assumed. Settle it by running the identical request with and without that one control and diffing the response -- if the difference the claim predicts does not appear, the claim is false. Specifically, this is refuted if the behaviour described (“The system's authorization functionality does not prevent one user from gaining ”) does not occur under a test that isolates that control.
+  - Sources: <https://cwe.mitre.org/data/definitions/639.html> · <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/>
+- Token/URL issued to tenant A reaches tenant B object.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Cross-tenant replay returns 403 and signature includes tenant+principal+expiry, fully bound.
+  - Sources: <https://securestartkit.com/blog/supabase-storage-multi-tenant-rls-2026> · <https://github.com/ShulkwiSEC/bb-huge/blob/main/skills/curated/bola-idor/SKILL.md> · <https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md>
+- `POST /api/batch {ids:[mine,victim]}` or import archive with foreign keys binds victim objects to caller's project.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Entire batch fails atomic 403/404 and import drops/rejects all foreign keys.
+  - Sources: <https://portswigger.net/web-security/access-control/idor> · <https://github.com/anamorsyai/bugbounty-writeup-study-lab/blob/main/study/01-IDOR-BOLA.md> · <https://github.com/samugit83/redamon/blob/master/agentic/community-skills/idor_bola_exploitation.md>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: A gateway rule like DENY: POST, /admin/deleteUser, managers is enforced at the platform layer; replay the identical body as GET, or as an unrecognised verb like POSTX that falls through to a generic handler.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (idor.technique.method_override_and_content_type_swap) states the full boundary.
+  - Sources: <https://portswigger.net/web-security/access-control> · <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/REST_Security_Cheat_Sheet.html>
+- A convincing observation for this class is: Replay the request as A with that id and confirm the response body contains the canary string and B's identity fields, not merely a 200.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (idor.validation.two_account_cross_tenant_read) states the full boundary.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html> · <https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html> · <https://portswigger.net/web-security/access-control/idor>
+- Multiple permissive row-level policies on the same table are OR-combined, so adding a second broad policy silently turns a narrow owner-scoped policy into a wider one without any change to the original statement.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim does not apply if the policies are restrictive rather than permissive, because restrictive policies combine with AND and can only narrow the set. It also fails if only one policy applies to the operation and role in question - policies can be scoped to specific commands and specific roles, so a SELECT-only broad policy says nothing about UPDATE. And it is not the explanation when the visible rows come from a join or from a security-definer function reading a table with no policy, since that path never passes through the policy combination at all. When in doubt, the decisive artefact is the effective row set for the calling role, not an inference about which policies were OR-combined.
+  - Sources: <https://www.postgresql.org/docs/current/ddl-rowsecurity.html> · <https://docs.djangoproject.com/en/5.0/topics/auth/default/>
+
+
+## Validation & False-Positive Rejection
+
+- A 404 for an out-of-range identifier is not evidence that the endpoint enforces ownership; the conclusive test is a differential response between two identifiers that both exist and belong to different principals.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim is wrong if the enumeration you used did return objects you do not own - a leaked identifier in a listing response, an export, a sitemap, a sequential id visible in a public page, or a second account you control. In that case the differential is already available and a 404 on some other id is irrelevant. It is also wrong if the endpoint applies authorisation before existence: a handler that checks ownership first and returns 403 for anything not owned, existing or not, produces 404s for nonexistent ids precisely because the check ran - so the 404 is evidence of the check in that ordering. And a 404 can come from a tenant lookup that scopes by account as well as by id, which is a real object gate, so the status code alone never settles it.
+  - Sources: <https://cwe.mitre.org/data/definitions/639.html> · <https://docs.djangoproject.com/en/5.0/topics/auth/default/> · <https://docs.djangoproject.com/en/5.0/topics/db/queries/>
+- Cross-tenant read is only proven when user A retrieves an object created and exclusively owned by user B, with the two accounts fully separated.  _(merged 1 duplicate row(s))_
+  - **Disproof:** As A the request returns 403/404 or an empty record, and the canary string never appears in any A-visible response; or B's object turns out to be shared/public by design.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html> · <https://portswigger.net/web-security/access-control/idor> · <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/12-API_Testing/01-Testing_GraphQL/>
+- Cross-tenant write is proven only when user A's mutation changes state on B's object and B observes the change in their own authenticated session.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The mutation returns 403/404 and B's object is byte-for-byte unchanged when re-read by B, or B's session shows a reverted/rolled-back state.
+  - Sources: <https://cwe.mitre.org/data/definitions/639.html> · <https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **GET /api/invoice/{id} returns another user's invoice data** — killed by: Both accounts received byte-identical bodies; the id is resolved within the caller's tenant server-side, so no other tenant's record was reachable
+- **Reject the finding when the object is intentionally public/shared, or when the returned record actually belongs to the reporter's own tenant or account.** — killed by: The payload's owner/tenant/organisation identifier equals the reporter's session identity or their org, or the resource is documented/public in the product UI with no sharing control.
+- **Sequential object IDs returning 200 prove an IDOR** — killed by: both accounts received byte-identical bodies scoped to their own tenant, so the sequential ID resolved within the caller tenant
+- **A UUID appearing in a response proves the next ID is guessable** — killed by: the neighbouring UUID returned 404 while the control object returned 200, so the next object was not reachable by guessing
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: CWE-639
+- OWASP: API1:2023
+- Related classes: `jwt`
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

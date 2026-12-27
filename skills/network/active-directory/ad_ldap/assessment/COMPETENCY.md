@@ -1,6 +1,6 @@
 # Methodology — LDAP as an Attack Surface
 
-> Derived from 26 verified items. Regenerate with `python -m wks.methodgen --class ad_ldap --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
+> Derived from 27 verified items. Regenerate with `python -m wks.methodgen --class ad_ldap --apply`. Do not hand-edit: this file is a projection of the evidence, and edits are lost on the next cycle.
 
 **Surface.** Directory queries are attacker-reachable structure: an unescaped filter changes the query, and an unsigned bind lets the response be forged.
 
@@ -60,6 +60,13 @@ The LDAP filter is not a value the server looks up — it is the predicate that 
 
 - *Disproof:* If a filter containing ')' and '*' returns the identical entry set as the escaped form, or the server rejects unbalanced filter syntax outright, then filter injection is not reachable on this path.
 - *Evidence:* high_confidence — [cwe.mitre.org](https://cwe.mitre.org/data/definitions/90.html); [rfc-editor.org](https://www.rfc-editor.org/rfc/rfc4511.html)
+
+**LDAPS/Schannel Bypass: Exploit weak TLS configuration on LDAPS (636) for MITM or downgrade to LDAP (389)**
+
+LDAPS bypass chain: (1) LDAPS (port 636) uses TLS over LDAP, (2) Weak TLS config: self-signed cert, TLS 1.0/1.1, weak ciphers, no cert validation, (3) Attacker MITMs LDAPS: strip TLS (downgrade to 389), present fake cert, (4) StartTLS on 389: negotiate TLS on plaintext port, (5) Tools: ldapsearch -Z (StartTLS), mitmproxy, custom TLS strip, (6) Impact: Credential interception, MITM on LDAP auth, (7) Real-world: Many ADs still allow LDAP 389 + StartTLS, weak LDAPS config, (8) Prevention: Enforce LDAPS only, disable LDAP 389, require client cert validation, TLS 1.2+.
+
+- *Disproof:* LDAPS only enforced, LDAP 389 disabled, client cert validation required, TLS 1.2+ enforced
+- *Evidence:* high_confidence — [blog.fox-it.com](https://blog.fox-it.com/2018/12/20/dumping-ldap-credentials-via-mitm/); [learn.microsoft.com](https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/ldap-channel-binding-token)
 
 **Nmap LDAP scripts enumerate naming contexts, users, and groups from a domain controller on ports 389 and 636.**
 

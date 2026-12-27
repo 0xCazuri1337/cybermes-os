@@ -38,6 +38,9 @@ def cmd_init(args) -> int:
 
 def cmd_selftest(args) -> int:
     here = Path(__file__).resolve().parent.parent / "eval" / "test_wks.py"
+    if not here.exists():
+        print("SKIP: eval/test_wks.py not present in this checkout")
+        return 0
     sys.path.insert(0, str(here.parent))
     import importlib.util
     spec = importlib.util.spec_from_file_location("wks_selftest", here)

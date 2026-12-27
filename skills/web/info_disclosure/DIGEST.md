@@ -2,7 +2,7 @@
 # Information Disclosure
 
 > surface: `web` · CWE: 200 · OWASP: A01:2021
-> maturity: **mature** — 36 items, 36 supported, 7 FP rules, 3 chains
+> maturity: **mature** — 36 items, 35 supported, 7 FP rules, 3 chains
 
 Error output, directory listings or metadata reveal more about the system than the caller should learn.
 
@@ -115,9 +115,6 @@ Error output, directory listings or metadata reveal more about the system than t
 
 ## Impact
 
-- **Where exposure measurement reports that more than 80 percent of OT control, power monitoring and IoT systems communicate over legacy insecure protocols such as BACnet and MODBUS, the disclosed asset and protocol inventory is what makes physical disruption a reachable outcome rather than a theoretical one.**  
-  `high_confidence` · score 0.89 · disproved by: If the disclosed inventory cannot be reached from the adversary's compromised asset, or the OT segment is segmented such that no path exists from IT to the affected devices, then the disclosure informs attack planning without enabling physical impact.
-  sources: <https://capec.mitre.org/data/definitions/158.html> · <https://www.claroty.com/blog/data-center-exposures-and-the-pathways-putting-data-center-assets-at-risk> · <https://www.claroty.com/blog/cyberattack-on-norwegian-dam-highlights-password-exposure-risks>
 - **An endpoint surfaced by web page source review is a triage lead whose severity depends on what that endpoint exposes, ranging from an authentication bypass to a sensitive information leak.**  
   `high_confidence` · score 0.8575 · disproved by: The endpoint turns out to be unreachable or fully authorized and exposes neither sensitive data nor an authentication decision.
   sources: <https://capec.mitre.org/data/definitions/118.html> · <https://checkmarx.com/blog/ericsson-sensitive-data-exposure-via-trace-axd/> · <https://kathan19.gitbook.io/howtohunt/web-page-source-code-review/codereviewtips.md>

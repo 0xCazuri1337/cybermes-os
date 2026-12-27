@@ -1,5 +1,10 @@
 ---
-name: graphql-hunting
+id: "graphql-hunting"
+name: "GraphQL-Specific Attack Surface"
+class_id: "graphql"
+category: "web"
+version: "1.0.0"
+status: "active"
 description: Use when hunting GraphQL-Specific Attack Surface in a api target. Ordered prerequisites, signals, techniques, validation bar and false-positive rules.
 # A skill is METHODOLOGY, never authority. These are invariants, not defaults
 # a generator may infer from a target or a grant.
@@ -15,7 +20,7 @@ execution_allowed: false
      python -m wks.skillgen -->
 
 > surface `api` · CWE CWE-1004 · OWASP API8:2023
-> evidence: 30 items, 30 supported, 8 FP rules, 1 chains
+> evidence: 30 items, 29 supported, 8 FP rules, 1 chains
 > maturity: **mature**
 
 A single flexible endpoint replaces many REST routes, so authorization must hold per resolved object rather than per route.
@@ -34,9 +39,6 @@ A single flexible endpoint replaces many REST routes, so authorization must hold
 
 ## Recon signals (where to look)
 
-- A node(id:) or nodes(ids:) field on the root Query type exposes a standard mechanism for asking for an object by its global ID, so the object is reachable by ID rather than only through its parent field.  _(merged 1 duplicate row(s))_
-  - **Disproof:** No node, nodes or __Node interface appears in the schema or in response errors, so objects are only reachable through parent resolvers with their own authorization.
-  - Sources: <https://graphql.org/learn/global-object-identification/> · <https://relay.dev/graphql/objectidentification.htm>
 - A response carrying {"data":{"__typename":"query"}}, or a populated __schema/__type block, confirms a live GraphQL root type rather than a lookalike REST route.  _(merged 1 duplicate row(s))_
   - **Disproof:** Both primitives return an error such as "query not present" or "Cannot query field __schema" with no data object, indicating no GraphQL schema is exposed there.
   - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
@@ -177,5 +179,104 @@ A single flexible endpoint replaces many REST routes, so authorization must hold
 ---
 Full class document: `skills/web/graphql/DIGEST.md` · retrieve more with `python -m wks.cli search "<query>" --class-id graphql`
 
----
-Runbook: [`HUNT.md`](HUNT.md) — every promoted technique mapped to an executable procedure with the observables to record.
+
+## Purpose & Scope
+
+Hunting skill for **GraphQL-Specific Attack Surface** (class `graphql`, surface `api`, CWE CWE-1004, OWASP API8:2023). Scope: detect and validate this weakness class against in-scope targets only. 30 curated items (29 supported), 8 false-positive rules, 1 chains. This document is METHODOLOGY, never authority.
+
+
+## Trigger Conditions
+
+- A response carrying {"data":{"__typename":"query"}}, or a populated __schema/__type block, confirms a live GraphQL root type rather than a lookalike REST route.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Both primitives return an error such as "query not present" or "Cannot query field __schema" with no data object, indicating no GraphQL schema is exposed there.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+
+
+## Prerequisites & Inputs
+
+- An attackable GraphQL surface is a single path (usually /graphql) that accepts a POST body with a JSON {"query": ...} document and serves every operation type.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Every candidate path returns HTML, 404, or a JSON error with no __typename key, meaning no GraphQL service is mounted there.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+- Unauthenticated introspection on the production GraphQL endpoint is the precondition that converts one endpoint into a full map of queries, mutations and private fields.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The probe returns "Introspection is disabled" or an authorization error, and no type, query or mutation names appear in the response body.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+
+
+## Authorization Requirements
+
+Explicit, written authorization for the engagement scope is required before any request leaves the lab. This skill carries `can_authorize: false` and `execution_allowed: false`; it may only be run against targets present in an approved allowlist. Stop immediately if scope or authorization is ambiguous.
+
+
+## Methodology
+
+- ** A GraphQL endpoint that serves queries over GET (`/graphql?query=...`) while WAF rules, CSRF checks, or rate limiters only inspect POST JSON bodies is reachable via simple `<img>`/link tag in a victim browser (CSRF) and evades POST-scoped controls, while still accepting the same `query`/`variables` operations.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If GET requests to the same endpoint return an error (only POST is served) or GET is subjected to the same CSRF-token / auth / rate-limit pipeline as POST, there is no GET bypass.
+  - Sources: <https://github.com/dmbs335/the-map/blob/main/01-injection/graphql.md> · <https://graphql.org/learn/performance/> · <https://jovidecroock.com/blog/graphql-myths/>
+- ** A server that accepts `subscription` operations on a long-lived WebSocket/SSE stream without per-connection authentication and without a cap on concurrent streams lets an unauthenticated client hold many expensive resolvers open, exhausting the resolver pool and bypassing per-HTTP-request rate limits.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If unauthenticated `subscription` operations are rejected and the number of concurrently held streams is capped (extra attempts refused) with no growth in resolver/thread usage per unauthenticated hold, there is no subscription abuse.
+  - Sources: <https://graphql.org/learn/security/> · <https://afine.com/graphql-security-from-a-pentesters-perspective> · <https://www.stingrai.io/blog/graphql-api-vulnerabilities-and-common-attacks>
+- ** A server that accepts a persisted-query hash / query ID without re-resolving the operation and re-checking auth lets an attacker replay a previously-allowed high-privilege operation hash (captured from logs, client bundles, or cache) even after the full introspected schema is hidden or the operation is delisted.  _(merged 1 duplicate row(s))_
+  - **Disproof:** ** If a replayed hash from a different identity or after the operation is removed is rejected or re-authorised per-field and never returns data for the new caller, there is no persisted-query replay.
+  - Sources: <https://afine.com/graphql-security-from-a-pentesters-perspective> · <https://safeguard.sh/resources/blog/graphql-supply-chain-security-considerations> · <https://www.stingrai.io/blog/graphql-api-vulnerabilities-and-common-attacks>
+- A GraphQL API with introspection enabled in production discloses the types and operations the endpoint supports, including operations reserved for high-privilege users, and an undocumented endpoint absent from the gateway route table discloses by existing at all.  _(merged 1 duplicate row(s))_
+  - **Disproof:** If introspection is disabled or restricted to authenticated administrators in production, or the deployment enforces field-level authorisation inside the resolver rather than at the gateway, then the schema reveals no operation the caller could not already reach by name.
+  - Sources: <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html> · <https://securitylabs.datadoghq.com/articles/coordinated-github-api-enumeration/> · <https://checkmarx.com/blog/move-over-verbose-error-messages-graphql-apis-are-here/>
+- A deeply nested query or a huge pagination argument runs unbounded resolver work when no depth or amount limit is configured, exhausting DB connections and CPU.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The server rejects the document with a complexity/depth validation error before executing, or returns within baseline latency with a bounded result set.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+- Aliasing one field N times, or posting a JSON array of N operations, multiplies resolver executions past per-request rate limits because limiters count HTTP requests, not operations.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The single amplified request returns a validation error, a 429, or a data object with fewer entries than aliases sent, so no extra resolver work occurred.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+
+
+## Tool Requirements
+
+Use the tools named in the technique list (httpx, nuclei, ffuf, burp, curl or equivalents as appropriate). Record the exact tool, version and invocation in the evidence bundle so every result is reproducible.
+
+
+## Evidence Collection
+
+- A convincing observation for this class is: Observable side effects such as created rows beat a bare valid:true in the proof.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (graphql.validation.rate_limit_bypass_proof) states the full boundary.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+- A convincing observation for this class is: The field discipline is to read the data object, not the status code or the errors array.  _(merged 1 duplicate row(s))_
+  - **Disproof:** Not evidence when the observable cannot be produced at all -- blind, server-side-only, or identical-in-every-case behaviour leaves nothing to show. The originating rule (graphql.fp_rule.an_error_in_the_errors_key_is_not_a_rejected_query) states the full boundary.
+  - Sources: <https://graphql.org/learn/response/> · <https://neo4j.com/docs/graphql/current/security/authorization/>
+
+
+## Validation & False-Positive Rejection
+
+- A resource-exhaustion finding in GraphQL needs evidence of backend cost; depth limiting is not the only control, because a shallow operation with many aliases can amplify load in a single HTTP request.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The claim does not hold when the server enforces a document allowlist or trusted documents, because an operation the attacker cannot author cannot carry a hundred aliases or a deep list nest, and the amplification is structurally unavailable. It also fails where the API enforces field-level pagination with a server-side maximum page size, because the aliased-query cost is then bounded per alias regardless of how many aliases appear. And a finding needs a measured delta - a 200 response to a large document proves only that the document was accepted, not that it cost anything, so a purely qualitative large-query report is not the evidence this rule asks for.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html> · <https://graphql.org/learn/security/>
+- Proving rate-limit bypass requires observing N real side effects from one HTTP request after the same operation standalone was throttled at k attempts.  _(merged 1 duplicate row(s))_
+  - **Disproof:** The batched request returns 429, is truncated by an operation limit, or produces side effects only as many times as standalone requests were sent.
+  - Sources: <https://portswigger.net/web-security/graphql> · <https://cheatsheetseries.owasp.org/cheatsheets/GraphQL_Cheat_Sheet.html>
+
+Reject a candidate unless it survives the validation bar above and none of the false-positive rules below apply. A finding that cannot be reproduced deterministically is not a finding.
+- **A deeply nested GraphQL query caused a denial of service** — killed by: The 502 came from a staging host with no rate limiting; the production instance returned 200 in under 300ms for the identical query
+- **Alias or batch "success" is a false positive when the response body is GraphQL errors, and DoS impact is a false positive when it only reproduces on dev or staging.** — killed by: Each alias and each array element returns its own populated data entry or side effect, and the same nested query measurably degrades the production instance.
+- **Schema detail recovered only from "Did you mean" suggestions or validation errors is a materially smaller finding than live introspection and must be reported separately.** — killed by: The __schema query returns the full types, fields, and descriptions arrays, so the disclosure is real introspection rather than suggestion text.
+- **An API that refuses __schema introspection is not thereby protected, and a report that closes on 'introspection is disabled' is reporting the absence of one discovery channel, not the presence of authorization.** — killed by: The claim is false as a statement about a given deployment when the operation surface is genuinely closed to untrusted clients by a control outside GraphQL - an mTLS or sender-constrained client credential, a client-certificate-gated gateway, or a document allowlist that only accepts operations the server itself issued. In that architecture obscurity is a genuine layer rather than the only layer, and an unauthenticated tester genuinely cannot discover the schema. It is also false as a claim that introspection-disabled APIs are always reachable - some servers reject unknown fields entirely with a request error and no partial data, which raises the bar considerably even though it is not a formal control.
+
+
+## Output Format
+
+Emit a structured finding: title, class_id, target, endpoint, severity, hypothesis, reproduction steps, evidence ids, impact and remediation. Link every claim to the evidence rows that support it.
+
+
+## Failure & Stop Conditions
+
+Stop when the target is out of scope, authorization is ambiguous, the technique is destructive without permission, or the validation bar cannot be met. Record the stop reason in the evidence bundle.
+
+
+## References & Provenance
+
+- CWE: CWE-1004
+- OWASP: API8:2023
+- Full class document and provenance: see the digest linked below.
+
+
+## Version History
+
+- 1.0.0: regenerated from the canonical store by wks/skillgen.py; content derived from gated, cited items only.

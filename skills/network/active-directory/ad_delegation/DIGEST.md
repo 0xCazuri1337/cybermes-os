@@ -2,7 +2,7 @@
 # Kerberos Delegation Abuse
 
 > surface: `ad` · CWE: CWE-863 · OWASP: —
-> maturity: **mature** — 26 items, 26 supported, 9 FP rules, 1 chains
+> maturity: **mature** — 26 items, 26 supported, 9 FP rules, 3 chains
 
 Delegation lets one identity authenticate as another to a third service, so the ticket a server holds can be replayed as the client it was issued for.
 

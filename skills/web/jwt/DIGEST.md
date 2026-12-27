@@ -2,7 +2,7 @@
 # JWT / Token Validation Failures
 
 > surface: `identity` · CWE: CWE-347 · OWASP: API8:2023
-> maturity: **mature** — 40 items, 40 supported, 22 FP rules, 2 chains
+> maturity: **mature** — 38 items, 38 supported, 22 FP rules, 2 chains
 
 The application fails to verify a token's signature, algorithm or claims before making an authorization decision.
 
@@ -22,9 +22,6 @@ The application fails to verify a token's signature, algorithm or claims before 
 - **A token with header `{"alg":"none"}` (and, correctly formed, a trailing dot and empty signature) that the server honours indicates the verifier accepts unsecured JWTs.**  
   `high_confidence` · score 0.908 · disproved by: The `alg:none` token is rejected with 401/403 or an 'invalid signature' response, identical to a token whose payload was tampered with.
   sources: <https://www.rfc-editor.org/rfc/rfc8725.html> · <https://portswigger.net/web-security/jwt>
-- **The JWT header is client-readable and names the algorithm used for signing, which makes the alg value the first field to inspect and the first one to tamper with.**  
-  `high_confidence` · score 0.8815 · disproved by: The server ignores the alg stated in the header and validates only tokens it verifies against its own pinned key, so changing alg has no effect.
-  sources: <https://datatracker.ietf.org/doc/html/rfc8725> · <https://www.rfc-editor.org/rfc/rfc8725.txt> · <https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md>
 - **A server that accepts a token signed with a key you supplied inside the token itself (jwk, jku, x5u, x5c) is resolving its trust anchor from unauthenticated token input.**  
   `high_confidence` · score 0.8505 · disproved by: Every attacker-supplied key location is ignored, and the server verifies only against keys it resolved out of band from its own pinned or discovered key set.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>
@@ -115,9 +112,6 @@ The application fails to verify a token's signature, algorithm or claims before 
 
 ## Impact
 
-- **A JWT exists to establish authenticity, not to hide data, so every claim in the token is readable and rewritable by the client and only signature verification should be trusted.**  
-  `high_confidence` · score 0.854 · disproved by: The token is encrypted so its claims are unreadable without the key, or altering a claim makes the server reject the signature.
-  sources: <https://datatracker.ietf.org/doc/html/rfc8725> · <https://www.rfc-editor.org/rfc/rfc8725.txt> · <https://kathan19.gitbook.io/howtohunt/jwt-attack/jwt.md>
 - **Reading JWT claims is not a finding: a signed JWT provides integrity and authenticity but not confidentiality, so only forgery or failed verification is a vulnerability.**  
   `high_confidence` · score 0.7955 · disproved by: Decoding reveals only claims the requesting user already owns, and no signature, issuer, or recipient trust decision can be influenced by them.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/JSON_Web_Token_Cheat_Sheet.html> · <https://portswigger.net/web-security/jwt>

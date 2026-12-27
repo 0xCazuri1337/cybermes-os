@@ -2,7 +2,7 @@
 # SQL Injection
 
 > surface: `web` · CWE: CWE-89 · OWASP: A03:2021
-> maturity: **mature** — 54 items, 53 supported, 15 FP rules, 2 chains
+> maturity: **mature** — 52 items, 51 supported, 15 FP rules, 2 chains
 
 Attacker-controlled input is concatenated into a SQL statement, so the query structure becomes attacker-controlled.
 
@@ -37,9 +37,6 @@ Attacker-controlled input is concatenated into a SQL statement, so the query str
 - **A time-based blind SQL injection is confirmed when the response delay produced by injecting a SLEEP() predicate is measurable and reproducible, and stops when the condition is made false or when the value is bound.**  
   `high_confidence` · score 0.91 · disproved by: The claim is false when the observed delay is identical regardless of the condition, which means the database never evaluated the predicate, or when the delay is caused by the endpoint's own behaviour (slow query, saturation, upstream dependency) rather than by the injected predicate. It also fails when the payload is bound, since the function then receives a literal string and never sleeps.
   sources: <https://owasp.org/www-community/attacks/SQL_Injection> · <https://portswigger.net/web-security/sql-injection> · <https://portswigger.net/web-security/sql-injection/blind>
-- **A UNION-based SQL injection is confirmed by matching the result-set column count through successively longer runs of NULL placeholders, and NULL is used as the filler because it type-checks in any column position and so maximises the chance the payload succeeds.**  
-  `high_confidence` · score 0.8815 · disproved by: If no NULL-counted payload ever produces the extra result set or alters the response, the column count was never matched and the UNION injection is not demonstrated.
-  sources: <https://cwe.mitre.org/data/definitions/89.html> · <https://docs.djangoproject.com/en/5.0/topics/db/sql/> · <https://kathan19.gitbook.io/howtohunt/sqli/sql_injection.md>
 - **Where one server-side script dispatches on the presence of a parameter, deleting the parameter name selects a different branch, so an attacker reaches code paths the UI never exposes.**  
   `high_confidence` · score 0.8715 · disproved by: Every branch is selected by an explicit, validated parameter value rather than by parameter presence, and omitting a mandatory field is rejected with a validation error before any state is read or written.
   sources: <https://portswigger.net/web-security/logic-flaws/examples> · <https://wstg.owasp.org/v4.2/4-Web_Application_Security_Testing/10-Business_Logic_Testing/02-Test_Ability_to_Forge_Requests>
@@ -55,9 +52,6 @@ Attacker-controlled input is concatenated into a SQL statement, so the query str
 - **When a SQLi sink consumes an XML body, encoding SQL metacharacters as XML entities (dec_entities/hex_entities) evades a WAF that pattern-matches the raw body but not the parser-decoded value, while the application still executes the decoded SQL.**  
   `high_confidence` · score 0.836 · disproved by: ** If the same XML-entity-encoded payload and its plain-text twin are both blocked, or the encoded form returns a parse error / literal-match control identical to baseline, the WAF normalises XML entities before inspection and the bypass does not exist on that target.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/SQL_Injection_Prevention_Cheat_Sheet.html> · <https://portswigger.net/web-security/sql-injection> · <https://portswigger.net/web-security/sql-injection/lab-sql-injection-with-filter-bypass-via-xml-encoding>
-- **A UNION-based SQL injection is confirmed by matching the number of columns in the injected result set against the original query using successive NULL placeholders, then selecting data from other tables.**  
-  `high_confidence` · score 0.8305 · disproved by: The claim is false when the original query always returns a fixed number of columns unrelated to the injection point, when the database does not expose the metadata used (a closed source or heavily restricted RDBMS), or when the response is identical across every NULL-count probe, which proves no UNION result set reached the output.
-  sources: <https://portswigger.net/web-security/sql-injection/union-based> · <https://www.w3schools.com/sql/sql_union.asp>
 - **UNION SELECT NULL with increasing NULL counts finds the column count, then a string marker in each position finds a column type that can carry exfiltrated data.**  
   `high_confidence` · score 0.8255 · disproved by: If the response is identical for wrong and correct NULL counts, the UNION column-count method is ineffective and you must use boolean or error-based inference.
   sources: <https://raw.githubusercontent.com/OWASP/wstg/master/document/4-Web_Application_Security_Testing/07-Injection/05-SQL_Injection.md> · <https://portswigger.net/web-security/sql-injection/union-attacks>

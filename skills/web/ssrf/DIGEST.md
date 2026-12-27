@@ -2,7 +2,7 @@
 # Server-Side Request Forgery
 
 > surface: `web` · CWE: CWE-918 · OWASP: A10:2021
-> maturity: **mature** — 62 items, 62 supported, 21 FP rules, 2 chains
+> maturity: **mature** — 57 items, 56 supported, 21 FP rules, 3 chains
 
 The server fetches a URL influenced by the attacker, crossing a trust boundary into networks the attacker cannot reach directly.
 
@@ -28,24 +28,15 @@ The server fetches a URL influenced by the attacker, crossing a trust boundary i
 - **A server-originated HTTP request to a unique domain you control is the definitive signal of blind SSRF.**  
   `high_confidence` · score 0.853 · disproved by: If no unique token ever appears in inbound logs and no correlated DNS resolution occurs, the field did not trigger a server-side request.
   sources: <https://cwe.mitre.org/data/definitions/918.html> · <https://portswigger.net/web-security/ssrf/blind>
-- **An SSRF whose response never returns the fetched content is blind, so the response body alone cannot confirm the server-side fetch and the finding has to rest on out-of-band evidence instead.**  
-  `high_confidence` · score 0.8515 · disproved by: A response that returns the fetched content, or a repeatable distinguishable error or timing difference, shows the fetch is directly observable and the endpoint is not blind.
-  sources: <https://cwe.mitre.org/data/definitions/441.html> · <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/> · <https://kathan19.gitbook.io/howtohunt/ssrf/blind_ssrf.md>
 - **A classic SSRF signal is an application that fetches a user-supplied URL and returns its contents; attackers exploit trust relationships so that requests to localhost or internal IPs are granted access the attacker could never reach directly.**  
   `high_confidence` · score 0.8475 · disproved by: A claim that SSRF always requires the attacker to see the back-end response in the HTTP response to the client is refuted by blind SSRF, where the response is not returned to the front end, yet the server still makes the request.
   sources: <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html> · <https://portswigger.net/web-security/ssrf>
-- **A referrer-analysing service on the target side records the Referer URL the browser sends, so a collaborator-domain URL appearing in a referrer log confirms that outbound traffic to a URL the attacker chose was generated.**  
-  `high_confidence` · score 0.824 · disproved by: A target that strips the Referer on navigation, or a collaborator log showing no hit from the target's address, provides no such confirmation.
-  sources: <https://cwe.mitre.org/data/definitions/441.html> · <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/> · <https://kathan19.gitbook.io/howtohunt/ssrf/blind_ssrf.md>
 
 ## Technique
 
 - **Cloud instance metadata services are reachable at 169.254.169.254 and by vendor DNS name, unauthenticated by default, making them the primary SSRF target.**  
   `high_confidence` · score 0.885 · disproved by: If the metadata IP and DNS name both fail to connect or the metadata service rejects unauthenticated GETs, there is no metadata exposure via SSRF.
   sources: <https://cwe.mitre.org/data/definitions/918.html> · <https://owasp.org/www-community/attacks/Server_Side_Request_Forgery> · <https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html>
-- **The attacker action in an SSRF is supplying or modifying the URL that server-side code dereferences, which makes any parameter that changes the fetch destination the entry point to hunt for.**  
-  `high_confidence` · score 0.8815 · disproved by: If the destination URL is fixed or restricted to a server-side allowlist such that user input cannot change the host fetched, there is no entry point.
-  sources: <https://cwe.mitre.org/data/definitions/918.html> · <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/> · <https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md>
 - **SSRF impact is highest when the server is trusted by its own front-end controls, bypassing access control on loopback or private back-ends.**  
   `high_confidence` · score 0.8805 · disproved by: If loopback and private-range requests are refused at the network layer with no connection at all, the trust-escalation path is unavailable in this deployment.
   sources: <https://owasp.org/www-community/attacks/Server_Side_Request_Forgery> · <https://portswigger.net/web-security/ssrf>
@@ -91,9 +82,6 @@ The server fetches a URL influenced by the attacker, crossing a trust boundary i
 - **** An endpoint that renders attacker-supplied HTML/CSS in a headless browser (wkhtmltopdf, Puppeteer/Playwright, Prince, PhantomJS) allows the renderer to fetch attacker-chosen internal URLs via `<link>`, `@import`, `<img>`, or `<script src>` even when the application’s own URL fetcher would block them — classic “HTML→PDF SSRF” / LFI via `file://`.**  
   `high_confidence` · score 0.781 · disproved by: ** If the same HTML embedded in a render job never triggers an outbound request to an attacker-controlled collaborator token (no DNS/HTTP hit) and `file:///etc/passwd` renders as an error and not as page content / extracted text, the renderer is sandboxed from attacker markup.
   sources: <https://github.com/uphiago/recon-skills/blob/main/redteam/hunt-file-upload/SKILL.md> · <https://dev.to/ironsoftware/puppeteer-security-risks-running-headless-chrome-on-production-servers-542p> · <https://www.masaaki.tech/blog/cybersec/ethical-hacking/ssrf-attacks/>
-- **** A URL validator that only checks the string before `?` or that rejects `@` inconsistently can be bypassed with `http://expected.example@169.254.169.254/` or `http://allowed@evil/` where the allowlist check sees the wrong host while the HTTP client fetches the host after the last `@`.**  
-  `high_confidence` · score 0.748 · disproved by: ** If `http://allowed@169.254.169.254/` is rejected (no DNS hit for the metadata IP) and every `@`-containing URL either fails identically at validator and fetcher or resolves strictly to the left-of-`@` host that the validator approved, there is no `@` differential.
-  sources: <http://allowed@169.254.169.254/`> · <http://allowed@evil/`> · <http://expected.example@169.254.169.254/`> · <https://hafiq.dev/blog/the-backend-engineers-ssrf-playbook-attack-vectors-and-fixes-that-hold-9097684ea612>
 - **** A filter that blocks only IPv4 private ranges (`127.0.0.1`, `169.254.169.254`, `10.0.0.0/8`) but lets `[::1]` or `[::ffff:169.254.169.254]` through is bypassable by re-pointing the SSRF URL at the IPv6 loopback or the IPv4-mapped-IPv6 form of the cloud metadata address.**  
   `high_confidence` · score 0.7375 · disproved by: ** If both `[::1]` and `[::ffff:169.254.169.254]` are rejected at the same layer as their IPv4 equivalents (connection never attempted, same error) and only genuinely public IPv6 literals resolve, there is no IPv6 bypass on that host.
   sources: <https://github.com/sickn33/agentic-awesome-skills/blob/main/skills/hunt-ssrf/references/details.md> · <https://cybersecpentesting.com/blog/ssrf-cloud-metadata-exploitation.html>
@@ -175,15 +163,9 @@ The server fetches a URL influenced by the attacker, crossing a trust boundary i
 
 ## Impact
 
-- **Choice of URL is the exploitation lever once the fetch is reachable: the same server-side request can be aimed at cloud metadata, an internal HTTP-enabled database, or an internal service via POST, so what matters is whether the destination and the request method are attacker-selectable.**  
-  `high_confidence` · score 0.8815 · disproved by: If the destination is restricted to an allowlist of external hosts and the response is never returned, none of those internal targets are reachable from the endpoint.
-  sources: <https://cwe.mitre.org/data/definitions/918.html> · <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/> · <https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md>
 - **A server-side request that reaches the metadata endpoint yields tokens minted for the VM's managed identity, so the impact of that SSRF is credential takeover of every identity attached to the VM rather than plain information disclosure.**  
   `high_confidence` · score 0.863 · disproved by: Refuted if the metadata request from the SSRF sink returns no token, or hands back a token naming an identity that is not attached to the target VM and is rejected when used.
   sources: <https://cwe.mitre.org/data/definitions/441.html> · <https://raw.githubusercontent.com/HackTricks-wiki/hacktricks/master/src/pentesting-web/ssrf-server-side-request-forgery/cloud-ssrf.md>
-- **Server-side fetch functionality abused through SSRF can be used to update internal resources as well as read them, so a report limited to information disclosure understates the reachable capability.**  
-  `high_confidence` · score 0.854 · disproved by: If the reachable functionality only issues read-only requests and cannot alter state on the internal service, the impact stops at reading.
-  sources: <https://cwe.mitre.org/data/definitions/918.html> · <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/> · <https://kathan19.gitbook.io/howtohunt/ssrf/ssrf.md>
 - **The severity of a server-side request forgery finding comes from the network position and trust the application lends the forged request, not from the request existing at all, so a hunter must show what the server-side fetch reaches that the client origin cannot.**  
   `high_confidence` · score 0.8515 · disproved by: If the server-side fetch is shown to originate from the attacker's own network position, or to reach nothing the client origin could not already reach itself, the leverage-based impact claim fails.
   sources: <https://cwe.mitre.org/data/definitions/441.html> · <https://owasp.org/API-Security/editions/2023/en/0xa7-server-side-request-forgery/> · <https://oreobiscuit.gitbook.io/introduction/bug-bounty-reports-and-articles/request-forgery-csrf-and-ssrf.md>
