@@ -12,7 +12,29 @@ from pathlib import Path
 from lib.scope import ScopeError, require_allowlist, create_template, Allowlist, AllowlistEntry
 from lib.config import load_paths
 from orch.recon import run_full_recon
+from orch.hunt_loop import run_hunt
+from orch.evidence_verifier import verify_hunt
+from orch.learning_extraction import extract_learnings, write_learning_report
 from datetime import datetime
+
+
+LEDGER_PATH = Path(__file__).resolve().parents[1] / "loop" / "ledger.tsv"
+
+
+def cmd_cycle(args: argparse.Namespace) -> int:
+    """Record one research/hunt cycle to the overnight loop ledger."""
+    LEDGER_PATH.parent.mkdir(parents=True, exist_ok=True)
+    line = "\t".join([
+        str(args.cycle),
+        datetime.now().isoformat() + "Z",
+        " | ".join(args.finding) or "-",
+        " | ".join(args.source) or "-",
+        args.harness_change or "-",
+    ]) + "\n"
+    with LEDGER_PATH.open("a", encoding="utf-8") as f:
+        f.write(line)
+    print(f"[OK] Cycle {args.cycle} recorded to {LEDGER_PATH}")
+    return 0
 
 
 def cmd_template(args: argparse.Namespace) -> int:
@@ -165,6 +187,125 @@ def cmd_check(args: argparse.Namespace) -> int:
         return 1
 
 
+def cmd_hunt(args: argparse.Namespace) -> int:
+    """Run one exploit-first hunt against a target class."""
+    variant_list = args.variants.split(",") if args.variants else None
+    try:
+        record = run_hunt(
+            target=args.target,
+            class_id=args.class_id,
+            allowlist_path=args.allowlist,
+            variants=variant_list,
+            fp_db_path=args.fp_db,
+            artifacts_dir=args.artifacts,
+        )
+        return 0 if record.status == "completed" else 1
+    except ScopeError as e:
+        print(f"[ERR] SCOPE ERROR: {e}")
+        return 1
+    except Exception as e:
+        print(f"[ERR] HUNT ERROR: {e}")
+        return 1
+
+
+def cmd_learn(args: argparse.Namespace) -> int:
+    """Verify evidence and extract structured learnings from a past hunt.
+
+    Reads the hunt record from the WKS DB, verifies every evidence row
+    (independent verifier), then extracts learning candidates and writes
+    them to the learning tables + a markdown report.
+    """
+    import sqlite3
+    from pathlib import Path
+
+    from lib.config import load_paths
+
+    paths = load_paths()
+    db_path = paths.db
+    if not db_path.exists():
+        print(f"[ERR] No WKS database at {db_path}")
+        return 1
+
+    con = sqlite3.connect(str(db_path))
+    con.row_factory = sqlite3.Row
+
+    # Find the hunt
+    hunt_row = con.execute(
+        "SELECT hunt_id, target, class_id, status FROM hunt_record WHERE hunt_id = ? OR target = ? ORDER BY started_at DESC LIMIT 1",
+        (args.hunt_id, args.target or ""),
+    ).fetchone()
+    if not hunt_row:
+        print(f"[ERR] No hunt found for id/target: {args.hunt_id or args.target}")
+        con.close()
+        return 1
+
+    hunt_id = hunt_row["hunt_id"]
+    print(f"[LEARN] Verifying evidence for hunt {hunt_id} ({hunt_row['target']} / {hunt_row['class_id']})")
+
+    artifacts_root = Path(args.artifacts) if args.artifacts else None
+    verdict = verify_hunt(con, hunt_id, artifacts_root=artifacts_root)
+    print(f"[LEARN] verdict={verdict['verdict']} "
+          f"passed={verdict['passed']} failed={verdict['failed']} escalated={verdict['escalated']} "
+          f"total={verdict['total_evidence']}")
+    for r in verdict["reasons"]:
+        print(f"  - {r}")
+
+    # Persist verdict to event table for audit
+    from orch.evidence_verifier import write_verdict
+    write_verdict(con, hunt_id, verdict)
+
+    # Reconstruct a HuntRecord for learning extraction (from DB rows)
+    from orch.hunt_loop import HuntRecord, VariantResult
+    record = HuntRecord(
+        hunt_id=hunt_id,
+        target=hunt_row["target"],
+        class_id=hunt_row["class_id"],
+        allowlist_path=args.allowlist or str(paths.root / "scope" / "allowlist.txt"),
+        started_at=hunt_row["status"] or "",
+        finished_at="",
+        scope_ok=True,
+        skill_gate_ok=True,
+        confirmed_findings=0,
+        status=hunt_row["status"],
+    )
+
+    # Load variants from variant_ledger
+    vrows = con.execute(
+        "SELECT variant, payload, status_code, effect, evidence_path, reproducible, fp_match, notes "
+        "FROM variant_ledger WHERE hunt_id = ? ORDER BY id",
+        (hunt_id,),
+    ).fetchall()
+    for vr in vrows:
+        record.variants.append(VariantResult(
+            surface=record.target,
+            variant=vr["variant"],
+            payload=vr["payload"] or "",
+            request_hash="",
+            response_hash="",
+            status_code=vr["status_code"] or 0,
+            effect=vr["effect"] or "unknown",
+            evidence_path=vr["evidence_path"] or "",
+            reproducible=bool(vr["reproducible"]),
+            fp_match=bool(vr["fp_match"]),
+            notes=vr["notes"] or "",
+        ))
+    record.scope_ok = bool(hunt_row["scope_ok"]) if "scope_ok" in hunt_row.keys() else True
+    record.skill_gate_ok = bool(hunt_row["skill_gate_ok"]) if "skill_gate_ok" in hunt_row.keys() else True
+    record.fp_downgraded = hunt_row["fp_downgraded"] if "fp_downgraded" in hunt_row.keys() else 0
+    record.confirmed_findings = hunt_row["confirmed_findings"] if "confirmed_findings" in hunt_row.keys() else 0
+
+    # Extract learnings
+    candidates = extract_learnings(record, con)
+    print(f"[LEARN] Extracted {len(candidates)} learning candidate(s)")
+
+    # Write report
+    report_path = write_learning_report(record, candidates, out_dir=Path(args.report_dir) if args.report_dir else None)
+    print(f"[LEARN] Report written: {report_path}")
+
+    con.close()
+    return 0 if verdict["verdict"] != "FAIL" else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="hunt",
@@ -225,6 +366,33 @@ RULES:
     chk.add_argument("--allowlist", "-a", default=None, help="Allowlist path (default: scope/allowlist.txt)")
     chk.add_argument("--host", required=True, help="Host to check")
     chk.set_defaults(func=cmd_check)
+
+    # Hunt command (exploit-first hunt loop with write-back + learn-from-hunt)
+    hun = subparsers.add_parser("hunt", help="Run one exploit-first hunt with write-back and learn-from-hunt")
+    hun.add_argument("--target", required=True, help="Target host")
+    hun.add_argument("--class", dest="class_id", required=True, help="Bug class id (e.g. idor.web)")
+    hun.add_argument("--allowlist", "-a", default=None, help="Allowlist path (default: scope/allowlist.txt)")
+    hun.add_argument("--variants", help="Comma-separated variant names to test")
+    hun.add_argument("--fp-db", help="Path to false-positive signatures file")
+    hun.add_argument("--artifacts", help="Artifacts directory (default: artifacts/hunt/<program>/<hunt_id>/)")
+    hun.set_defaults(func=cmd_hunt)
+
+    # Learn command (independent evidence verification + structured learning extraction)
+    lrn = subparsers.add_parser("learn", help="Verify evidence and extract learnings from a past hunt")
+    lrn.add_argument("--hunt-id", help="Hunt ID to verify/learn from")
+    lrn.add_argument("--target", help="Target host (used if --hunt-id not given)")
+    lrn.add_argument("--allowlist", "-a", default=None, help="Allowlist path (default: scope/allowlist.txt)")
+    lrn.add_argument("--artifacts", help="Artifacts root directory for evidence verification")
+    lrn.add_argument("--report-dir", help="Directory to write the learning report")
+    lrn.set_defaults(func=cmd_learn)
+
+    # Cycle command (overnight research loop bookkeeping)
+    cyc = subparsers.add_parser("cycle", help="Record a research/hunt cycle to the loop ledger")
+    cyc.add_argument("--cycle", type=int, required=True, help="Loop cycle number")
+    cyc.add_argument("--finding", action="append", default=[], help="Finding summary (repeatable)")
+    cyc.add_argument("--source", action="append", default=[], help="Source URL (repeatable)")
+    cyc.add_argument("--harness-change", default="", help="Harness change made this cycle")
+    cyc.set_defaults(func=cmd_cycle)
 
     args = parser.parse_args()
     return args.func(args)

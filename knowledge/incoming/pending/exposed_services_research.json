@@ -1,0 +1,245 @@
+{
+  "class_id": "exposed_services",
+  "items": [
+    {
+      "item_key": "exposed_services.nmap_service_enumeration",
+      "claim": "Comprehensive service enumeration with Nmap reveals attack surface including open ports, service versions, and vulnerabilities",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Nmap remains the gold standard for service enumeration. Key scans: (1) TCP SYN scan (-sS) top 1000 ports; (2) Full TCP connect (-sT) for non-root; (3) UDP scan (-sU) for DNS, SNMP, NTP; (4) Service version detection (-sV) with intensity 0-9; (5) NSE scripts (--script vuln,auth,default) for CVE detection; (6) OS fingerprinting (-O). Output formats: -oN normal, -oX XML, -oG grepable, -oJ JSON. For bug bounty: masscan for initial discovery (10M pps), then nmap for detail. Tools: nmap, masscan, rustscan (faster SYN), naabu (Go port scanner).",
+      "disproof": "All ports filtered, no services exposed, host-based firewall blocking scans, port knocking required",
+      "sources": [
+        {
+          "source_name": "Nmap Reference Guide",
+          "url": "local://nmap-ref-guide",
+          "quote": "Nmap service version detection (-sV) interrogates open ports to determine service name and version.",
+          "locator": "service-version-detection"
+        },
+        {
+          "source_name": "RustScan Documentation",
+          "url": "local://rustscan-github",
+          "quote": "RustScan is a faster port scanner that uses masscan-like speeds with nmap-compatible output for service enumeration.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Nmap NSE Scripts",
+          "url": "local://nmap-nse-scripts",
+          "quote": "NSE scripts automate vulnerability detection, brute force, and information gathering across thousands of scripts.",
+          "locator": "nse-vuln-scripts"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.http_service_enumeration",
+      "claim": "HTTP/HTTPS service enumeration identifies web servers, frameworks, CMS, and applications for vulnerability assessment",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "HTTP service enumeration: (1) Banner grabbing (Server header, X-Powered-By); (2) Technology fingerprinting (Wappalyzer, WhatWeb, builtwith); (3) Directory/file enumeration (ffuf, gobuster, feroxbuster); (4) Virtual host discovery (vhost brute force); (5) API endpoint discovery (Swagger/OpenAPI, graphql); (6) SSL/TLS analysis (testssl.sh, sslyze). Tools: httpx (fast HTTP probing), whatweb, wafw00f (WAF detection), nuclei (template-based), feroxbuster (dirs), katana (crawling). Key ports: 80, 443, 8080, 8443, 8000, 8888, 9000, 9090, 3000, 4000, 5000, 7001, 7002, 8001, 8008, 8081, 8083, 8088, 8090, 8181, 8443, 8888, 9000, 9001, 9080, 9090, 9443.",
+      "disproof": "No HTTP services exposed, all web services behind VPN/auth, WAF blocking enumeration, non-standard ports only",
+      "sources": [
+        {
+          "source_name": "httpx Documentation",
+          "url": "local://httpx-github",
+          "quote": "httpx probes HTTP services at scale with technology detection and status codes.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Nuclei Templates",
+          "url": "local://nuclei-github",
+          "quote": "Nuclei templates cover 5000+ vulnerability checks including exposed panels, misconfigs, CVEs.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "WhatWeb Documentation",
+          "url": "local://whatweb-github",
+          "quote": "WhatWeb identifies websites including CMS, frameworks, servers, and analytics.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.ssh_service_enumeration",
+      "claim": "SSH service enumeration detects versions, supported algorithms, authentication methods, and misconfigurations",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "SSH enumeration: (1) Version banner (SSH-2.0-OpenSSH_8.9); (2) Algorithm negotiation (ssh-audit.py, nmap ssh2-enum-algos); (3) Authentication methods (publickey, password, keyboard-interactive, gssapi); (4) User enumeration (timing attacks, auth log analysis); (5) Weak configs: PermitRootLogin yes, PasswordAuthentication yes, weak ciphers/MACs/key exchange; (6) SSH key scanning (ssh-keyscan). Tools: ssh-audit.py, nmap --script ssh2-enum-algos,ssh-auth-methods,ssh-hostkey,sshv1; Metasploit auxiliary/scanner/ssh/ssh_version. Default creds: cisco:cisco, admin:admin, root:root, ubuntu:ubuntu, ec2-user:ec2-user. Mitigation: Disable root login, enforce key auth, strong ciphers, fail2ban, non-standard port.",
+      "disproof": "SSH not exposed, key-only auth, non-standard port, fail2ban active, strong cipher configuration",
+      "sources": [
+        {
+          "source_name": "ssh-audit.py Documentation",
+          "url": "local://ssh-audit-github",
+          "quote": "ssh-audit.py checks SSH server configuration against security best practices.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Nmap SSH Enumeration Scripts",
+          "url": "local://nmap-ssh-enum",
+          "quote": "Nmap SSH scripts enumerate algorithms, authentication methods, host keys, and detect SSHv1 support.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "SSH Weak Configurations",
+          "url": "local://ssh-weak-configs",
+          "quote": "Weak SSH configs: root login enabled, password auth, deprecated ciphers (arcfour, blowfish).",
+          "locator": "weak-configurations"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.rdp_service_enumeration",
+      "claim": "RDP service enumeration detects exposure, version, encryption level, and critical vulnerabilities like BlueKeep",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "RDP (port 3389) enumeration: (1) Protocol detection (nmap rdp-enum-encryption, rdp-vuln-ms12-020); (2) NLA (Network Level Authentication) status; (3) Certificate extraction (rdpy, nmap ssl-cert); (4) BlueKeep (CVE-2019-0708) - RCE pre-auth; (5) DejaBlue (CVE-2019-1181/1182); (6) RDP brute force (hydra, crowbar, nmap rdp-brute). Tools: nmap --script rdp-*, rdpy-rdpcheck, xfreerdp for connection test. Detection: Event ID 4625 logon type 10 (remote interactive), 4624 success. Mitigation: NLA enabled, RDP Gateway, VPN only, restrict IPs, patch BlueKeep/DejaBlue, CredSSP encryption oracle remediation (CVE-2018-0886).",
+      "disproof": "RDP not exposed, NLA enforced, VPN-only access, patched against BlueKeep/DejaBlue, CredSSP remediation applied",
+      "sources": [
+        {
+          "source_name": "Nmap RDP Vulnerability Scripts",
+          "url": "local://nmap-rdp-vuln",
+          "quote": "BlueKeep (CVE-2019-0708) is a pre-auth RCE in RDP - wormable, critical severity.",
+          "locator": "bluekeep-cve"
+        },
+        {
+          "source_name": "rdpy RDP Implementation",
+          "url": "local://rdpy-github",
+          "quote": "rdpy provides RDP protocol implementation for testing and vulnerability verification.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "NLA Mitigation",
+          "url": "local://nla-mitigation",
+          "quote": "NLA (Network Level Authentication) mitigates pre-auth RDP exploits by requiring authentication before session establishment.",
+          "locator": "nla-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.database_service_enumeration",
+      "claim": "Database service enumeration (MySQL, PostgreSQL, MSSQL, MongoDB, Redis) reveals versions, default credentials, and dangerous features",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Common database ports: MySQL 3306, PostgreSQL 5432, MSSQL 1433, MongoDB 27017, Redis 6379, Oracle 1521. Enumeration: (1) Version detection (nmap -sV, mysql_info, ms-sql-info); (2) Default creds (root:root, sa:sa, postgres:postgres, admin:admin); (3) Auth bypass (MySQL skip-grant-tables, MSSQL xp_cmdshell, MongoDB no auth); (4) Info disclosure (version, user list, db list); (5) Dangerous features (LOAD_FILE, INTO OUTFILE, xp_cmdshell, mongodump). Tools: nmap --script mysql-*,ms-sql-*,mongodb-*,redis-*; hydra/medusa for brute; sqlmap for SQLi; redis-cli for Redis. Mitigation: Bind to localhost, strong passwords, disable remote root/sa, disable dangerous features, TLS.",
+      "disproof": "Databases not exposed, bound to localhost only, strong authentication, dangerous features disabled, TLS enforced",
+      "sources": [
+        {
+          "source_name": "Nmap MySQL Enumeration",
+          "url": "local://nmap-mysql-enum",
+          "quote": "Nmap MySQL scripts enumerate version, users, databases, and detect empty root passwords.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Nmap MSSQL Enumeration",
+          "url": "local://nmap-mssql-enum",
+          "quote": "Nmap MSSQL scripts enumerate version, domain, and detect xp_cmdshell enabled.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Exposed Database Risks",
+          "url": "local://exposed-db-risks",
+          "quote": "Exposed databases are a critical risk - default creds, no auth, and dangerous features enable full compromise.",
+          "locator": "risk-assessment"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.smb_service_enumeration",
+      "claim": "SMB service enumeration reveals shares, sessions, users, groups, and null session capabilities for lateral movement",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "SMB (ports 139, 445) enumeration: (1) Share enumeration (smbclient -L, enum4linux-ng, nmap smb-enum-shares); (2) Null session (anonymous) access test; (3) User/group enumeration (RPC, SMB, LDAP); (4) Session enumeration (who's logged on); (5) Password policy query; (6) SMB signing status; (7) SMB version (v1/v2/v3); (8) Vulnerability checks (EternalBlue MS17-010, SMBGhost CVE-2020-0796). Tools: enum4linux-ng (comprehensive), nmap --script smb-*, crackmapexec smb, smbmap, rpcclient. Key: null sessions on legacy/AD allow user/group/share enum without creds. Mitigation: Disable SMBv1, enable SMB signing, restrict null sessions (RestrictAnonymous=1), patch EternalBlue/SMBGhost.",
+      "disproof": "SMB not exposed, SMBv1 disabled, SMB signing required, null sessions restricted, EternalBlue/SMBGhost patched",
+      "sources": [
+        {
+          "source_name": "enum4linux-ng Documentation",
+          "url": "local://enum4linux-ng-github",
+          "quote": "enum4linux-ng provides comprehensive SMB enumeration including users, groups, shares, and password policies.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CrackMapExec SMB",
+          "url": "local://crackmapexec-github",
+          "quote": "CrackMapExec automates SMB enumeration and lateral movement across large Active Directory environments.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "SMB Vulnerabilities",
+          "url": "local://smb-vulns",
+          "quote": "EternalBlue (MS17-010) and SMBGhost (CVE-2020-0796) are wormable RCE vulnerabilities in SMB.",
+          "locator": "vulnerability-details"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.snmp_service_enumeration",
+      "claim": "SNMP service enumeration extracts system information via default community strings and MIB walking",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "SNMP (UDP 161) enumeration: (1) Community string brute (public, private, community, admin, snmp); (2) SNMPv1/v2c vs v3 detection; (3) MIB walking (snmpwalk) for system info: sysDescr, sysObjectID, interfaces, IP routes, ARP table, TCP/UDP listeners, processes, storage, software installed; (4) Cisco config extraction (snmpwalk ciscoConfigManEvent); (5) Windows SNMP: LAN Manager MIB for user/shares. Tools: snmpwalk, snmpcheck, onesixtyone (brute), nmap --script snmp-brute,snmp-info,snmp-interfaces,snmp-processes. Mitigation: SNMPv3 only, strong community strings, ACL restrict, disable if not needed.",
+      "disproof": "SNMP not exposed, SNMPv3 only with strong auth, ACLs restricting access, service disabled",
+      "sources": [
+        {
+          "source_name": "Nmap SNMP Brute Force",
+          "url": "local://nmap-snmp-brute",
+          "quote": "Nmap snmp-brute script tests common community strings to find valid SNMP access.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "SNMP Enumeration Script",
+          "url": "local://snmp-enum-script",
+          "quote": "SNMP with default community strings (public/private) discloses full system topology: interfaces, routes, processes, software.",
+          "locator": "info-disclosure"
+        },
+        {
+          "source_name": "Cisco SNMP Config Extraction",
+          "url": "local://cisco-snmp-config",
+          "quote": "Cisco devices expose running configuration via SNMP if not properly secured.",
+          "locator": "cisco-config"
+        }
+      ]
+    },
+    {
+      "item_key": "exposed_services.docker_kubernetes_exposed_services",
+      "claim": "Docker/Kubernetes exposed APIs (Docker daemon 2375/2376, K8s API 6443/8443, Kubelet 10250, etcd 2379) enable container escape and cluster compromise",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Container orchestration exposure: (1) Docker API (2375 unencrypted, 2376 TLS) - container list, exec, image pull, host access via privileged containers; (2) Kubernetes API server (6443) - full cluster control if auth bypassed; (3) Kubelet (10250/10255) - pod exec, logs, specs; (4) etcd (2379) - cluster state, secrets; (5) cAdvisor (4194) - container metrics; (6) Docker Registry (5000) - image pull/push. Tools: nmap --script docker-version,kubelet-enum; kube-hunter; kubectl auth can-i; docker -H tcp://target:2375 ps. Critical: Docker API + privileged container = host root. Mitigation: TLS auth, network policies, RBAC, firewall, disable anonymous auth.",
+      "disproof": "Container APIs not exposed, TLS mutual auth enforced, RBAC configured, network policies restrict access, anonymous auth disabled",
+      "sources": [
+        {
+          "source_name": "kube-hunter Documentation",
+          "url": "local://kube-hunter-github",
+          "quote": "kube-hunter performs Kubernetes penetration testing to identify security weaknesses in cluster configuration.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Docker Daemon Security",
+          "url": "local://docker-daemon-security",
+          "quote": "Exposed Docker API (port 2375) allows full container and host compromise via privileged containers.",
+          "locator": "docker-api-risk"
+        },
+        {
+          "source_name": "Kubernetes Anonymous Access",
+          "url": "local://k8s-anon-auth",
+          "quote": "Kubernetes API server anonymous access (--anonymous-auth=true) grants full cluster access.",
+          "locator": "anonymous-auth-risk"
+        }
+      ]
+    }
+  ]
+}

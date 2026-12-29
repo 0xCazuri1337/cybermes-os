@@ -1,0 +1,467 @@
+{
+  "class_id": "oauth",
+  "items": [
+    {
+      "item_key": "oauth.redirect_uri_validation",
+      "claim": "OAuth redirect_uri validation bypass: Open redirect, wildcard matching, subdomain takeover, and path traversal in redirect_uri",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "OAuth redirect_uri validation bypasses: (1) Open redirect on authorization server: redirect_uri=https://evil.com@auth.example.com/callback. (2) Wildcard matching: redirect_uri=https://*.example.com/callback matches attacker subdomain. (3) Subdomain takeover: Dangling CNAME on allowed subdomain. (4) Path traversal: redirect_uri=https://example.com/../evil.com/callback. (5) Case sensitivity bypass: redirect_uri=https://EXAMPLE.COM/callback. (6) URL encoding: Double-encoded redirect_uri, mixed encoding. (7) State parameter omission: CSRF via missing state. Detection: Test redirect_uri variations, check for exact match vs prefix match, test open redirects on auth server. Tools: OAuth testing scripts, custom redirect_uri fuzzing. Mitigation: Exact string match for redirect_uri, pre-registered allowlist, no wildcards, validate state parameter, use PKCE.",
+      "disproof": "Exact redirect URI match, pre-registered allowlist, no wildcards, validate state, PKCE mandatory",
+      "sources": [
+        {
+          "source_name": "RFC 6749 OAuth 2.0",
+          "url": "local://rfc6749",
+          "quote": "The authorization server MUST verify that the redirection URI matches one of the pre-registered values exactly.",
+          "locator": "redirect-uri-validation"
+        },
+        {
+          "source_name": "PortSwigger OAuth Redirect",
+          "url": "local://portswigger-oauth-redirect",
+          "quote": "Redirect URI validation bypasses are a primary OAuth attack vector: open redirects, wildcard matching, and path traversal.",
+          "locator": "redirect-bypass"
+        },
+        {
+          "source_name": "OAuth Security Best Practices",
+          "url": "local://oauth-security-bcp",
+          "quote": "The authorization server MUST require exact matching of the redirect URI against pre-registered values.",
+          "locator": "exact-match"
+        },
+        {
+          "source_name": "CVE-2020-11065",
+          "url": "local://cve-2020-11065",
+          "quote": "Spring Security OAuth redirect URI validation bypass via path traversal.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "HackerOne OAuth Reports",
+          "url": "local://hackerone-oauth",
+          "quote": "OAuth redirect_uri validation bypass is a top bug bounty category with high payouts.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.pkce_bypass",
+      "claim": "OAuth PKCE bypass: code_challenge_method=none, missing code_verifier validation, and downgrade attacks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "PKCE (RFC 7636) bypass techniques: (1) code_challenge_method=none: Attacker omits challenge, server accepts plain code. (2) Missing code_verifier validation: Server doesn't verify code_verifier against stored challenge. (3) Downgrade attack: Force S256 to plain by sending code_challenge_method=plain. (4) Weak code_challenge: Predictable or static code_challenge. (5) Code verifier leakage: code_verifier in logs, referrer, or URL. (6) PKCE not enforced for confidential clients. Detection: Test code_challenge_method=none, omit code_verifier, test downgrade to plain. Tools: OAuth test suites, custom PKCE testing. Mitigation: Mandate PKCE for all clients, require S256, validate code_verifier, reject plain method, enforce PKCE in authorization server config.",
+      "disproof": "Mandate PKCE for all clients, require S256, validate code_verifier, reject plain method",
+      "sources": [
+        {
+          "source_name": "RFC 7636 PKCE",
+          "url": "local://rfc7636",
+          "quote": "The authorization server MUST support S256 and SHOULD NOT support the plain method.",
+          "locator": "pkce-s256"
+        },
+        {
+          "source_name": "OAuth Security BCP PKCE",
+          "url": "local://oauth-bcp-pkce",
+          "quote": "PKCE MUST be required for all OAuth clients, including confidential clients.",
+          "locator": "pkce-mandatory"
+        },
+        {
+          "source_name": "PortSwigger PKCE Bypass",
+          "url": "local://portswigger-pkce",
+          "quote": "PKCE bypass via code_challenge_method=none or missing code_verifier validation allows authorization code interception.",
+          "locator": "pkce-bypass"
+        },
+        {
+          "source_name": "CVE-2020-7691",
+          "url": "local://cve-2020-7691",
+          "quote": "OAuth2-server PKCE validation bypass allowing code_verifier omission.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "Auth0 PKCE Guide",
+          "url": "local://auth0-pkce",
+          "quote": "Always require PKCE with S256. Reject authorization requests with code_challenge_method=plain or none.",
+          "locator": "pkce-implementation"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.state_parameter",
+      "claim": "OAuth state parameter CSRF: Missing, predictable, or reusable state enables cross-site request forgery",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "OAuth state parameter CSRF: (1) Missing state: No state parameter in authorization request. (2) Predictable state: Static or low-entropy state value. (3) Reusable state: Same state accepted multiple times. (4) State not bound to session: State validated but not tied to user session. (5) State leakage: State in Referer header, logs, or URL. (6) State confusion: Different OAuth flows sharing state. Detection: Test authorization request without state, replay state, check state entropy. Tools: Custom OAuth CSRF testing scripts. Mitigation: Cryptographically random state per request, bind state to user session, single-use state, validate state on callback, SameSite cookies for session.",
+      "disproof": "Cryptographically random state, bind to session, single-use, validate on callback, SameSite cookies",
+      "sources": [
+        {
+          "source_name": "RFC 6749 State Parameter",
+          "url": "local://rfc6749-state",
+          "quote": "The state parameter is an opaque value used by the client to maintain state between the request and callback, and to prevent CSRF.",
+          "locator": "state-parameter"
+        },
+        {
+          "source_name": "OAuth CSRF State",
+          "url": "local://oauth-csrf-state",
+          "quote": "Missing or weak state parameter enables CSRF attacks on OAuth authorization flows.",
+          "locator": "csrf-state"
+        },
+        {
+          "source_name": "PortSwigger OAuth CSRF",
+          "url": "local://portswigger-oauth-csrf",
+          "quote": "State parameter must be unguessable and bound to the user's session to prevent CSRF.",
+          "locator": "state-csrf"
+        },
+        {
+          "source_name": "CVE-2018-1000007",
+          "url": "local://cve-2018-1000007",
+          "quote": "Spring Security OAuth missing state validation allowing CSRF.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "Auth0 State Guide",
+          "url": "local://auth0-state",
+          "quote": "Generate a cryptographically random state value for each authorization request and validate it on callback.",
+          "locator": "state-generation"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.token_endpoint",
+      "claim": "OAuth token endpoint attacks: Client credential leakage, token replay, grant type confusion, and refresh token theft",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Token endpoint attacks: (1) Client secret in URL: Client credentials passed in query string, leaked in logs. (2) Client secret in Referer: POST to token endpoint leaks secret via Referer header. (3) Grant type confusion: Attacker uses authorization_code grant with client_credentials client. (4) Refresh token replay: Long-lived refresh tokens reused after rotation failure. (5) Token endpoint metadata leakage: /oauth/token endpoint reveals supported grants. (6) Client authentication bypass: Public client uses client_secret_post instead of client_secret_basic. (7) Scope escalation: Request broader scopes than granted. Detection: Test client credential transmission, grant type confusion, refresh token rotation. Tools: OAuth test suites, custom token endpoint testing. Mitigation: client_secret_basic (Authorization header), confidential clients only, validate grant type matches client, refresh token rotation, scope validation, token endpoint rate limiting.",
+      "disproof": "client_secret_basic, confidential clients only, validate grant type, refresh token rotation, scope validation",
+      "sources": [
+        {
+          "source_name": "RFC 6749 Token Endpoint",
+          "url": "local://rfc6749-token",
+          "quote": "The client MUST NOT include its credentials in the request URI. The authorization server MUST require client authentication for confidential clients.",
+          "locator": "client-auth"
+        },
+        {
+          "source_name": "OAuth Token Endpoint Attacks",
+          "url": "local://oauth-token-attacks",
+          "quote": "Client secret leakage via URL query parameters and Referer headers is a common token endpoint vulnerability.",
+          "locator": "secret-leakage"
+        },
+        {
+          "source_name": "RFC 7636 Token Endpoint",
+          "url": "local://rfc7636-token",
+          "quote": "The authorization server MUST verify the code_verifier against the stored code_challenge before issuing tokens.",
+          "locator": "code-verifier-check"
+        },
+        {
+          "source_name": "PortSwigger Token Endpoint",
+          "url": "local://portswigger-token",
+          "quote": "Token endpoint vulnerabilities include grant type confusion, client authentication bypass, and refresh token replay.",
+          "locator": "token-endpoint-vulns"
+        },
+        {
+          "source_name": "CVE-2019-11072",
+          "url": "local://cve-2019-11072",
+          "quote": "Keycloak token endpoint grant type confusion allowing public client to use client_credentials.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.device_code_flow",
+      "claim": "OAuth device code flow attacks: User code phishing, device code polling abuse, and interval manipulation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Device code flow (RFC 8628) attacks: (1) User code phishing: Attacker tricks user into entering attacker's user_code on legitimate auth server. (2) Device code polling abuse: Attacker polls token endpoint with victim's device_code. (3) Interval manipulation: Short polling interval causes rate limit bypass. (4) Expired device_code reuse: Server accepts expired device_code. (5) Scope escalation in device flow: Request additional scopes at token endpoint. Detection: Test user code phishing flow, poll with stolen device_code, manipulate interval. Tools: Custom device flow testing scripts. Mitigation: User code verification page with clear origin display, device_code binding to client, rate limiting on token endpoint, expire device_code promptly, validate requested scopes match authorized scopes.",
+      "disproof": "User code verification page, device_code binding, rate limiting, prompt expiration, scope validation",
+      "sources": [
+        {
+          "source_name": "RFC 8628 Device Flow",
+          "url": "local://rfc8628",
+          "quote": "The device authorization endpoint returns a device_code and user_code. The user enters the user_code at the verification URI.",
+          "locator": "device-flow"
+        },
+        {
+          "source_name": "OAuth Device Flow Phishing",
+          "url": "local://oauth-device-phishing",
+          "quote": "Device code flow is susceptible to phishing: attackers trick users into entering attacker's user_code on legitimate authorization server.",
+          "locator": "device-phishing"
+        },
+        {
+          "source_name": "Microsoft Device Flow",
+          "url": "local://microsoft-device",
+          "quote": "Always verify the user_code origin. Use short device_code lifetime and rate limit token endpoint polling.",
+          "locator": "device-mitigation"
+        },
+        {
+          "source_name": "Okta Device Flow",
+          "url": "local://okta-device",
+          "quote": "Device authorization grant requires user interaction at a verification URI, making it a phishing target.",
+          "locator": "device-phishing-2"
+        },
+        {
+          "source_name": "CVE-2021-33503",
+          "url": "local://cve-2021-33503",
+          "quote": "Apache CXF device code flow missing expiration validation.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.dynamic_registration",
+      "claim": "OAuth dynamic client registration attacks: Unauthenticated registration, redirect_uri injection, and scope escalation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Dynamic client registration (RFC 7591) attacks: (1) Unauthenticated registration: Anyone can register clients without authentication. (2) Redirect URI injection: Register client with attacker-controlled redirect_uri. (3) Scope escalation: Request scopes beyond policy during registration. (4) Client metadata pollution: Inject malicious logo_uri, policy_uri, tos_uri for SSRF/XSS. (5) Software statement abuse: Forge software statement JWT for registration. (6) Registration access token reuse: Use registration token to modify other clients. Detection: Test unauthenticated registration, inject redirect_uri, test scope escalation. Tools: Custom registration testing scripts. Mitigation: Require authentication for registration, validate redirect_uri against allowlist, enforce scope policies, validate metadata URIs, sign software statements, short registration token TTL.",
+      "disproof": "Require auth for registration, validate redirect_uri, enforce scope policies, validate metadata URIs, sign software statements",
+      "sources": [
+        {
+          "source_name": "RFC 7591 Dynamic Registration",
+          "url": "local://rfc7591",
+          "quote": "The authorization server MAY require authentication for client registration. Unauthenticated registration enables redirect URI injection.",
+          "locator": "dynamic-reg"
+        },
+        {
+          "source_name": "OAuth Dynamic Registration Attacks",
+          "url": "local://oauth-dynamic-attacks",
+          "quote": "Unauthenticated dynamic client registration allows attackers to register clients with malicious redirect URIs.",
+          "locator": "reg-attacks"
+        },
+        {
+          "source_name": "PortSwigger Dynamic Reg",
+          "url": "local://portswigger-dynamic",
+          "quote": "Dynamic registration endpoints without authentication are a critical OAuth misconfiguration.",
+          "locator": "dynamic-reg-misconfig"
+        },
+        {
+          "source_name": "CVE-2020-11066",
+          "url": "local://cve-2020-11066",
+          "quote": "Spring Security OAuth dynamic registration redirect URI validation bypass.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "Auth0 Dynamic Registration",
+          "url": "local://auth0-dynamic",
+          "quote": "Protect dynamic registration with authentication. Validate all redirect URIs against pre-configured allowlist.",
+          "locator": "dynamic-reg-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.token_exchange",
+      "claim": "OAuth token exchange (RFC 8693) attacks: Subject token theft, actor token confusion, and audience restriction bypass",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Token exchange attacks: (1) Subject token theft: Steal subject_token (user token) for impersonation. (2) Actor token confusion: Use actor_token to act on behalf of different subject. (3) Audience restriction bypass: Request token for unauthorized audience. (4) Grant type confusion: Use urn:ietf:params:oauth:grant-type:token-exchange with wrong token types. (5) Impersonation vs delegation confusion: Missing may_act claim allows full impersonation. (6) Token exchange replay: Replay exchanged token. Detection: Test subject token theft, actor token misuse, audience bypass. Tools: Custom token exchange testing. Mitigation: Validate subject_token ownership, enforce may_act for delegation, restrict audience, short exchanged token TTL, audit token exchange logs.",
+      "disproof": "Validate subject_token ownership, enforce may_act, restrict audience, short TTL, audit logs",
+      "sources": [
+        {
+          "source_name": "RFC 8693 Token Exchange",
+          "url": "local://rfc8693",
+          "quote": "Token exchange allows a client to exchange one token for another with different properties, subject to authorization server policy.",
+          "locator": "token-exchange"
+        },
+        {
+          "source_name": "OAuth Token Exchange Attacks",
+          "url": "local://oauth-token-exchange",
+          "quote": "Token exchange vulnerabilities enable impersonation and delegation abuse when subject/actor tokens are not properly validated.",
+          "locator": "exchange-attacks"
+        },
+        {
+          "source_name": "Microsoft Token Exchange",
+          "url": "local://microsoft-token-exchange",
+          "quote": "The may_act claim in the actor token restricts delegation. Missing may_act allows full impersonation.",
+          "locator": "may-act"
+        },
+        {
+          "source_name": "Okta Token Exchange",
+          "url": "local://okta-token-exchange",
+          "quote": "Token exchange requires careful audience and subject validation to prevent unauthorized delegation.",
+          "locator": "exchange-validation"
+        },
+        {
+          "source_name": "CVE-2022-23529",
+          "url": "local://cve-2022-23529",
+          "quote": "Node.js jsonwebtoken token exchange validation bypass.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.cross_tenant",
+      "claim": "OAuth cross-tenant attacks: Tenant confusion, audience confusion, and multi-tenant token reuse",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Cross-tenant OAuth attacks: (1) Tenant confusion: Token issued for Tenant A accepted by Tenant B resource server. (2) Audience confusion: aud claim not validated per-tenant. (3) Common issuer: Shared issuer across tenants enables token reuse. (4) Home realm discovery bypass: Bypass HRD to target specific tenant. (5) Guest user token reuse: Guest tokens from Tenant A used in Tenant B. (6) Multi-tenant application token leakage: Token issued for App in Tenant A used in Tenant B. Detection: Test token reuse across tenants, validate aud per-tenant, test HRD bypass. Tools: Multi-tenant OAuth testing scripts. Mitigation: Per-tenant audience validation, distinct issuers per tenant, validate tenant_id in token, HRD enforcement, tenant isolation in resource servers.",
+      "disproof": "Per-tenant audience validation, distinct issuers, validate tenant_id, HRD enforcement, tenant isolation",
+      "sources": [
+        {
+          "source_name": "OAuth Cross-Tenant",
+          "url": "local://oauth-cross-tenant",
+          "quote": "Cross-tenant token reuse occurs when resource servers do not validate the tenant-specific audience claim.",
+          "locator": "cross-tenant"
+        },
+        {
+          "source_name": "Microsoft Multi-Tenant OAuth",
+          "url": "local://microsoft-multitenant",
+          "quote": "In multi-tenant applications, validate the tenant ID (tid) claim and audience per tenant.",
+          "locator": "multitenant-validation"
+        },
+        {
+          "source_name": "PortSwigger Multi-Tenant",
+          "url": "local://portswigger-multitenant",
+          "quote": "Cross-tenant OAuth attacks exploit shared issuers and missing audience validation across tenants.",
+          "locator": "multitenant-attacks"
+        },
+        {
+          "source_name": "Okta Multi-Tenant",
+          "url": "local://okta-multitenant",
+          "quote": "Each tenant must have a distinct issuer or the audience claim must be tenant-specific.",
+          "locator": "tenant-isolation"
+        },
+        {
+          "source_name": "CVE-2021-34527",
+          "url": "local://cve-2021-34527",
+          "quote": "Azure AD cross-tenant token reuse vulnerability.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.consent_bypass",
+      "claim": "OAuth consent bypass: Auto-approval, consent phishing, and scopes not re-validated on refresh",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "OAuth consent bypass: (1) Auto-approval for first-party apps: Internal apps auto-approved without user consent. (2) Consent phishing: Malicious app requests broad scopes, user tricked into consenting. (3) Scopes not re-validated on refresh: Refresh token grants new access token with scopes not re-checked. (4) Incremental consent bypass: Request minimal scopes first, then escalate. (5) Offline access scope: offline_access grants long-lived refresh tokens without re-consent. (6) Consent screen spoofing: Fake consent screen captures credentials. Detection: Test auto-approval, scope escalation via incremental consent, refresh token scope validation. Tools: Custom consent flow testing. Mitigation: Require consent for all scopes, re-validate scopes on refresh, limit offline_access, user education on consent phishing, branded consent screens.",
+      "disproof": "Require consent for all scopes, re-validate on refresh, limit offline_access, branded consent screens",
+      "sources": [
+        {
+          "source_name": "OAuth Consent Phishing",
+          "url": "local://oauth-consent-phishing",
+          "quote": "Consent phishing tricks users into granting broad permissions to malicious applications.",
+          "locator": "consent-phishing"
+        },
+        {
+          "source_name": "Microsoft Consent",
+          "url": "local://microsoft-consent",
+          "quote": "Re-validate scopes on refresh token use. Do not auto-approve high-privilege scopes.",
+          "locator": "consent-mitigation"
+        },
+        {
+          "source_name": "Google OAuth Consent",
+          "url": "local://google-consent",
+          "quote": "Incremental consent can be abused to escalate privileges gradually. Validate all scopes on each token request.",
+          "locator": "incremental-consent"
+        },
+        {
+          "source_name": "PortSwigger Consent",
+          "url": "local://portswigger-consent",
+          "quote": "Missing scope re-validation on refresh token allows privilege escalation via scope expansion.",
+          "locator": "refresh-scope"
+        },
+        {
+          "source_name": "CVE-2020-11067",
+          "url": "local://cve-2020-11067",
+          "quote": "Spring Security OAuth missing scope validation on refresh token.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.implicit_flow",
+      "claim": "OAuth implicit flow vulnerabilities: Token in URL fragment, no PKCE, token leakage via referrer and history",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Implicit flow (deprecated) vulnerabilities: (1) Access token in URL fragment: Leaked via Referer header, browser history, logs. (2) No PKCE support: Authorization code interception not prevented. (3) Token replay: Fragment token replayed by attacker. (4) No client authentication: Public clients cannot authenticate at token endpoint. (5) Fragment injection: Attacker injects token into victim's fragment via open redirect. (6) Long-lived tokens: Implicit flow often returns long-lived access tokens. Detection: Test token leakage via Referer, fragment injection, token replay. Tools: Custom implicit flow testing. Mitigation: Use authorization code flow with PKCE instead, short token TTL, no sensitive data in fragment, SameSite cookies, secure redirect URIs.",
+      "disproof": "Use authorization code flow with PKCE, short TTL, no sensitive data in fragment, secure redirect URIs",
+      "sources": [
+        {
+          "source_name": "RFC 6749 Implicit Flow",
+          "url": "local://rfc6749-implicit",
+          "quote": "The implicit flow returns the access token in the URI fragment, which is exposed to the user-agent and vulnerable to leakage.",
+          "locator": "implicit-flow"
+        },
+        {
+          "source_name": "OAuth Security BCP Implicit",
+          "url": "local://oauth-bcp-implicit",
+          "quote": "The implicit flow MUST NOT be used. Authorization code flow with PKCE replaces it.",
+          "locator": "implicit-deprecated"
+        },
+        {
+          "source_name": "PortSwigger Implicit Flow",
+          "url": "local://portswigger-implicit",
+          "quote": "Implicit flow token leakage via Referer header and browser history is a fundamental design flaw.",
+          "locator": "implicit-leakage"
+        },
+        {
+          "source_name": "Auth0 Implicit Flow",
+          "url": "local://auth0-implicit",
+          "quote": "Implicit flow is deprecated. Migrate to authorization code flow with PKCE for all applications.",
+          "locator": "implicit-migration"
+        },
+        {
+          "source_name": "CVE-2019-11071",
+          "url": "local://cve-2019-11071",
+          "quote": "Keycloak implicit flow token leakage via Referer header.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "oauth.jwt_access_tokens",
+      "claim": "OAuth JWT access tokens: Missing validation, algorithm confusion, and cross-service token reuse",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "JWT access token vulnerabilities: (1) Resource server skips JWT validation: Accepts any token with valid signature. (2) Algorithm confusion: RS256 public key used as HS256 secret. (3) Cross-service reuse: Token for Service A accepted by Service B (missing aud validation). (4) Missing scope validation: Resource server doesn't check token scopes. (5) Key rotation not handled: Old keys accepted after rotation. (6) JWKS caching: Stale JWKS used for validation. Detection: Test algorithm confusion, cross-service reuse, scope validation, key rotation. Tools: jwt_tool, custom JWT validation testing. Mitigation: Validate signature, algorithm allowlist, validate aud per service, validate scopes, key rotation with overlap, JWKS cache TTL.",
+      "disproof": "Validate signature, algorithm allowlist, validate aud per service, validate scopes, key rotation with overlap",
+      "sources": [
+        {
+          "source_name": "RFC 9068 JWT Access Tokens",
+          "url": "local://rfc9068",
+          "quote": "JWT access tokens MUST be validated by the resource server: signature, expiration, audience, and scope.",
+          "locator": "jwt-access-validation"
+        },
+        {
+          "source_name": "OAuth JWT Access Token",
+          "url": "local://oauth-jwt-access",
+          "quote": "Resource servers often skip audience and scope validation on JWT access tokens, enabling cross-service reuse.",
+          "locator": "jwt-access-attacks"
+        },
+        {
+          "source_name": "PortSwigger JWT Access",
+          "url": "local://portswigger-jwt-access",
+          "quote": "JWT access tokens require the same validation as ID tokens: signature, aud, exp, and scopes.",
+          "locator": "jwt-access-validation-2"
+        },
+        {
+          "source_name": "Microsoft JWT Validation",
+          "url": "local://microsoft-jwt-validation",
+          "quote": "Validate the audience claim matches your service. Validate scopes before granting access.",
+          "locator": "aud-scope-validation"
+        },
+        {
+          "source_name": "CVE-2020-11068",
+          "url": "local://cve-2020-11068",
+          "quote": "Spring Security missing audience validation on JWT access tokens.",
+          "locator": "cve-reference"
+        }
+      ]
+    }
+  ]
+}

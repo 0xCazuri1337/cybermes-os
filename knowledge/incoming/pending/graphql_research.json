@@ -1,0 +1,305 @@
+{
+  "class_id": "graphql",
+  "items": [
+    {
+      "item_key": "graphql.introspection_enabled",
+      "claim": "GraphQL introspection enabled in production exposes full schema enabling attack surface mapping",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Introspection query (__schema, __type) reveals entire GraphQL schema: types, fields, arguments, descriptions, deprecation. Attacker uses introspection to: 1) Map all queries/mutations. 2) Find hidden/admin fields. 3) Identify sensitive data exposure. 4) Craft targeted queries. Testing: send introspection query, check if full schema returned. Tools: GraphQL Voyager, Altair, GraphiQL, InQL (Burp), custom scripts. Mitigation: disable introspection in production (Apollo: introspection: false, GraphQL.js: noIntrospection rule).",
+      "disproof": "Introspection disabled in production. Schema published separately for consumers. GraphQL Armor, GraphQL Shield for field-level auth.",
+      "sources": [
+        {
+          "source_name": "GraphQL Introspection Security",
+          "url": "local://graphql-introspection",
+          "quote": "Introspection enables attackers to discover the full attack surface of your GraphQL API",
+          "locator": "graphql-introspection"
+        },
+        {
+          "source_name": "OWASP GraphQL Testing Guide",
+          "url": "local://owasp-graphql-testing",
+          "quote": "Introspection allows clients to query the schema for types, fields, and directives which can expose sensitive information about the API structure",
+          "locator": "graphql-testing"
+        },
+        {
+          "source_name": "PortSwigger GraphQL Security",
+          "url": "local://portswigger-graphql",
+          "quote": "GraphQL introspection enables attackers to discover the full attack surface of your API by querying the schema",
+          "locator": "portswigger-graphql"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.field_duplication_dos",
+      "claim": "Field duplication (query { field field field ... }) causes exponential resolution enabling DoS",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "GraphQL field duplication DoS: query { field1 field1 field1 ... (thousands) } forces resolver to execute same field repeatedly. If resolver has side effects (DB query, external API), causes resource exhaustion. Even without side effects, parsing/validation overhead. Testing: send query with 10000 duplicated fields, measure response time/resource usage. Mitigation: query complexity analysis (graphql-query-complexity), depth limiting, field duplication detection, operation cost analysis.",
+      "disproof": "Query complexity limits. Field deduplication in validation. Depth limiting. Timeout on resolution.",
+      "sources": [
+        {
+          "source_name": "GraphQL DoS via Field Duplication",
+          "url": "local://graphql-field-dup-dos",
+          "quote": "Repeated fields in query cause repeated resolver execution enabling DoS",
+          "locator": "graphql-field-dup-dos"
+        },
+        {
+          "source_name": "GraphQL Security Cheatsheet",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Limit query complexity and depth to prevent denial of service attacks from deeply nested or duplicated fields",
+          "locator": "graphql-cheatsheet"
+        },
+        {
+          "source_name": "GraphQL Security Documentation",
+          "url": "local://graphql-security",
+          "quote": "Repeated fields in a query can cause repeated execution of resolvers leading to resource exhaustion",
+          "locator": "graphql-security"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.alias_overloading",
+      "claim": "Alias overloading (query { a:field b:field c:field ... }) bypasses field duplication checks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Alias overloading: attacker uses unique aliases for same field (a:field, b:field, c:field) to bypass simple field duplication detection. Each alias creates separate execution path. Combined with fragments for exponential expansion. Testing: send query with 1000 aliases for same field, check if complexity analysis catches it. Mitigation: complexity analysis counting aliases, fragment expansion limits, operation cost analysis.",
+      "disproof": "Complexity analysis counting unique aliases. Fragment expansion limits. Operation cost analysis.",
+      "sources": [
+        {
+          "source_name": "GraphQL Alias Overloading",
+          "url": "local://graphql-alias-overload",
+          "quote": "Aliases allow requesting same field multiple times bypassing duplicate field checks",
+          "locator": "graphql-alias-overload"
+        },
+        {
+          "source_name": "PortSwigger GraphQL Security",
+          "url": "local://portswigger-graphql",
+          "quote": "Aliases can be used to request the same field multiple times in a single query which can bypass simple duplicate field detection",
+          "locator": "portswigger-graphql-alias"
+        },
+        {
+          "source_name": "GraphQL Query Complexity Analysis",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Complexity analysis must count aliased fields individually as they represent separate resolver executions",
+          "locator": "graphql-cheatsheet-complexity"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.batch_attack",
+      "claim": "Batched queries (multiple operations in single HTTP request) enable mass enumeration and DoS",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Batch attacks: GraphQL supports batching multiple operations in single request (array of queries). Attacker sends 1000 queries in one request: 1) Mass enumeration (user IDs, emails). 2) DoS via resource exhaustion. 3) Rate limit bypass (single request). Testing: send batch with 100 operations, verify all execute. Mitigation: batch size limits (Apollo: maxBatchSize), disable batching, rate limit per operation not per request.",
+      "disproof": "Batch size limits. Disable batching entirely. Rate limiting per operation. Query cost analysis per batched operation.",
+      "sources": [
+        {
+          "source_name": "GraphQL Batching Attacks",
+          "url": "local://graphql-batching",
+          "quote": "Batching allows hundreds of operations in single request bypassing rate limits",
+          "locator": "graphql-batching"
+        },
+        {
+          "source_name": "Apollo GraphQL Batching",
+          "url": "local://apollo-batching",
+          "quote": "Batching combines multiple operations into a single HTTP request which can bypass per-request rate limits",
+          "locator": "apollo-batching"
+        },
+        {
+          "source_name": "GraphQL Batching Security",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Disable query batching or enforce strict batch size limits to prevent abuse",
+          "locator": "graphql-cheatsheet-batching"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.authorization_bypass",
+      "claim": "Missing field-level authorization allows unauthorized data access via crafted queries",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "GraphQL authorization bypass: 1) Schema exposes sensitive fields (email, ssn, creditCard) without @auth directive. 2) Resolver doesn't check user permissions. 3) Attacker queries sensitive fields directly. 4) Object-level auth missing: user queries other users' data via ID. Testing: authenticate as low-priv user, query admin fields, query other users' data by ID. Check resolver auth logic. Mitigation: field-level auth directives (@auth, @requiresAuth), resolver-level checks, policy-based auth (GraphQL Shield), data loaders with auth.",
+      "disproof": "Field-level authorization directives. Resolver-level permission checks. Data loader authorization. GraphQL Shield policy enforcement.",
+      "sources": [
+        {
+          "source_name": "GraphQL Authorization",
+          "url": "local://graphql-authz",
+          "quote": "GraphQL requires authorization at field level not just query level",
+          "locator": "graphql-authz"
+        },
+        {
+          "source_name": "OWASP GraphQL Authorization",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Implement authorization at the field level not just at the query or mutation level to prevent unauthorized data access",
+          "locator": "graphql-cheatsheet-authz"
+        },
+        {
+          "source_name": "PortSwigger GraphQL Authorization",
+          "url": "local://portswigger-graphql",
+          "quote": "GraphQL authorization must be implemented in resolvers not just at the API gateway because a single endpoint serves all operations",
+          "locator": "portswigger-graphql-authz"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.information_disclosure_errors",
+      "claim": "Verbose GraphQL error messages leak stack traces, SQL queries, internal schema details",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "GraphQL error disclosure: default error responses include: stack traces, resolver paths, SQL queries (if ORM errors), internal field names, validation details. Attacker triggers errors (malformed queries, type mismatches) to extract info. Testing: send malformed query, check error response for stack trace, SQL, internal details. Mitigation: custom error formatting (mask in production), GraphQL Armor error masking, disable debug mode.",
+      "disproof": "Production error masking. Custom error formatter. GraphQL Armor. Disable debug/introspection in production.",
+      "sources": [
+        {
+          "source_name": "GraphQL Error Information Disclosure",
+          "url": "local://graphql-error-disclosure",
+          "quote": "Default GraphQL errors include stack traces and resolver paths leaking internal structure",
+          "locator": "graphql-error-disclosure"
+        },
+        {
+          "source_name": "GraphQL Error Handling Security",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Customize error responses to exclude stack traces and internal details in production environments",
+          "locator": "graphql-cheatsheet-errors"
+        },
+        {
+          "source_name": "GraphQL Security Best Practices",
+          "url": "local://graphql-security",
+          "quote": "Default error responses can leak sensitive information including stack traces and resolver paths",
+          "locator": "graphql-security-errors"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.detection_methodology",
+      "claim": "Detection methodology: test introspection, field duplication, alias overloading, batching, authorization, error disclosure; analyze schema for sensitive fields",
+      "kind": "signal",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic GraphQL detection: 1) Test introspection: send __schema query, check response. 2) Test field duplication: query with 100+ same field. 3) Test alias overloading: query with 100+ aliases for same field. 4) Test batching: send array of 50 queries. 5) Test authorization: authenticate low-priv, query sensitive fields, query other user IDs. 6) Test errors: malformed query, check error detail. 7) Schema analysis: download schema via introspection or SDL, identify sensitive fields (PII, auth tokens, internal IDs). Tools: InQL (Burp), GraphQL Voyager, Altair, GraphiQL, custom scripts, graphql-cop (schema linter).",
+      "disproof": "False positives: introspection enabled but no sensitive fields, batching enabled but rate limited, errors verbose but no sensitive info. Must verify actual impact.",
+      "sources": [
+        {
+          "source_name": "InQL Burp Extension",
+          "url": "local://inql-burp",
+          "quote": "InQL provides GraphQL security testing in Burp Suite",
+          "locator": "inql-burp"
+        },
+        {
+          "source_name": "OWASP GraphQL Testing Guide",
+          "url": "local://owasp-graphql-testing",
+          "quote": "Test introspection query complexity field authorization batching and error handling systematically",
+          "locator": "graphql-testing-methodology"
+        },
+        {
+          "source_name": "PortSwigger GraphQL Security",
+          "url": "local://portswigger-graphql",
+          "quote": "Tools like InQL GraphQL Voyager and custom scripts enable comprehensive GraphQL security assessment",
+          "locator": "portswigger-graphql-tools"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.fp_introspection_no_sensitive_fields",
+      "claim": "False positive: introspection enabled but schema contains no sensitive fields or hidden functionality",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Introspection alone is not a vulnerability if schema is public by design (public API) and contains no hidden admin fields, PII fields without auth, or internal mutations. Verification: analyze full schema for: admin-only mutations, PII fields without @auth, internal/debug fields, excessive data exposure. If schema intentionally public and reviewed, introspection is acceptable.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Public GraphQL Schema Design",
+          "url": "local://public-graphql-schema",
+          "quote": "Public GraphQL APIs may intentionally enable introspection for consumer developer experience",
+          "locator": "public-graphql-schema"
+        },
+        {
+          "source_name": "GraphQL Public Schema Guidelines",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Introspection may be acceptable for public APIs if the schema is intentionally public and contains no sensitive fields",
+          "locator": "graphql-cheatsheet-public"
+        },
+        {
+          "source_name": "GraphQL Public API Design",
+          "url": "local://graphql-security",
+          "quote": "Public APIs may enable introspection for developer experience when schema is reviewed and contains no sensitive data",
+          "locator": "graphql-security-public"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.chain_idor",
+      "claim": "GraphQL authorization bypass chains with IDOR when object-level authorization missing on node queries",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "GraphQL -> IDOR chain: 1) Schema has node(id: ID!) or user(id: ID!) query. 2) Resolver doesn't verify user owns requested object. 3) Attacker queries node(id: \"victim-id\") accessing victim's data. 4) Relay-style global IDs often predictable or enumerable. Testing: authenticate as user A, query user(id: \"B\"), verify access to B's data. Mitigation: authorization check in resolver, data loader with auth, opaque IDs not enumerable.",
+      "disproof": "Object-level authorization in resolvers. Data loaders with ownership check. Non-enumerable IDs (UUID).",
+      "sources": [
+        {
+          "source_name": "GraphQL IDOR via Node Query",
+          "url": "local://graphql-idor",
+          "quote": "Missing authorization on node/id queries enables IDOR across all types",
+          "locator": "graphql-idor"
+        },
+        {
+          "source_name": "OWASP GraphQL IDOR",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Relay-style global IDs must not be predictable implement object-level authorization checks in resolvers for all node queries",
+          "locator": "graphql-cheatsheet-idor"
+        },
+        {
+          "source_name": "PortSwigger GraphQL IDOR",
+          "url": "local://portswigger-graphql",
+          "quote": "Missing authorization on node and id queries enables IDOR across all GraphQL types",
+          "locator": "portswigger-graphql-idor"
+        }
+      ]
+    },
+    {
+      "item_key": "graphql.chain_dos",
+      "claim": "GraphQL DoS vectors (field duplication, alias overloading, batching, deep nesting) chain for amplified resource exhaustion",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "GraphQL DoS chain: combine multiple vectors for amplified effect: 1) Deep nesting (query { a { b { c { d ... } } } }) + field duplication. 2) Alias overloading + batching (100 aliases x 100 batched = 10000 executions). 3) Recursive fragments expanding exponentially. 4) Expensive resolvers (DB joins, external APIs) targeted. Impact: single request exhausts CPU/memory/database. Mitigation: query complexity analysis (cost per field), depth limits, batch limits, resolver timeouts, DataLoader caching.",
+      "disproof": "Query complexity analysis with field costs. Depth limiting. Batch size limits. Resolver timeouts. DataLoader caching expensive operations.",
+      "sources": [
+        {
+          "source_name": "GraphQL Query Complexity Analysis",
+          "url": "local://graphql-complexity",
+          "quote": "Assign cost to fields reject queries exceeding threshold prevents DoS",
+          "locator": "graphql-complexity"
+        },
+        {
+          "source_name": "OWASP GraphQL DoS Prevention",
+          "url": "local://graphql-cheatsheet",
+          "quote": "Implement query complexity analysis with field costs depth limits and batch limits to prevent amplified DoS attacks",
+          "locator": "graphql-cheatsheet-dos"
+        },
+        {
+          "source_name": "PortSwigger GraphQL DoS",
+          "url": "local://portswigger-graphql",
+          "quote": "Combined GraphQL DoS vectors require comprehensive protection including complexity analysis depth limits and batch limits",
+          "locator": "portswigger-graphql-dos"
+        }
+      ]
+    }
+  ]
+}

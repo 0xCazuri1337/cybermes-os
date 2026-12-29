@@ -1,0 +1,341 @@
+{
+  "class_id": "authn",
+  "items": [
+    {
+      "item_key": "authn.credential_stuffing",
+      "claim": "Credential stuffing automates injection of breached username/password pairs against authentication endpoints with 0.1-2% success rates",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Credential stuffing leverages billions of credentials from prior breaches (Collections #1-5, COMB). Modern tooling (Sentry MBA, SNIPR, OpenBullet) enables distributed attacks with CAPTCHA bypass, header rotation, and residential proxy integration. Detection evasion includes rate limit distribution across IP ranges, JA3 fingerprint randomization, and behavioral mimicry. Mitigation requires MFA, device fingerprinting, and credential screening against known breaches (HIBP API).",
+      "disproof": "MFA enforced, device fingerprinting, credential screening against HIBP, rate limiting per IP",
+      "sources": [
+        {
+          "source_name": "OWASP Credential Stuffing",
+          "url": "local://owasp-credential-stuffing",
+          "quote": "Credential stuffing is the automated injection of breached username/password pairs in order to fraudulently gain access to user accounts.",
+          "locator": "credential-stuffing"
+        },
+        {
+          "source_name": "OWASP Authentication Cheat Sheet",
+          "url": "local://owasp-auth-cheatsheet",
+          "quote": "Implement multi-factor authentication to prevent credential stuffing attacks from succeeding.",
+          "locator": "mfa-mitigation"
+        },
+        {
+          "source_name": "HIBP API",
+          "url": "local://hibp-api",
+          "quote": "Have I Been Pwned API allows checking credentials against known breaches for proactive screening.",
+          "locator": "hibp-screening"
+        },
+        {
+          "source_name": "OpenBullet Config",
+          "url": "local://openbullet-config",
+          "quote": "OpenBullet enables distributed credential stuffing with CAPTCHA bypass and residential proxy integration.",
+          "locator": "openbullet-tooling"
+        },
+        {
+          "source_name": "JA3 Fingerprinting",
+          "url": "local://ja3-fingerprinting",
+          "quote": "JA3 fingerprint randomization evades TLS-based detection of automated credential stuffing tools.",
+          "locator": "ja3-evasion"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.password_spraying",
+      "claim": "Password spraying tries few common passwords across many usernames to stay below AD lockout thresholds",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Password spraying attempts 1-3 common passwords (Password1, Welcome1, Company2024!) against many valid usernames. AD default lockout threshold is typically 5-10 failed attempts with 30-min observation window. Tools: Spray365 (O365), Kerbrute (Kerberos), Ruler (Exchange/Autodiscover), MSOLSpray (Azure AD). Critical: enumerate valid usernames first via Kerberos pre-auth (AS-REQ), LDAP bind, or O365 user enumeration. Optimal spray: 1 password per 30-60 min per account.",
+      "disproof": "Strong password policy, MFA, lockout threshold <=3, Azure AD smart lockout, passwordless auth",
+      "sources": [
+        {
+          "source_name": "SpecterOps Password Spraying",
+          "url": "local://specterops-password-spray",
+          "quote": "Password spraying attempts to authenticate with a small set of common passwords against a large set of usernames.",
+          "locator": "password-spray"
+        },
+        {
+          "source_name": "Kerbrute",
+          "url": "local://kerbrute",
+          "quote": "Kerbrute performs Kerberos pre-authentication user enumeration for password spraying campaigns.",
+          "locator": "kerbrute-enum"
+        },
+        {
+          "source_name": "Spray365",
+          "url": "local://spray365",
+          "quote": "Spray365 automates password spraying against Office 365 with configurable delays.",
+          "locator": "spray365-tool"
+        },
+        {
+          "source_name": "Azure AD Smart Lockout",
+          "url": "local://azure-smart-lockout",
+          "quote": "Azure AD smart lockout tracks sign-in patterns to distinguish attacks from legitimate users.",
+          "locator": "smart-lockout"
+        },
+        {
+          "source_name": "Ruler Exchange",
+          "url": "local://ruler-exchange",
+          "quote": "Ruler exploits Exchange Autodiscover for user enumeration and password spraying.",
+          "locator": "ruler-autodiscover"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.mfa_bypass_sms",
+      "claim": "SMS-based MFA is vulnerable to SIM swapping and SS7 interception attacks",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SMS-based MFA interception via: 1) SIM swapping - social engineering carrier to port victim's number; 2) SS7 attacks - exploiting Signaling System 7 to intercept SMS globally; 3) Malware on device reading SMS; 4) Malicious apps with SMS permission. Impact: Full account takeover despite MFA. Mitigation: Use authenticator apps (TOTP), hardware keys (FIDO2/WebAuthn), push notifications instead of SMS.",
+      "disproof": "FIDO2/WebAuthn hardware keys, TOTP authenticator apps, push-based MFA, no SMS fallback",
+      "sources": [
+        {
+          "source_name": "OWASP SMS Interception",
+          "url": "local://owasp-sms-interception",
+          "quote": "SMS-based 2FA is vulnerable to SIM swapping and SS7 interception attacks.",
+          "locator": "sms-interception"
+        },
+        {
+          "source_name": "NIST SP 800-63-3",
+          "url": "local://nist-800-63-3",
+          "quote": "NIST SP 800-63-3 deprecated SMS as a second factor for authentication.",
+          "locator": "nist-deprecate-sms"
+        },
+        {
+          "source_name": "SIM Swapping",
+          "url": "local://sim-swapping",
+          "quote": "SIM swapping social engineers mobile carriers to port victim's number to attacker's SIM.",
+          "locator": "sim-swap"
+        },
+        {
+          "source_name": "SS7 Interception",
+          "url": "local://ss7-interception",
+          "quote": "SS7 vulnerabilities allow global SMS interception for MFA code theft.",
+          "locator": "ss7-sms"
+        },
+        {
+          "source_name": "FIDO2 WebAuthn",
+          "url": "local://fido2-webauthn",
+          "quote": "FIDO2/WebAuthn provides phishing-resistant authentication that cannot be intercepted via SIM swap.",
+          "locator": "fido2-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.mfa_bypass_totp_phishing",
+      "claim": "Real-time phishing proxies (Evilginx2, Modlishka) capture TOTP codes and session cookies by proxying legitimate login flow",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Tools like Evilginx2, Modlishka, and Muraena act as reverse proxies between victim and legitimate site. They capture credentials, TOTP codes, and session cookies in real-time. The proxy maintains legitimate TLS connection to target while presenting phishing page to victim. Session cookies captured allow immediate session hijacking without needing credentials again. Mitigation: FIDO2/WebAuthn (phishing-resistant), domain-bound credentials, client certificates, device attestation.",
+      "disproof": "FIDO2/WebAuthn, domain-bound credentials, client certificates, device attestation, phishing-resistant MFA",
+      "sources": [
+        {
+          "source_name": "Evilginx2",
+          "url": "local://evilginx2",
+          "quote": "Evilginx2 captures credentials and 2FA tokens in real-time via reverse proxy phishing.",
+          "locator": "evilginx2-phishing"
+        },
+        {
+          "source_name": "Modlishka",
+          "url": "local://modlishka",
+          "quote": "Modlishka acts as reverse proxy phishing framework capturing credentials and TOTP codes.",
+          "locator": "modlishka-proxy"
+        },
+        {
+          "source_name": "Muraena",
+          "url": "local://muraena",
+          "quote": "Muraena automates phishing with automatic form detection and session cookie capture.",
+          "locator": "muraena-auto"
+        },
+        {
+          "source_name": "FIDO2 Phishing Resistance",
+          "url": "local://fido2-phishing-resistant",
+          "quote": "FIDO2/WebAuthn credentials are bound to the relying party origin, preventing proxy phishing.",
+          "locator": "fido2-origin-binding"
+        },
+        {
+          "source_name": "Session Cookie Hijacking",
+          "url": "local://session-cookie-hijack",
+          "quote": "Captured session cookies allow immediate account access without re-authentication.",
+          "locator": "cookie-hijack"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.session_fixation",
+      "claim": "Session fixation allows attacker to pre-set session ID and hijack authenticated session after victim login",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Session fixation: 1) Attacker obtains valid session ID from target application; 2) Forces victim to use this session ID (via link, cookie injection, subdomain cookie); 3) Victim authenticates, elevating the session; 4) Attacker uses same session ID for authenticated access. Vulnerable when: application accepts session ID from URL/cookie without regeneration on login, subdomain can set parent domain cookies. Mitigation: Regenerate session ID on authentication (session_regenerate_id), use secure/HttpOnly/SameSite cookies, validate session binding to user agent/IP.",
+      "disproof": "Session ID regeneration on login, secure/HttpOnly/SameSite cookies, session binding to user agent/IP",
+      "sources": [
+        {
+          "source_name": "OWASP Session Fixation",
+          "url": "local://owasp-session-fixation",
+          "quote": "Session fixation allows an attacker to fixate a session identifier and hijack the authenticated session.",
+          "locator": "session-fixation"
+        },
+        {
+          "source_name": "OWASP Session Management Cheat Sheet",
+          "url": "local://owasp-session-cheatsheet",
+          "quote": "Regenerating session ID on login prevents session fixation.",
+          "locator": "regenerate-session"
+        },
+        {
+          "source_name": "Subdomain Cookie Attack",
+          "url": "local://subdomain-cookie",
+          "quote": "Subdomain can set parent domain cookies enabling cross-subdomain session fixation.",
+          "locator": "subdomain-cookie-attack"
+        },
+        {
+          "source_name": "Session Binding",
+          "url": "local://session-binding",
+          "quote": "Binding session to user agent and IP address mitigates session fixation and hijacking.",
+          "locator": "session-binding-mitigation"
+        },
+        {
+          "source_name": "SameSite Cookie",
+          "url": "local://samesite-cookie",
+          "quote": "SameSite=Strict/Lax cookies prevent cross-site request forgery and session fixation via links.",
+          "locator": "samesite-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.session_hijacking",
+      "claim": "Session hijacking steals authenticated session cookies via XSS, MITM, or malware for impersonation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Session hijacking vectors: 1) XSS - document.cookie exfiltration (mitigated by HttpOnly); 2) MITM - unencrypted traffic capture (mitigated by HTTPS/HSTS); 3) Sidejacking - Firesheep-style on open WiFi; 4) Malware - cookie stealers (RedLine, Raccoon); 5) Session prediction - weak session ID entropy. Tools: Burp Suite, Firesheep, cookie stealer malware. Detection: Impossible travel, concurrent sessions, user agent/IP mismatch. Mitigation: HttpOnly/Secure/SameSite cookies, short session TTL, rotation on privilege change, device fingerprinting, concurrent session limits.",
+      "disproof": "HttpOnly/Secure/SameSite cookies, HTTPS/HSTS, short session TTL, rotation on privilege change, device fingerprinting, concurrent session limits",
+      "sources": [
+        {
+          "source_name": "OWASP Session Hijacking",
+          "url": "local://owasp-session-hijacking",
+          "quote": "Session hijacking steals authenticated session cookies to impersonate users without credentials.",
+          "locator": "session-hijacking"
+        },
+        {
+          "source_name": "OWASP Session Management Cheat Sheet",
+          "url": "local://owasp-session-cheatsheet",
+          "quote": "HttpOnly cookies mitigate XSS-based theft; HTTPS/HSTS prevents network interception.",
+          "locator": "httponly-https"
+        },
+        {
+          "source_name": "Firesheep Sidejacking",
+          "url": "local://firesheep-sidejacking",
+          "quote": "Sidejacking on open WiFi captures session cookies from unencrypted HTTP traffic.",
+          "locator": "sidejacking-wifi"
+        },
+        {
+          "source_name": "RedLine Malware",
+          "url": "local://redline-malware",
+          "quote": "RedLine and Raccoon stealers extract browser session cookies for account takeover.",
+          "locator": "redline-cookie-stealer"
+        },
+        {
+          "source_name": "Session Entropy",
+          "url": "local://session-entropy",
+          "quote": "Weak session ID entropy enables session prediction attacks.",
+          "locator": "session-prediction"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.oauth_pkce_bypass",
+      "claim": "OAuth PKCE bypass via missing code_verifier validation, weak code_challenge_method, or redirect_uri manipulation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "OAuth attacks: 1) PKCE bypass - missing code_verifier validation, weak code_challenge_method (plain); 2) Redirect URI manipulation - open redirect in redirect_uri, wildcard matching; 3) Authorization code interception - via referer header, browser history, logs; 4) PKCE downgrade - forcing plain method; 5) State parameter omission - CSRF on authorization request. Tools: Custom OAuth clients, redirect URI validators. Mitigation: Strict redirect URI matching (exact), enforce S256 code_challenge_method, require state parameter, PKCE mandatory for public clients, short code lifetime.",
+      "disproof": "Strict redirect URI exact matching, enforce S256, require state, PKCE mandatory, short code lifetime",
+      "sources": [
+        {
+          "source_name": "RFC 7636 PKCE",
+          "url": "local://rfc7636-pkce",
+          "quote": "PKCE prevents authorization code interception by requiring code_verifier at token exchange.",
+          "locator": "pkce-rfc"
+        },
+        {
+          "source_name": "OWASP OAuth 2.0 Attacks",
+          "url": "local://owasp-oauth-attacks",
+          "quote": "Open redirects in redirect_uri allow authorization code theft.",
+          "locator": "oauth-redirect-theft"
+        },
+        {
+          "source_name": "PKCE Downgrade",
+          "url": "local://pkce-downgrade",
+          "quote": "Forcing code_challenge_method=plain bypasses PKCE protection.",
+          "locator": "pkce-downgrade-attack"
+        },
+        {
+          "source_name": "State Parameter CSRF",
+          "url": "local://state-parameter-csrf",
+          "quote": "Missing state parameter enables CSRF on OAuth authorization requests.",
+          "locator": "state-csrf"
+        },
+        {
+          "source_name": "Short Code Lifetime",
+          "url": "local://short-code-lifetime",
+          "quote": "Short authorization code lifetime limits window for code interception attacks.",
+          "locator": "code-lifetime"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.jwt_algorithm_confusion",
+      "claim": "JWT algorithm confusion (none, HS256/RS256 key confusion) allows token forgery using public key as HMAC secret",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "JWT vulnerabilities: 1) 'none' algorithm - server accepts unsigned tokens; 2) Algorithm confusion - RS256 public key used as HS256 secret; 3) Key confusion - JWKS endpoint manipulation; 4) Kid header injection - path traversal in key lookup; 5) Weak secrets - brute-forced HS256 keys. Tools: jwt_tool, jwt_hack, custom scripts. Detection: Algorithm in token header differs from expected. Mitigation: Enforce algorithm allowlist (RS256/ES256 only), never accept 'none', validate kid against allowlist, use strong secrets, rotate keys.",
+      "disproof": "Algorithm allowlist (RS256/ES256 only), reject 'none', validate kid, strong secrets, key rotation",
+      "sources": [
+        {
+          "source_name": "Auth0 Critical JWT Vulnerabilities",
+          "url": "local://auth0-jwt-vulns",
+          "quote": "JWT algorithm confusion allows forging tokens by switching RS256 to HS256 using public key as secret.",
+          "locator": "jwt-algo-confusion"
+        },
+        {
+          "source_name": "jwt_tool",
+          "url": "local://jwt-tool",
+          "quote": "jwt_tool automates JWT vulnerability testing including algorithm confusion and key confusion.",
+          "locator": "jwt-tool"
+        },
+        {
+          "source_name": "None Algorithm",
+          "url": "local://none-algorithm",
+          "quote": "The 'none' algorithm vulnerability allows unsigned tokens to be accepted as valid.",
+          "locator": "none-algo-vuln"
+        },
+        {
+          "source_name": "JWKS Manipulation",
+          "url": "local://jwks-manipulation",
+          "quote": "JWKS endpoint manipulation enables key confusion attacks by serving attacker-controlled keys.",
+          "locator": "jwks-attack"
+        },
+        {
+          "source_name": "Kid Header Injection",
+          "url": "local://kid-header-injection",
+          "quote": "Kid header path traversal in key lookup allows loading arbitrary keys for token verification.",
+          "locator": "kid-injection"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,215 @@
+{
+  "class_id": "internal_recon",
+  "items": [
+    {
+      "item_key": "internal_recon.network_discovery",
+      "claim": "Internal network discovery: ARP scanning, NetBIOS/LLMNR/NBT-NS enumeration, mDNS/DNS-SD, SNMP, SMB share enumeration, RPC endpoint mapping",
+      "kind": "technique",
+      "surface": "net",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Internal network discovery enumerates hosts, services, and trust relationships inside a network perimeter. Techniques: (1) ARP scanning: arp-scan, netdiscover for Layer 2 host discovery; (2) NetBIOS/LLMNR/NBT-NS: nmap --script nbstat, nbtscan, Responder for name resolution poisoning; (3) mDNS/DNS-SD: avahi-browse, dns-sd for service discovery; (4) SNMP: snmpwalk, onesixtyone for community strings and system info; (5) SMB: smbclient, enum4linux, crackmapexec for shares, users, policies; (6) RPC: rpcdump.py, impacket for endpoint mapper and interface enumeration; (7) LDAP: ldapsearch, windapsearch for AD object enumeration. Tools: Nmap NSE scripts, CrackMapExec, BloodHound, enum4linux-ng, Responder. Mitigation: Network segmentation, disable LLMNR/NBT-NS, SNMP v3 only, SMB signing, RPC firewall rules.",
+      "disproof": "Network segmentation, LLMNR/NBT-NS disabled, SNMPv3, SMB signing enforced, RPC filtered",
+      "sources": [
+        {
+          "source_name": "MITRE ATT&CK T1018",
+          "url": "local://mitre-t1018",
+          "quote": "Remote System Discovery (T1018) covers ARP, NetBIOS, and other internal network scanning techniques.",
+          "locator": "remote-system-discovery"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1040",
+          "url": "local://mitre-t1040",
+          "quote": "Network Sniffing (T1040) includes LLMNR/NBT-NS poisoning for internal name resolution capture.",
+          "locator": "network-sniffing"
+        },
+        {
+          "source_name": "CrackMapExec",
+          "url": "local://crackmapexec-github",
+          "quote": "CrackMapExec automates SMB, LDAP, WinRM, MSSQL enumeration and credential validation.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "BloodHound",
+          "url": "local://bloodhound-github",
+          "quote": "BloodHound maps Active Directory trust relationships and attack paths via graph analysis.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Responder Tool",
+          "url": "local://responder-github",
+          "quote": "Responder poisons LLMNR, NBT-NS, and mDNS for credential capture and network discovery.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "internal_recon.active_directory_enum",
+      "claim": "Active Directory enumeration: user/group/computer enumeration, GPO analysis, trust mapping, ACL enumeration, delegation discovery",
+      "kind": "technique",
+      "surface": "net",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "AD enumeration post-initial-access: (1) User enumeration: Get-ADUser, ldapsearch, windapsearch for SPNs, descriptions, lastlogon; (2) Group enumeration: nested groups, admin groups (Domain Admins, Enterprise Admins, Schema Admins, Backup Operators); (3) Computer enumeration: OS versions, unconstrained delegation, adminCount=1; (4) GPO: Get-GPO, gpresult for startup/shutdown scripts, restricted groups; (5) Trusts: Get-ADTrust for forest/external trusts, selective authentication; (6) ACLs: BloodHound SharpHound, Get-ObjectAcl for WriteDACL, WriteOwner, GenericAll; (7) Delegation: unconstrained, constrained, resource-based (rbcd) discovery. Tools: BloodHound/SharpHound, PowerView, ADModule, windapsearch, ldapdomaindump. Mitigation: Tiered administration, protected users group, delegation monitoring, ACL auditing, trust selectivity.",
+      "disproof": "Tiered admin, Protected Users group, delegation monitoring, ACL auditing, selective trusts",
+      "sources": [
+        {
+          "source_name": "BloodHound AD Enum",
+          "url": "local://bloodhound-ad-enum",
+          "quote": "BloodHound enumerates AD users, groups, computers, trusts, ACLs, and delegation for attack path mapping.",
+          "locator": "ad-enum"
+        },
+        {
+          "source_name": "PowerView",
+          "url": "local://powerview-github",
+          "quote": "PowerView provides PowerShell AD enumeration: users, groups, computers, GPOs, trusts, ACLs.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1069",
+          "url": "local://mitre-t1069",
+          "quote": "Permission Groups Discovery (T1069) covers AD group enumeration including nested groups.",
+          "locator": "permission-groups"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1482",
+          "url": "local://mitre-t1482",
+          "quote": "Domain Trust Discovery (T1482) enumerates trust relationships between domains and forests.",
+          "locator": "domain-trust"
+        },
+        {
+          "source_name": "windapsearch",
+          "url": "local://windapsearch-github",
+          "quote": "windapsearch automates LDAP enumeration for users, computers, SPNs, delegation, and ACLs.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "internal_recon.lateral_movement_paths",
+      "claim": "Lateral movement path discovery: SMB/WinRM/SSH/RDP access validation, Pass-the-Hash/Ticket, DCOM/WMI, SMB relay, printer bug, PetitPotam",
+      "kind": "technique",
+      "surface": "net",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Lateral movement path validation: (1) SMB: psexec, smbexec, wmiexec, atexec with valid credentials; (2) WinRM: winrs, evil-winrm for PowerShell remoting; (3) SSH: key reuse, password spray; (4) RDP: credential reuse, restricted admin mode; (5) Pass-the-Hash: sekurlsa::pth, pth-winexe; (6) Pass-the-Ticket: kerberos::ptt, Rubeus ptt; (7) DCOM/WMI: COM object instantiation, WMI event subscription; (8) SMB Relay: ntlmrelayx, Responder multi-relay; (9) Printer Bug: SpoolSample, Rubeus printer; (10) PetitPotam: coercing authentication to attacker. Tools: CrackMapExec, impacket, Rubeus, ntlmrelayx, BloodHound. Mitigation: Credential Guard, Restricted Admin, SMB signing, EPA, disable WebDAV/Print Spooler, tiered admin.",
+      "disproof": "Credential Guard, Restricted Admin, SMB signing, EPA, WebDAV/Print Spooler disabled, tiered admin",
+      "sources": [
+        {
+          "source_name": "MITRE ATT&CK T1021",
+          "url": "local://mitre-t1021",
+          "quote": "Remote Services (T1021) covers SMB, WinRM, SSH, RDP, DCOM, WMI for lateral movement.",
+          "locator": "remote-services"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550",
+          "url": "local://mitre-t1550",
+          "quote": "Use Alternate Authentication Material (T1550) covers Pass-the-Hash and Pass-the-Ticket.",
+          "locator": "alternate-auth"
+        },
+        {
+          "source_name": "Impacket",
+          "url": "local://impacket-github",
+          "quote": "Impacket provides psexec, wmiexec, atexec, smbexec, secretsdump for lateral movement.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "ntlmrelayx",
+          "url": "local://ntlmrelayx-github",
+          "quote": "ntlmrelayx performs SMB relay attacks and multi-protocol relay for lateral movement.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "PetitPotam",
+          "url": "local://petitpotam-github",
+          "quote": "PetitPotam coerces Windows hosts to authenticate to attacker via MS-EFSRPC.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "internal_recon.credential_access",
+      "claim": "Credential access: LSASS dumping (comsvcs.dll, procdump, mimikatz), SAM/NTDS extraction, DPAPI, browser/credential manager, SSH keys, cloud metadata",
+      "kind": "technique",
+      "surface": "net",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Credential access techniques: (1) LSASS: comsvcs.dll MiniDump, procdump -ma, mimikatz sekurlsa::logonpasswords, pypykatz; (2) SAM/NTDS: reg save HKLM\\SAM, ntdsutil, secretsdump.py; (3) DPAPI: mimikatz dpapi::masterkey, dpapi::chrome, sharpdapi; (4) Browser: Chrome/Firefox SQLite decryption (dpapi); (5) Credential Manager: vaultcmd, mimikatz vault::list; (6) SSH: id_rsa, authorized_keys, known_hosts; (7) Cloud: IMDS (169.254.169.254), instance metadata, managed identities; (8) Kerberos: AS-REP roasting, Kerberoasting, ticket extraction. Tools: Mimikatz, pypykatz, secretsdump, SharpDPAPI, Rubeus, lazagne. Mitigation: Credential Guard, LSASS PPL, restricted admin, DPAPI-NG, cloud IMDSv2, MFA.",
+      "disproof": "Credential Guard, LSASS PPL, Restricted Admin, DPAPI-NG, IMDSv2, MFA",
+      "sources": [
+        {
+          "source_name": "MITRE ATT&CK T1003",
+          "url": "local://mitre-t1003",
+          "quote": "OS Credential Dumping (T1003) covers LSASS, SAM, NTDS, DPAPI, and browser credential extraction.",
+          "locator": "credential-dumping"
+        },
+        {
+          "source_name": "Mimikatz",
+          "url": "local://mimikatz-github",
+          "quote": "Mimikatz extracts credentials from LSASS, SAM, DPAPI, Kerberos tickets, and Credential Manager.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Rubeus",
+          "url": "local://rubeus-github",
+          "quote": "Rubeus performs Kerberos attacks: AS-REP roasting, Kerberoasting, ticket extraction, Pass-the-Ticket.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "secretsdump.py",
+          "url": "local://secretsdump-github",
+          "quote": "Impacket secretsdump extracts hashes from SAM, NTDS, and LSASS remotely via DRSUAPI.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "SharpDPAPI",
+          "url": "local://sharpdpapi-github",
+          "quote": "SharpDPAPI extracts DPAPI master keys and decrypts Chrome, Credential Manager, and WiFi credentials.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "internal_recon.privilege_escalation_paths",
+      "claim": "Privilege escalation path discovery: kernel exploits, service misconfigurations, DLL hijacking, token impersonation, AlwaysInstallElevated, UAC bypass, sudo/SUID",
+      "kind": "technique",
+      "surface": "net",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Privilege escalation enumeration: (1) Windows: kernel exploits (CVE-2021-1732, DirtyPipe), service binary path modification, unquoted service paths, DLL hijacking (PATH, phantom DLLs), token impersonation (PrintSpoofer, Potato), AlwaysInstallElevated, UAC bypass (fodhelper, eventvwr), scheduled tasks; (2) Linux: kernel exploits (DirtyCow, DirtyPipe), SUID binaries (GTFOBins), sudo -l misconfig, capabilities (getcap), cron jobs, PATH hijacking, LD_PRELOAD, container escape (Docker socket, runc); (3) AD: ACL abuse (WriteDACL, WriteOwner, GenericAll), delegation (unconstrained, RBCD), GPO abuse, adminSDHolder, DSRM, krbtgt. Tools: WinPEAS, LinPEAS, GTFOBins, LOLBAS, BloodHound, SharpHound. Mitigation: Patch management, least privilege, service hardening, Credential Guard, Protected Users, tiered admin, container security.",
+      "disproof": "Patch management, least privilege, service hardening, Credential Guard, Protected Users, tiered admin, container security",
+      "sources": [
+        {
+          "source_name": "WinPEAS LinPEAS",
+          "url": "local://peas-github",
+          "quote": "WinPEAS/LinPEAS automate privilege escalation enumeration on Windows and Linux.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "GTFOBins",
+          "url": "local://gtfobins-github",
+          "quote": "GTFOBins documents Unix binaries with SUID/capabilities/sudo for privilege escalation.",
+          "locator": "gtfobins"
+        },
+        {
+          "source_name": "LOLBAS",
+          "url": "local://lolbas-github",
+          "quote": "LOLBAS documents Windows Living Off The Land Binaries for privilege escalation and defense evasion.",
+          "locator": "lolbas"
+        },
+        {
+          "source_name": "BloodHound Privesc",
+          "url": "local://bloodhound-privesc",
+          "quote": "BloodHound maps AD privilege escalation paths via ACL abuse, delegation, and GPO abuse.",
+          "locator": "ad-privesc"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1068",
+          "url": "local://mitre-t1068",
+          "quote": "Exploitation for Privilege Escalation (T1068) covers kernel exploits and vulnerability-based escalation.",
+          "locator": "exploitation-privesc"
+        }
+      ]
+    }
+  ]
+}

@@ -15,9 +15,6 @@ from lib.sqlite_store import connect
 
 _REALTOOL_ROOT = Path(__file__).resolve().parent.parent
 _REAL_DB = _REALTOOL_ROOT / "db" / "v3_wks.db"
-if not _REAL_DB.is_file():
-    # Repo ships the hardened canonical store under the git-tracked name db/wks.db.
-    _REAL_DB = _REALTOOL_ROOT / "db" / "wks.db"
 
 _REAL_V2 = Path(os.environ.get("V2_DB_PATH", r"C:\Users\Administrator\.hermes\cyber\db\wks.db"))
 

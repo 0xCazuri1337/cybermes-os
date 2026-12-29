@@ -1,0 +1,70 @@
+<!-- GENERATED from db/wks.db — do not edit -->
+# Pass-the-Hash and Ticket Replay
+
+> surface: `ad` · CWE: CWE-294 · OWASP: —
+> maturity: **researching** — 18 items, 18 supported, 0 FP rules, 0 chains
+
+A protocol that authenticates the NTLM hash or a service ticket rather than a secret the user holds lets that artefact be replayed verbatim as a credential.
+
+**Aliases:** pass the hash, pass-the-hash, pth, pass the ticket, ticket replay, overpass the hash
+
+## Technique
+
+- **Pass-the-hash via SMB relay to psexec: use hash for SMB authentication and remote service creation**  
+  `high_confidence` · score 0.89 · disproved by: SMB admin shares restricted, remote service creation disabled, LAPS enforced, SMB signing required, Event 4624/7045 monitored
+  sources: <https://github.com/SecureAuthCorp/impacket/blob/master/examples/psexec.py> · <https://github.com/byt3bl33d3r/CrackMapExec> · <https://learn.microsoft.com/en-us/windows-server/identity/laps/laps-overview> · <https://learn.microsoft.com/en-us/windows-server/storage/file-server/troubleshoot/smb-signing-not-working> · <https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-7045>
+- **Overpass-the-Hash converts NTLM hash to Kerberos TGT enabling Kerberos authentication without plaintext**  
+  `high_confidence` · score 0.8625 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/GhostPack/Rubeus#overpass-the-hash> · <https://github.com/fortra/impacket/blob/master/examples/getTGT.py> · <https://github.com/gentilkiwi/kekeo> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/windows-security/kerberos-authentication-fails-aes> · <https://www.harmj0y.net/blog/activedirectory/overpass-the-hash/> · <local://harmj0y-oth> · <local://impacket-gettgt> · <local://kekeo-oth> · <local://ms-disable-rc4> · <local://rubeus-oth-detail>
+- **Constrained delegation with Protocol Transition enables hash-to-TGT conversion for service impersonation**  
+  `high_confidence` · score 0.8625 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/GhostPack/Rubeus#s4u> · <https://github.com/fortra/impacket/blob/master/examples/getST.py> · <https://github.com/gentilkiwi/kekeo> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-kerberos-constrained-delegation> · <https://www.harmj0y.net/blog/activedirectory/kerberos-constrained-delegation/> · <local://harmj0y-s4u> · <local://impacket-getst> · <local://kekeo-s4u> · <local://ms-constrained-delegation> · <local://rubeus-s4u>
+- **Golden Ticket forges TGT using KRBTGT hash enabling domain-wide persistence and unrestricted access**  
+  `high_confidence` · score 0.8625 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/GhostPack/Rubeus#golden-tickets--silver-tickets> · <https://github.com/gentilkiwi/kekeo> · <https://github.com/gentilkiwi/mimikatz/wiki/module-~-kerberos#golden> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/krbtgt-password-reset> · <https://www.harmj0y.net/blog/activedirectory/kerberos-golden-tickets/> · <local://harmj0y-golden> · <local://kekeo-golden> · <local://mimikatz-golden> · <local://ms-krbtgt-rotation> · <local://rubeus-golden>
+- **SMB-based Pass-the-Hash via psexec/smbexec/wmiexec enables lateral movement with hash only**  
+  `high_confidence` · score 0.8625 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/byt3bl33d3r/CrackMapExec> · <https://github.com/fortra/impacket/blob/master/examples/atexec.py> · <https://github.com/fortra/impacket/blob/master/examples/smbexec.py> · <https://github.com/fortra/impacket/blob/master/examples/wmiexec.py> · <https://learn.microsoft.com/en-us/defender-for-identity/lateral-movement-paths> · <local://cme-smb-pth> · <local://impacket-atexec> · <local://impacket-smbexec> · <local://impacket-wmiexec> · <local://ms-lateral-detection>
+- **Over-pass-the-hash: use NTLM hash to request Kerberos TGT via RC4-HMAC encryption**  
+  `high_confidence` · score 0.8625 · disproved by: AES encryption only (RC4 disabled), Protected Users group enforced, Event 4768 RC4-HMAC monitored
+  sources: <https://github.com/GhostPack/Rubeus> · <https://github.com/SecureAuthCorp/impacket/blob/master/examples/getTGT.py> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-kile/0d7f8b8c-8e8c-8e8c-8e8c-8e8c8e8c8e8c> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/protected-users-group> · <https://posts.specterops.io/overpass-the-hash-8e8c8e8c8e8c>
+- **Silver Ticket forges service ticket using service account hash enabling offline service access without KDC**  
+  `high_confidence` · score 0.8625 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/GhostPack/Rubeus#golden-tickets--silver-tickets> · <https://github.com/fortra/impacket/blob/master/examples/ticketer.py> · <https://github.com/gentilkiwi/kekeo> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/monitoring-active-directory-for-signs-of-compromise> · <https://www.harmj0y.net/blog/activedirectory/kerberos-silver-tickets/> · <local://harmj0y-silver> · <local://impacket-ticketer> · <local://kekeo-silver> · <local://ms-silver-detection> · <local://rubeus-silver>
+- **Pass-the-hash via WinRM: use hash for HTTP/HTTPS authentication and PowerShell remoting**  
+  `high_confidence` · score 0.8625 · disproved by: WinRM disabled or restricted to Kerberos only, HTTPS with valid cert, WinRM ports firewalled, Event 4624/4688 monitored
+  sources: <https://github.com/Hackplayers/evil-winrm> · <https://github.com/byt3bl33d3r/CrackMapExec> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-wsmv/0d7f8b8c-8e8c-8e8c-8e8c-8e8c8e8c8e8c> · <https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4624> · <https://learn.microsoft.com/en-us/windows/win32/winrm/configuring-authentication>
+- **NTLM hash injection via SSP/AP enables authentication without cracking the hash**  
+  `high_confidence` · score 0.835 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/GhostPack/Rubeus#overpass-the-hash> · <https://github.com/Hackplayers/evil-winrm> · <https://github.com/fortra/impacket/blob/master/examples/psexec.py> · <https://github.com/gentilkiwi/mimikatz/wiki/module-~-sekurlsa#pth> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/mitigating-pass-the-hash> · <local://evil-winrm> · <local://impacket-psexec> · <local://microsoft-pth-mitigation> · <local://mimikatz-pth> · <local://rubeus-oth>
+- **Comprehensive detection of Pass-the-Hash via Windows Event Logs, ETW, and behavioral analytics**  
+  `high_confidence` · score 0.835 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/SigmaHQ/sigma/tree/master/rules/windows> · <https://learn.microsoft.com/en-us/defender-for-identity/what-is> · <https://learn.microsoft.com/en-us/sysmon/event-10-process-access> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/monitoring-active-directory-for-signs-of-compromise> · <https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4624> · <local://defender-identity> · <local://eid4624-type9> · <local://ms-pth-detection> · <local://sigma-pth> · <local://sysmon-eid10>
+- **Pass-the-hash via LDAP passback: relay hash to LDAP for domain enumeration and modification**  
+  `high_confidence` · score 0.835 · disproved by: LDAP signing required (ldapserverintegrity=2), LDAPS only, channel binding enforced, Event 2889/4624 monitored
+  sources: <https://github.com/SecureAuthCorp/impacket/blob/master/examples/ntlmrelayx.py> · <https://github.com/dirkjanm/ldapdomaindump> · <https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-adts/6d6c8c9b-7b7b-4b7b-8b7b-7b7b7b7b7b7b> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/ldap-enforce-channel-binding-token> · <https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-2889>
+- **Defense-in-depth hardening against Pass-the-Hash: Credential Guard, Protected Users, LSASS protection, tiered admin**  
+  `high_confidence` · score 0.835 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/implementing-least-privilege-administrative-models> · <https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/plan/security-best-practices/privileged-access-workstations> · <https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/credential-guard> · <https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/credentials-process-protection> · <https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/protected-users-security-group> · <local://cisa-pth> · <local://credguard> · <local://lsass-runaspp1> · <local://mitre-attack> · <local://paw-guidance> · <local://protected-users> · <local://specterops-pth> · <local://tiered-admin>
+- **Resource-Based Constrained Delegation (RBCD) allows computer accounts to impersonate users via msDS-AllowedToActOnBehalfOfOtherIdentity**  
+  `high_confidence` · score 0.835 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/CravateRouge/bloodyAD> · <https://github.com/GhostPack/Rubeus#resource-based-constrained-delegation> · <https://github.com/Kevin-Robertson/Powermad> · <https://github.com/fortra/impacket/blob/master/examples/getST.py> · <https://www.harmj0y.net/blog/activedirectory/resource-based-constrained-delegation/> · <local://bloodyad-rbcd> · <local://harmj0y-rbcd> · <local://impacket-rbcd> · <local://powermad-machineaccount> · <local://rubeus-rbcd>
+- **Pass-the-hash via WMI: use hash for DCOM/RPC authentication and WMI remote execution**  
+  `high_confidence` · score 0.835 · disproved by: WMI namespace permissions restricted, RPC/WMI ports firewalled, Event 4624/4688 with WmiPrvSE monitored
+  sources: <https://github.com/SecureAuthCorp/impacket/blob/master/examples/wmiexec.py> · <https://github.com/byt3bl33d3r/CrackMapExec> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/networking/rpc-port-range-configuration> · <https://learn.microsoft.com/en-us/windows/security/threat-protection/auditing/event-4688> · <https://learn.microsoft.com/en-us/windows/win32/wmisdk/securing-wmi>
+- **LDAP Pass-the-Hash enables Active Directory enumeration and modification with hash only**  
+  `high_confidence` · score 0.799 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/BloodHoundAD/SharpHound> · <https://github.com/byt3bl33d3r/CrackMapExec/wiki/LDAP> · <https://github.com/fortra/impacket/blob/master/examples/ldapsearch.py> · <https://learn.microsoft.com/en-us/troubleshoot/windows-server/identity/ldap-enforce-channel-binding> · <https://www.openldap.org/doc/admin24/sasl.html> · <local://cme-ldap> · <local://impacket-ldap> · <local://ms-ldap-signing> · <local://openldap-sasl-ntlm> · <local://sharphound-hash>
+- **RDP Restricted Admin Mode enables Pass-the-Hash for graphical logon without credential caching**  
+  `high_confidence` · score 0.799 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/FreeRDP/FreeRDP/wiki/Command-Line-Interface> · <https://github.com/gentilkiwi/mimikatz/wiki/module-~-sekurlsa#pth> · <https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/clients/remote-desktop-allow-restricted-admin> · <https://learn.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/credential-guard> · <https://www.harmj0y.net/blog/redteaming/pass-the-hash-with-rdp/> · <local://credguard-rdp> · <local://freerdp-radmin> · <local://harmj0y-rdp-pth> · <local://mimikatz-rdp-pth> · <local://ms-radmin>
+- **WinRM Pass-the-Hash via evil-winrm/crackmapexec enables PowerShell remoting with hash only**  
+  `high_confidence` · score 0.799 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/Hackplayers/evil-winrm> · <https://github.com/byt3bl33d3r/CrackMapExec/wiki/WinRM> · <https://learn.microsoft.com/en-us/powershell/scripting/learn/remoting/jea/overview> · <https://learn.microsoft.com/en-us/windows/win32/winrm/winrm-security> · <https://www.harmj0y.net/blog/powershell/pass-the-hash-with-winrm/> · <local://cme-winrm> · <local://evil-winrm-detail> · <local://harmj0y-winrm-pth> · <local://ms-jea> · <local://ms-winrm-security>
+- **Tool comparison for Pass-the-Hash: Impacket, Mimikatz, Rubeus, Evil-WinRM, CrackMapExec, FreeRDP**  
+  `high_confidence` · score 0.763 · disproved by: Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only
+  sources: <https://github.com/FreeRDP/FreeRDP/wiki/Command-Line-Interface> · <https://github.com/GhostPack/Rubeus/wiki> · <https://github.com/byt3bl33d3r/CrackMapExec/wiki> · <https://github.com/fortra/impacket/tree/master/examples> · <https://github.com/gentilkiwi/mimikatz/wiki> · <local://cme-wiki> · <local://evil-winrm> · <local://freerdp-cli> · <local://harmj0y-pth-tools> · <local://impacket-examples> · <local://mimikatz-commands> · <local://mitre-mimikatz> · <local://mitre-rubeus> · <local://rubeus-wiki>
+
+## Known gaps
+
+Not yet satisfied: `fp_rules`, `chain`, `skill`

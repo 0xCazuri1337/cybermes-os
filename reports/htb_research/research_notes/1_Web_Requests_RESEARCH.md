@@ -1,0 +1,165 @@
+# HTB Academy Module: 1 Web Requests
+
+**Source:** 1_Web_Requests.txt
+**Size:** 56480 chars
+
+## Techniques
+- Method GET The HTTP method or verb, which specifies the type of
+- the request method used ( GET), the requested resource (i.e. URL/domain), along with the
+- manipulated, leading to
+- Authorization Authorization: BASIC Another method for the server to
+- and enumerate it further.
+- HTTP Methods and Codes
+- HTTP supports multiple methods for accessing a resource. In the HTTP protocol, several
+- request methods allow the browser to send information, forms, or files to the server. These
+- methods are used, among other things, to tell the server how to process the request we
+- We saw different HTTP methods used in the HTTP requests we tested in the previous
+- HTTP method (e.g. GET / HTTP/1.1), while with browser devtools, the HTTP method is
+- shown in the Method column. Furthermore, the response headers also contain the HTTP
+- Request Methods
+- The following are some of the commonly used methods:
+- Method Description
+- body present after the headers. The POST method is commonly used when
+- PUT Creates new resources on the server. Allowing this method without proper
+- OPTIONS Returns information about the server, such as the methods accepted by it.
+- The list only highlights a few of the most commonly used HTTP methods. The availability of
+- a particular method depends on the server as well as the application configuration. For a full
+- list of HTTP methods, you can visit this link.
+- Note: Most modern web applications mainly rely on the GET and POST methods. However,
+- method types:
+- may send other requests using various HTTP methods. This can be observed through the
+- devtools as you visit it to understand what the page is performing. This technique can be
+- This time we do get the page in the response. There is another method we can provide the
+- header to Basic YWRtaW46YWRtaW4=, which is the base64 encoded value of admin:admin.
+- If we were using a modern method of authentication (e.g. JWT), the Authorization would
+- As we see, this also gave us access to the page. These are a few methods we can use to
+- devtools provide a more convenient method of obtaining the cURL command. We can right-
+
+## Tools
+- cURL
+- any web penetration tester, a Web Browser, like Chrome or Firefox, and the cURL command
+- cURL (client URL) is a command-line tool and library that primarily supports HTTP along with
+- We can send a basic HTTP request to any URL by using it as an argument for cURL, as
+- curl inlanefreight.com
+- We see that cURL does not render the HTML/JavaScript/CSS code, unlike a web browser,
+- We may also use cURL to download a page or a file and output the content into a file using
+- the name. Otherwise, we can use -O and cURL will use the remote file name, as follows:
+- curl -O inlanefreight.com/index.html
+- noticed that cURL still printed some status while processing the request. We can silent the
+- curl -s -O inlanefreight.com/index.html
+- This time, cURL did not print anything, as the output was saved into the index.html file.
+- Finally, we may use the -h flag to see what other options we may use with cURL:
+- curl -h
+- Usage: curl [options...] <url>
+- Use the user manual `man curl` or the "--help all" flag for all options.
+- ever need to read more detailed documentation, we can use man curl to view the full cURL
+- cURL for HTTPS
+- cURL should automatically handle all HTTPS communication standards and perform a
+- contact a website with an invalid SSL certificate or an outdated one, then cURL by default
+- curl https://inlanefreight.com
+- curl: (60) SSL certificate problem: Invalid certificate chain
+- More details here: https://curl.haxx.se/docs/sslcerts.html
+- valid SSL certificate. To skip the certificate check with cURL, we can use the -k flag:
+- curl -k https://inlanefreight.com
+- request is made by the client (e.g. cURL/browser), and is processed by the server (e.g. web
+- In our earlier examples with cURL, we only specified the URL and got the response body in
+- return. However, cURL also allows us to preview the full HTTP request and the full HTTP
+- curl inlanefreight.com -v
+- > User-Agent: curl/7.65.3
+
+## Payloads
+- any web penetration tester, a Web Browser, like Chrome or Firefox, and the cURL command
+- cURL (client URL) is a command-line tool and library that primarily supports HTTP along with
+- curl inlanefreight.com
+- We see that cURL does not render the HTML/JavaScript/CSS code, unlike a web browser,
+- We may also use cURL to download a page or a file and output the content into a file using
+- the name. Otherwise, we can use -O and cURL will use the remote file name, as follows:
+- curl -O inlanefreight.com/index.html
+- noticed that cURL still printed some status while processing the request. We can silent the
+- curl -s -O inlanefreight.com/index.html
+- This time, cURL did not print anything, as the output was saved into the index.html file.
+- curl -h
+- Usage: curl [options...] <url>
+- ever need to read more detailed documentation, we can use man curl to view the full cURL
+- cURL for HTTPS
+- cURL should automatically handle all HTTPS communication standards and perform a
+- contact a website with an invalid SSL certificate or an outdated one, then cURL by default
+- curl https://inlanefreight.com
+- curl -k https://inlanefreight.com
+- return. However, cURL also allows us to preview the full HTTP request and the full HTTP
+- exploits. To view the full HTTP request and response, we can simply add the -v verbose
+- curl inlanefreight.com -v
+- body in HTML, which is the same one we received earlier when using cURL without the -v
+- In the previous section, we saw how using the -v flag with cURL shows us the full details of
+- curl -I https://www.inlanefreight.com
+- In addition to viewing headers, cURL also allows us to set request headers with the -H flag,
+- curl https://www.inlanefreight.com -A 'Mozilla/5.0'
+- curl -i http://<SERVER_IP>:<PORT>/
+- curl -u admin:admin http://<SERVER_IP>:<PORT>/
+- curl http://admin:admin@<SERVER_IP>:<PORT>/
+- If we add the -v flag to either of our earlier cURL commands:
+
+## Methodology
+- for a resource. The server processes the requests and returns the requested resource. The
+- Fragments #status Fragments are processed by the browsers on the
+- request to the default HTTP port (e.g. 80), asking for the root / path. Then, the web server
+- receives the request and processes it. By default, servers are configured to return an index
+- that the request was successfully processed. The web browser then renders the
+- noticed that cURL still printed some status while processing the request. We can silent the
+- Finally, we may use the -h flag to see what other options we may use with cURL:
+- In the previous section, we discussed how HTTP requests are sent and processed.
+- target website. A request is sent to port 80 first, which is the unencrypted HTTP protocol.
+- Next, the client (web browser) sends a "client hello" packet, giving information about itself.
+- request is made by the client (e.g. cURL/browser), and is processed by the server (e.g. web
+- Once the server receives the HTTP request, it processes it and responds by sending the
+- validate the request. Finally, a request may end with the request body and data.
+- Once the server processes our request, it sends its response. The following is an example
+- Finally, the response may end with a response body, which is separated by a new line after
+- Date, Content-Length, and Content-Type. Finally, the response contained the response
+- (Win32) server, which processed the request.
+- Finally, we have Security Headers. With the increase in the variety of browsers and web-
+- Finally, let's see how we can preview the HTTP headers using the browser devtools. Just as
+- methods are used, among other things, to tell the server how to process the request we
+- response code, which states the status of processing our HTTP request.
+- 1xx Provides information and does not affect the processing of the request.
+- 500 Internal Returned when the server cannot process the request.
+- click on the request and select Copy>Copy as cURL. Then, we can paste the copied
+- library. Then, we can go to the JavaScript console tab by clicking [ CTRL+SHIFT+K], paste
+- We will use the -X POST flag to send a POST request. Then, to add our POST data, we can
+- back to the login page. Then, we can go to the Storage tab in the devtools with [
+- c1nsa6op7vtk7kdis7bcnbadf1). Then, once our cookie is set, we can refresh the page, and
+- Finally, let's see what requests get sent when we interact with the City Search function. To
+- to clear all requests. Then, we can make any search query to see what requests get sent:
+
+## Mitigations
+- Hypertext Transfer Protocol Secure (HTTPS)
+- To counter this issue, the HTTPS (HTTP Secure) protocol was created, in which all
+- communications are transferred in an encrypted format, so even if a third party does
+- If we examine an HTTP request, we can see the effect of not enforcing secure
+- As we can see, the data is transferred as a single encrypted stream, which makes it very
+- So, if we visit a website that utilizes HTTPS, like Google, all traffic would be encrypted.
+- Note: Although the data transferred through the HTTPS protocol may be encrypted, the
+- reason, it is recommended to utilize encrypted DNS servers (e.g. 8.8.8.8 or 1.1.1.1), or
+- utilize a VPN service to ensure all traffic is properly encrypted.
+- target website. A request is sent to port 80 first, which is the unencrypted HTTP protocol.
+- The server detects this and redirects the client to secure HTTPS port 443 instead. This is
+- SSL certificates. The client verifies the key/certificate and sends one of its own. After this, an
+- encrypted handshake is initiated to confirm whether the encryption and transfer are working
+- which is encrypted after that. This is a very high-level overview of the key exchange, which is
+- secure handshake and then encrypt and decrypt data automatically. However, if we ever
+- contact a website with an invalid SSL certificate or an outdated one, then cURL by default
+- curl: (60) SSL certificate problem: Invalid certificate chain
+- More details here: https://curl.haxx.se/docs/sslcerts.html
+- an invalid SSL certificate.
+- valid SSL certificate. To skip the certificate check with cURL, we can use the -k flag:
+- validate the request. Finally, a request may end with the request body and data.
+- trusted domains, hence preventing attacks such
+- Strict- Strict- Prevents the browser from accessing the website
+- Security Security: max- communication to be carried over the secure
+- age=31536000 HTTPS protocol. This prevents attackers from
+- DELETE Deletes an existing resource on the webserver. If not properly secured, can
+- validate the user credentials (e.g. POST request), this type of authentication utilizes a basic
+- Cache-Control: no-cache, must-revalidate, max-age=0
+- < Cache-Control: no-store, no-cache, must-revalidate
+- header to Basic YWRtaW46YWRtaW4=, which is the base64 encoded value of admin:admin.
+

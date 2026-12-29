@@ -1,0 +1,221 @@
+{
+  "class_id": "eol_software",
+  "items": [
+    {
+      "item_key": "eol_software.os_eol_detection",
+      "claim": "End-of-Life operating systems (Windows 7, Server 2008, CentOS 7, Ubuntu 18.04) lack security patches and are exploitable via known vulnerabilities",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "EOL OS detection and exploitation: 1) Identify OS version via banner grabbing (SSH, RDP, SMB, HTTP Server header), nmap -O, or credentialed scans. 2) Cross-reference with EOL databases (endoflife.date, vendor announcements). 3) EOL OS list: Windows 7/8.1 (Jan 2023), Server 2008/2008 R2 (Jan 2020), CentOS 7 (Jun 2024), Ubuntu 18.04 (Apr 2023), Debian 9 (Jun 2022), RHEL 6/7 (2020/2024). 4) Exploit known unpatched CVEs: BlueKeep (CVE-2019-0708), EternalBlue (MS17-010), SMBGhost (CVE-2020-0796), PrintNightmare (CVE-2021-34527). 5) No vendor patches = permanent vulnerability. Tools: nmap, nessus, openvas, wmiexec for version enumeration.",
+      "disproof": "Extended Security Updates (ESU) from Microsoft for paid customers. Third-party patching (0patch, mitigation scripts). Network segmentation isolating EOL systems. Compensating controls (HIPS, network IPS).",
+      "sources": [
+        {
+          "source_name": "endoflife.date",
+          "url": "local://endoflife-date",
+          "quote": "Comprehensive database of product lifecycle dates for OS, languages, frameworks",
+          "locator": "endoflife-date"
+        },
+        {
+          "source_name": "Microsoft Lifecycle Policy",
+          "url": "local://ms-lifecycle",
+          "quote": "Mainstream support 5 years, extended support 5 years; after that no free patches",
+          "locator": "ms-lifecycle"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.framework_eol_detection",
+      "claim": "EOL web frameworks (Django <4.2, Node.js <18, PHP <8.1, Java <17, .NET <6) contain unpatched vulnerabilities",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Framework EOL detection: 1) Identify framework via headers (X-Powered-By, Server), package files (package.json, pom.xml, composer.json, requirements.txt, csproj), error pages, fingerprinting. 2) Check version against EOL: Django 3.2 (Apr 2024), 4.1 (Dec 2023); Node.js 16 (Sep 2023), 14 (Apr 2023); PHP 8.0 (Nov 2023), 7.4 (Nov 2022); Java 11 (Sep 2023), 8 (2019/2030); .NET 5 (May 2022), 3.1 (Dec 2022); Python 3.8 (Oct 2024), 3.7 (Jun 2023). 3) Known vulns: Django CVE-2024-24680 (SQLi), Node.js prototype pollution, PHP deserialization, Java deserialization (ysoserial), .NET deserialization. 4) Exploit via public PoCs. Tools: retire.js, npm audit, pip-audit, mvn dependency:check, dotnet list package --vulnerable.",
+      "disproof": "LTS versions with active support. Backported patches by distros (Debian, RHEL). WAF rules for known exploits. Upgrading to supported version.",
+      "sources": [
+        {
+          "source_name": "Node.js Release Schedule",
+          "url": "local://nodejs-releases",
+          "quote": "Active LTS 18 months, Maintenance LTS 12 months; after that no patches",
+          "locator": "nodejs-releases"
+        },
+        {
+          "source_name": "Django Supported Versions",
+          "url": "local://django-supported",
+          "quote": "Django 4.2 LTS supported until Apr 2026; 3.2 EOL Apr 2024",
+          "locator": "django-supported"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.cms_eol_detection",
+      "claim": "EOL CMS (WordPress <6.4, Drupal <10, Joomla <4.4) are mass-exploited via known vulnerabilities",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "CMS EOL detection and exploitation: 1) Identify CMS via meta generator, readme.html, wp-includes/version.php, CHANGELOG.txt, admin login paths. 2) Version enumeration: WordPress readme.html, wp-includes/version.php; Drupal CHANGELOG.txt, /core/lib/Drupal.php; Joomla administrator/manifests/files/joomla.xml. 3) EOL versions: WordPress <6.4 (no security support), Drupal 9 (Nov 2023), Joomla 3.x (Aug 2023). 4) Mass exploitation: WPScan, droopescan, joomscan for vuln detection. Known vulns: WP File Manager RCE, Drupalgeddon2/3, Joomla com_fields SQLi. 5) Plugin/theme EOL: abandoned plugins with known vulns. Tools: WPScan, droopescan, joomscan, CMSeeK.",
+      "disproof": "Auto-updates for core (WordPress 5.6+). Security plugins (Wordfence, Sucuri). WAF rules. Regular updates. Managed hosting with patching.",
+      "sources": [
+        {
+          "source_name": "WordPress Security Releases",
+          "url": "local://wp-security",
+          "quote": "Only latest major version receives security fixes; older branches EOL",
+          "locator": "wp-security"
+        },
+        {
+          "source_name": "Drupal Security Policy",
+          "url": "local://drupal-security",
+          "quote": "Drupal 10 supported; 9 EOL Nov 2023; 7 EOL Jan 2025",
+          "locator": "drupal-security"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.library_dependency_eol",
+      "claim": "EOL third-party libraries (Log4j 1.x, Struts 2.x, Spring <5.3, Jackson <2.13, Apache Commons) introduce supply chain risk",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Library EOL detection: 1) SBOM generation (Syft, CycloneDX) or dependency tree (npm ls, mvn dependency:tree, pip list, dotnet list package). 2) Cross-reference with OSS Index, GitHub Advisory Database, NVD for EOL status. 3) Critical EOL libraries: Log4j 1.x (EOL 2015, CVE-2021-44228 Log4Shell in 2.x), Struts 2.x (frequent RCE), Spring Framework <5.3 (EOL), Jackson <2.13 (deserialization), Apache Commons Collections (ysoserial gadgets). 4) Exploit: public PoCs for known CVEs. 5) Transitive dependencies: EOL library pulled indirectly. Tools: OWASP Dependency Check, Snyk, GitHub Dependabot, Trivy, Grype.",
+      "disproof": "Upgrading to maintained versions. Forking and self-patching. WAF/IPS rules for known exploits. Removing unused dependencies. Software composition analysis (SCA) in CI/CD.",
+      "sources": [
+        {
+          "source_name": "OWASP Dependency Check",
+          "url": "local://owasp-dep-check",
+          "quote": "Identifies known vulnerable dependencies in project",
+          "locator": "owasp-dep-check"
+        },
+        {
+          "source_name": "Log4Shell CVE-2021-44228",
+          "url": "local://log4shell",
+          "quote": "Log4j 2.x JNDI injection; Log4j 1.x EOL since 2015 with no patches",
+          "locator": "log4shell"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.detection_methodology",
+      "claim": "Detection methodology: asset inventory -> version enumeration -> EOL cross-reference -> vulnerability mapping -> exploitability assessment",
+      "kind": "signal",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic EOL software detection: 1) Asset discovery: network scan (nmap, masscan), cloud inventory (AWS SSM, Azure Resource Graph, GCP Asset Inventory), CMDB. 2) Version enumeration: credentialed scans (SSH, WinRM, WMI), agent-based (Qualys, Tenable, Rapid7), package manager queries. 3) EOL cross-reference: endoflife.date API, vendor APIs, local EOL database. 4) Vulnerability mapping: NVD, GitHub Advisories, vendor security bulletins for CVEs affecting EOL versions. 5) Exploitability: check for public PoC (ExploitDB, GitHub, Metasploit), assess network exposure. 6) Prioritization: internet-facing > internal, critical systems, known exploited CVEs (CISA KEV). Tools: nmap, OpenVAS, Nessus, Trivy, Grype, Syft, custom EOL database.",
+      "disproof": "False positives: EOL software with mitigations (ESU, network isolation, WAF), software identified incorrectly. Must verify actual exploitability in context.",
+      "sources": [
+        {
+          "source_name": "CISA Known Exploited Vulnerabilities",
+          "url": "local://cisa-kev",
+          "quote": "Catalog of vulnerabilities with known exploitation; prioritize EOL software with KEV entries",
+          "locator": "cisa-kev"
+        },
+        {
+          "source_name": "NVD Vulnerability Database",
+          "url": "local://nvd",
+          "quote": "National Vulnerability Database maps CVEs to affected software versions including EOL products",
+          "locator": "nvd"
+        },
+        {
+          "source_name": "Qualys EOL Detection",
+          "url": "local://qualys-eol",
+          "quote": "Credentialed scans identify EOL OS and software versions with associated CVE exposure",
+          "locator": "qualys-eol"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.fp_eol_but_mitigated",
+      "claim": "False positive: Software is EOL but has compensating controls (ESU, network isolation, WAF, virtual patching)",
+      "kind": "fp_rule",
+      "surface": "network",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "EOL software with mitigations may not be immediately exploitable: 1) Microsoft ESU (Extended Security Updates) - paid patches for Windows 7/Server 2008. 2) Network isolation - air-gapped, segmented VLAN, no internet access. 3) Virtual patching - WAF/IPS rules blocking exploit traffic. 4) Host-based protection - HIPS, application whitelisting. 5) Compensating controls documented in risk register. Verification: check for ESU enrollment, network architecture, WAF rules, HIPS policies. If compensating controls effective and monitored, risk reduced but not eliminated.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Compensating Controls for EOL",
+          "url": "local://eol-compensating",
+          "quote": "Virtual patching, network segmentation, and ESU reduce but don't eliminate EOL risk",
+          "locator": "eol-compensating"
+        },
+        {
+          "source_name": "Microsoft ESU Program",
+          "url": "local://ms-esu",
+          "quote": "Extended Security Updates provide paid patches for Windows 7/Server 2008 beyond EOL",
+          "locator": "ms-esu"
+        },
+        {
+          "source_name": "WAF Virtual Patching Guide",
+          "url": "local://waf-virtual-patch",
+          "quote": "Virtual patching via WAF/IPS rules blocks exploit traffic for EOL software",
+          "locator": "waf-virtual-patch"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.chain_rce",
+      "claim": "EOL software chains to RCE via unpatched vulnerabilities (BlueKeep, EternalBlue, Log4Shell, Drupalgeddon)",
+      "kind": "chain_link",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "EOL -> RCE chain: 1) Identify EOL component (OS, framework, CMS, library). 2) Find unpatched CVE with public RCE PoC. 3) Exploit: BlueKeep (RDP), EternalBlue (SMB), Log4Shell (JNDI), Drupalgeddon (PHP), Struts RCE (OGNL). 4) Initial access -> post-exploitation. Impact: Single EOL component = full system compromise. Wormable: BlueKeep, EternalBlue, Log4Shell spread automatically.",
+      "disproof": "Network segmentation blocks lateral spread. WAF/IPS blocks exploit traffic. ESU provides patches. Compensating controls.",
+      "sources": [
+        {
+          "source_name": "Wormable EOL Exploits",
+          "url": "local://wormable-eol",
+          "quote": "BlueKeep, EternalBlue, Log4Shell are wormable - single EOL host compromises network",
+          "locator": "wormable-eol"
+        },
+        {
+          "source_name": "CISA BlueKeep Advisory",
+          "url": "local://cisa-bluekeep",
+          "quote": "CVE-2019-0708 BlueKeep is wormable RCE in RDP affecting unpatched Windows 7/Server 2008",
+          "locator": "cisa-bluekeep"
+        },
+        {
+          "source_name": "EternalBlue MS17-010 Analysis",
+          "url": "local://eternalblue-analysis",
+          "quote": "MS17-010 EternalBlue exploits SMBv1 on unpatched Windows enabling network-wide spread",
+          "locator": "eternalblue-analysis"
+        }
+      ]
+    },
+    {
+      "item_key": "eol_software.chain_supply_chain",
+      "claim": "EOL libraries in build pipeline compromise software supply chain",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "EOL library -> supply chain compromise: 1) EOL library in application dependencies (transitive). 2) Library has unpatched vulnerability (deserialization, RCE). 3) Attacker exploits via application input reaching library. 4) Or: build system uses EOL tool (Maven, Gradle, npm) with vuln. 5) Compromised artifact published. 6) Downstream consumers affected. SLSA/SBOM helps detect. Tools: SCA in CI/CD, signed provenance, dependency pinning.",
+      "disproof": "SBOM generation and monitoring. SCA blocking EOL dependencies. Dependency pinning to safe versions. Private registries with curated packages.",
+      "sources": [
+        {
+          "source_name": "Supply Chain EOL Risk",
+          "url": "local://supply-chain-eol",
+          "quote": "EOL transitive dependencies are a major supply chain attack vector",
+          "locator": "supply-chain-eol"
+        },
+        {
+          "source_name": "SLSA Framework",
+          "url": "local://slsa-framework",
+          "quote": "Supply chain Levels for Software Artifacts requires dependency pinning and provenance to prevent EOL library compromise",
+          "locator": "slsa-framework"
+        },
+        {
+          "source_name": "GitHub Dependabot Alerts",
+          "url": "local://github-dependabot",
+          "quote": "Dependabot detects EOL and vulnerable transitive dependencies in repositories automatically",
+          "locator": "github-dependabot"
+        }
+      ]
+    }
+  ]
+}

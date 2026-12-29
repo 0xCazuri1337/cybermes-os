@@ -1,0 +1,263 @@
+{
+  "class_id": "crlf",
+  "items": [
+    {
+      "item_key": "crlf.http_response_splitting",
+      "claim": "CRLF injection in HTTP response headers enables response splitting, cache poisoning, and XSS",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "CRLF (Carriage Return Line Feed - %0D%0A) injection in user-controlled input reflected in HTTP response headers allows header injection. Attacker injects %0D%0A to terminate headers and inject new headers or body content. Impact: 1) HTTP Response Splitting: inject second response, cache poisoning. 2) Header Injection: Set-Cookie (session fixation), Location (open redirect), X-Frame-Options (clickjacking), Content-Security-Policy (XSS bypass). 3) XSS via body injection after headers. Vectors: Location header (redirect), Set-Cookie, custom headers, error pages reflecting input in headers. Testing: inject %0D%0A in parameters reflected in headers, observe response structure, verify header injection. Tools: crlfuzz, nuclei crlf templates, custom curl.",
+      "disproof": "Input validation stripping CR/LF. Encoding output in headers (percent-encoding). Using header-safe APIs (not string concatenation). Modern frameworks auto-encode headers.",
+      "sources": [
+        {
+          "source_name": "OWASP CRLF Injection",
+          "url": "local://owasp-crlf",
+          "quote": "CRLF injection allows attackers to inject arbitrary HTTP headers and split responses",
+          "locator": "owasp-crlf"
+        },
+        {
+          "source_name": "HTTP Response Splitting",
+          "url": "local://http-response-splitting",
+          "quote": "Injecting CRLF into headers creates two responses from single request enabling cache poisoning",
+          "locator": "http-response-splitting"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.http_request_smuggling",
+      "claim": "CRLF injection in HTTP request enables request smuggling via Transfer-Encoding/Content-Length confusion",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "HTTP Request Smuggling (HRS) exploits differences in how front-end (proxy, CDN, WAF) and back-end servers parse HTTP requests. CRLF injection crafts ambiguous requests: 1) CL.TE: front-end uses Content-Length, back-end uses Transfer-Encoding: chunked. 2) TE.CL: front-end uses Transfer-Encoding, back-end uses Content-Length. 3) TE.TE: both use Transfer-Encoding but one ignores due to obfuscation. Attacker smuggles prefix request that back-end sees as separate request, poisoning subsequent victim requests. Impact: cache poisoning, credential hijack, XSS, bypass WAF. Detection: differential response analysis, timing analysis, smuggled request detection. Tools: smuggler, http-request-smuggler, nuclei smuggling templates.",
+      "disproof": "Front-end/back-end using same HTTP parser. Disabling Transfer-Encoding: chunked on front-end. Strict Content-Length validation. HTTP/2 (no ambiguity).",
+      "sources": [
+        {
+          "source_name": "PortSwigger HTTP Request Smuggling",
+          "url": "local://portswigger-smuggling",
+          "quote": "HTTP request smuggling exploits parsing differences between front-end and back-end servers",
+          "locator": "portswigger-smuggling"
+        },
+        {
+          "source_name": "Reggie - HTTP Request Smuggling",
+          "url": "local://reggie-smuggling",
+          "quote": "CL.TE, TE.CL, TE.TE are the three classic smuggling variants",
+          "locator": "reggie-smuggling"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.email_header_injection",
+      "claim": "CRLF injection in email headers (From, To, Subject) enables email spoofing, BCC injection, and mail relay abuse",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Email header injection via CRLF in user input (contact forms, registration, password reset). Attacker injects %0D%0A to add BCC, CC, additional To headers, or completely rewrite email. Impact: 1) Spam relay: inject BCC with thousands of addresses. 2) Phishing: inject From header spoofing trusted sender. 3) Data exfiltration: inject BCC to attacker. 4) Account takeover: inject reset link to attacker. Testing: submit form with %0D%0ABcc: attacker@evil.com in name/email field, check sent email headers. Vectors: any user input used in mail() headers.",
+      "disproof": "Input validation stripping CR/LF. Using mail libraries that encode headers (PHP mail(), Python smtplib, Node nodemailer). Dedicated email APIs (SendGrid, Mailgun) handle encoding.",
+      "sources": [
+        {
+          "source_name": "Email Header Injection",
+          "url": "local://email-header-injection",
+          "quote": "CRLF in email headers allows BCC injection, spam relay, and phishing",
+          "locator": "email-header-injection"
+        },
+        {
+          "source_name": "OWASP Email Header Injection",
+          "url": "local://owasp-email-header-injection",
+          "quote": "CRLF injection in email headers enables BCC injection allowing attackers to send spam or phishing emails through the application",
+          "locator": "owasp-email-header-injection"
+        },
+        {
+          "source_name": "Email Security Best Practices",
+          "url": "local://email-security-best-practices",
+          "quote": "Always sanitize user input used in email headers to prevent CRLF injection and header injection attacks",
+          "locator": "email-security"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.log_injection",
+      "claim": "CRLF injection in log entries corrupts log structure, hides attacks, and enables log-based XSS in log viewers",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Log injection: attacker injects CRLF in user input written to logs (User-Agent, Referer, URL parameters, form fields). Creates fake log entries, hides malicious activity, or injects XSS payloads rendered in web-based log viewers (Kibana, Graylog, Splunk web UI, custom log dashboards). Impact: 1) Log forgery: fake entries masking real attack. 2) Log viewer XSS: <script>alert(1)</script> in log viewed in browser. 3) SIEM parsing errors. Testing: send request with User-Agent: Mozilla%0D%0A[FAKE] Attack logged, check log file for injection. Mitigation: structured logging (JSON), log sanitization, log viewer CSP.",
+      "disproof": "Structured logging (JSON) prevents injection. Log sanitization (strip CR/LF). Log viewer CSP preventing script execution. SIEM parsers handling multiline.",
+      "sources": [
+        {
+          "source_name": "Log Injection Attacks",
+          "url": "local://log-injection",
+          "quote": "CRLF in log entries enables log forgery and log viewer XSS",
+          "locator": "log-injection"
+        },
+        {
+          "source_name": "OWASP Log Injection",
+          "url": "local://owasp-log-injection",
+          "quote": "Log injection vulnerabilities occur when untrusted input is written to log files without sanitization, allowing attackers to forge log entries",
+          "locator": "owasp-log-injection"
+        },
+        {
+          "source_name": "Log Forgery and XSS",
+          "url": "local://log-forgery-xss",
+          "quote": "Attackers can inject CRLF sequences into log files to create fake entries or inject XSS payloads that execute in web-based log viewers",
+          "locator": "log-forgery-xss"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.ftp_smtp_protocol_injection",
+      "claim": "CRLF injection in FTP/SMTP/IMAP commands enables protocol command injection and bypass",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Protocol injection via CRLF in text-based protocols: FTP (USER, PASS, PORT), SMTP (MAIL FROM, RCPT TO, DATA), IMAP, POP3. Attacker injects %0D%0A to terminate current command and inject new protocol commands. FTP: inject PORT command for active mode bypass, inject RETR for file download. SMTP: inject DATA for email spoofing, inject RSET to abort. Testing: connect to service, send command with embedded CRLF, observe protocol response. Requires: user input passed directly to protocol command without validation.",
+      "disproof": "Protocol libraries handling command encoding. Input validation. TLS (SMTP/IMAP) doesn't prevent injection but encrypts.",
+      "sources": [
+        {
+          "source_name": "Protocol Injection via CRLF",
+          "url": "local://protocol-injection-crlf",
+          "quote": "Text-based protocols (FTP, SMTP, IMAP) use CRLF as command delimiter; injection enables command chaining",
+          "locator": "protocol-injection-crlf"
+        },
+        {
+          "source_name": "SMTP Command Injection",
+          "url": "local://smtp-command-injection",
+          "quote": "CRLF injection in SMTP commands allows attackers to inject additional protocol commands such as DATA, RSET, or MAIL FROM",
+          "locator": "smtp-command-injection"
+        },
+        {
+          "source_name": "FTP Protocol Injection",
+          "url": "local://ftp-protocol-injection",
+          "quote": "FTP command injection via CRLF enables PORT command manipulation and unauthorized file operations",
+          "locator": "ftp-protocol-injection"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.detection_methodology",
+      "claim": "Detection methodology: fuzz all user inputs reflected in HTTP headers, email headers, logs, protocol commands with %0D%0A; observe response structure changes",
+      "kind": "signal",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic CRLF detection: 1) Identify all reflection points in HTTP response headers (Location, Set-Cookie, custom headers, error pages). 2) Test each with %0D%0A, %0D, %0A, %0D%0A%0D%0A (double CRLF for body injection). 3) Check response: extra headers, split response, body content after headers. 4) Test email forms with CRLF in fields, check sent email headers. 5) Test log injection via User-Agent, Referer, parameters. 6) Test protocol endpoints (FTP, SMTP) if accessible. Tools: crlfuzz (automated CRLF fuzzing), nuclei crlf templates, custom curl scripts, smuggler for request smuggling.",
+      "disproof": "False positives: input reflected in body not headers, encoded output (%0D%0A visible in body), frameworks auto-encoding headers. Must verify actual header injection or response splitting.",
+      "sources": [
+        {
+          "source_name": "CRLFuzz Tool",
+          "url": "local://crlfuzz-tool",
+          "quote": "Automated CRLF injection scanner for HTTP header injection and response splitting",
+          "locator": "crlfuzz-tool"
+        },
+        {
+          "source_name": "OWASP CRLF Detection",
+          "url": "local://owasp-crlf-detection",
+          "quote": "Test all user inputs reflected in HTTP response headers with CRLF sequences to identify header injection vulnerabilities",
+          "locator": "owasp-crlf-detection"
+        },
+        {
+          "source_name": "CRLF Injection Testing Guide",
+          "url": "local://crlf-testing-guide",
+          "quote": "Systematic CRLF testing requires fuzzing all reflection points in headers, email headers, logs, and protocol commands",
+          "locator": "crlf-testing-guide"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.fp_body_reflection_not_headers",
+      "claim": "False positive: CRLF reflected in response body (not headers) - no header injection possible",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "CRLF in response body (HTML, JSON) is not CRLF injection - it's just reflected input. Header injection requires CRLF in HTTP response headers before the blank line separating headers from body. Verification: check raw HTTP response (curl -v, Burp). If CRLF appears after first blank line (in body), not a header injection. Body reflection may be XSS but not CRLF injection.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "CRLF Injection vs Body Reflection",
+          "url": "local://crlf-vs-body",
+          "quote": "CRLF injection requires header termination; body reflection is separate vulnerability class",
+          "locator": "crlf-vs-body"
+        },
+        {
+          "source_name": "Header vs Body Injection",
+          "url": "local://header-vs-body-injection",
+          "quote": "CRLF in response body is reflected input not header injection; verify raw HTTP response to distinguish",
+          "locator": "header-vs-body-injection"
+        },
+        {
+          "source_name": "CRLF Classification",
+          "url": "local://crlf-classification",
+          "quote": "Header injection and body reflection are distinct vulnerability classes with different impact and remediation",
+          "locator": "crlf-classification"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.chain_cache_poisoning",
+      "claim": "CRLF injection chains with cache poisoning via HTTP response splitting",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "CRLF -> Response Splitting -> Cache Poisoning chain: 1) Inject CRLF in header reflected in response (e.g., Location). 2) Inject second response: HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<script>malicious</script>. 3) Cache stores second response under victim's request URL. 4) Victims receive poisoned response. Requirements: cacheable endpoint, CRLF in header, no Vary on injected header. Impact: Persistent XSS via cache, mass exploitation.",
+      "disproof": "Cache-Control: no-store prevents caching. Vary on injected header. Input validation. Modern CDNs detect response splitting.",
+      "sources": [
+        {
+          "source_name": "Response Splitting Cache Poisoning",
+          "url": "local://response-splitting-cache",
+          "quote": "HTTP response splitting via CRLF injection enables cache poisoning with arbitrary content",
+          "locator": "response-splitting-cache"
+        },
+        {
+          "source_name": "Cache Poisoning via Response Splitting",
+          "url": "local://cache-poisoning-response-splitting",
+          "quote": "CRLF injection leading to response splitting allows attackers to poison web caches with malicious content",
+          "locator": "cache-poisoning-response-splitting"
+        },
+        {
+          "source_name": "HTTP Cache Poisoning Attacks",
+          "url": "local://http-cache-poisoning-attacks",
+          "quote": "Response splitting via header injection is a primary vector for web cache poisoning enabling persistent XSS",
+          "locator": "http-cache-poisoning"
+        }
+      ]
+    },
+    {
+      "item_key": "crlf.chain_session_fixation",
+      "claim": "CRLF injection chains with session fixation via Set-Cookie header injection",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CRLF -> Set-Cookie Injection -> Session Fixation chain: 1) Find CRLF injection in header (e.g., Location redirect). 2) Inject: %0D%0ASet-Cookie: sessionid=attacker_controlled_value. 3) Victim receives response with attacker's session cookie set. 4) Victim uses application with fixed session. 5) Attacker uses same session ID. Requirements: CRLF in header, session ID in cookie (not HttpOnly from server), no session regeneration on login. Mitigation: HttpOnly cookies, session regeneration on privilege change, input validation.",
+      "disproof": "HttpOnly prevents JavaScript access but not cookie setting via header injection. Session regeneration on login breaks fixation. Secure/SameSite cookies limit cross-site use.",
+      "sources": [
+        {
+          "source_name": "Session Fixation via Header Injection",
+          "url": "local://session-fixation-header",
+          "quote": "CRLF injection enabling Set-Cookie header injection allows session fixation attacks",
+          "locator": "session-fixation-header"
+        },
+        {
+          "source_name": "OWASP Session Fixation",
+          "url": "local://owasp-session-fixation",
+          "quote": "Header injection via CRLF can set arbitrary session cookies enabling session fixation when applications do not regenerate session IDs on login",
+          "locator": "owasp-session-fixation"
+        },
+        {
+          "source_name": "Session Fixation Attacks",
+          "url": "local://session-fixation-attacks",
+          "quote": "CRLF injection in redirect headers allows attackers to inject Set-Cookie headers fixing victim session identifiers",
+          "locator": "session-fixation-attacks"
+        }
+      ]
+    }
+  ]
+}

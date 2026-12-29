@@ -1,0 +1,257 @@
+{
+  "class_id": "lateral_movement",
+  "items": [
+    {
+      "item_key": "lateral_movement.pass_the_hash",
+      "claim": "Pass-the-Hash allows authentication using only NTLM hash without plaintext password against SMB, WMI, WinRM, RDP",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "PtH leverages the fact that NTLM authentication uses the NT hash (MD4 of UTF-16LE password) as the secret key. Tools: Mimikatz sekurlsa::pth, CrackMapExec --pass-the-hash, evil-winrm -H, pth-winexe, Rubeus ptt. Requires local admin on source machine to extract hashes (sekurlsa::logonpasswords) or DCSync from DC. Works against SMB, WMI, WinRM, RDP (restricted admin mode). Mitigation: Protected Users group, Windows Defender Credential Guard, Restricted Admin Mode for RDP, LAPS for local admin passwords.",
+      "disproof": "Protected Users group, Credential Guard, Restricted Admin Mode, LAPS, NTLM disabled",
+      "sources": [
+        {
+          "source_name": "Mimikatz PtH",
+          "url": "local://mimikatz-pth",
+          "quote": "Pass-the-Hash allows authentication using only the NTLM hash, no plaintext password required.",
+          "locator": "pth-mimikatz"
+        },
+        {
+          "source_name": "CrackMapExec PtH",
+          "url": "local://crackmapexec-pth",
+          "quote": "Works against SMB, WMI, WinRM, and RDP (with Restricted Admin Mode).",
+          "locator": "cme-pth"
+        },
+        {
+          "source_name": "evil-winrm PtH",
+          "url": "local://evil-winrm-pth",
+          "quote": "evil-winrm supports Pass-the-Hash with -H flag for NTLM hash authentication.",
+          "locator": "evil-winrm-pth"
+        },
+        {
+          "source_name": "Credential Guard",
+          "url": "local://credential-guard",
+          "quote": "Windows Defender Credential Guard isolates LSASS preventing hash extraction for PtH.",
+          "locator": "credential-guard-mitigation"
+        },
+        {
+          "source_name": "Protected Users Group",
+          "url": "local://protected-users",
+          "quote": "Protected Users group prevents NTLM authentication and credential delegation.",
+          "locator": "protected-users-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "lateral_movement.pass_the_ticket",
+      "claim": "Pass-the-Ticket injects stolen Kerberos TGT/TGS tickets into current session for authentication as another user",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "PtT extracts Kerberos tickets (TGT for user, TGS for service) from LSASS memory and injects them into current logon session. Tools: Mimikatz sekurlsa::tickets /export, Rubeus dump /ptt, Kekeo tgt::ask / ptt. Silver Ticket (forged TGS) targets specific service with service account hash. Golden Ticket (forged TGT) targets domain with KRBTGT hash. Detection: Event ID 4624 logon type 9, 4672 special privileges, PAC validation failures. Mitigation: Protected Users, Credential Guard, KRBTGT rotation, PAC validation.",
+      "disproof": "Protected Users, Credential Guard, KRBTGT rotation, PAC validation, ticket lifetime limits",
+      "sources": [
+        {
+          "source_name": "Rubeus PtT",
+          "url": "local://rubeus-ptt",
+          "quote": "Pass-the-Ticket injects stolen Kerberos tickets into the current session for authentication.",
+          "locator": "rubeus-ptt"
+        },
+        {
+          "source_name": "AD Security Golden/Silver Tickets",
+          "url": "local://adsecurity-tickets",
+          "quote": "Silver Tickets target specific services; Golden Tickets forge domain-wide TGTs using KRBTGT hash.",
+          "locator": "golden-silver-tickets"
+        },
+        {
+          "source_name": "Mimikatz Tickets",
+          "url": "local://mimikatz-tickets",
+          "quote": "Mimikatz sekurlsa::tickets extracts Kerberos tickets from LSASS memory for PtT.",
+          "locator": "mimikatz-ticket-extract"
+        },
+        {
+          "source_name": "Kekeo",
+          "url": "local://kekeo",
+          "quote": "Kekeo provides tgt::ask and ptt for Kerberos ticket operations.",
+          "locator": "kekeo-ticket"
+        },
+        {
+          "source_name": "PAC Validation",
+          "url": "local://pac-validation",
+          "quote": "PAC validation failures detect forged Kerberos tickets in PtT attacks.",
+          "locator": "pac-validation-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "lateral_movement.smb_lateral_movement",
+      "claim": "SMB-based lateral movement (PsExec, SMBExec, atexec) uses SMB/RPC for remote command execution and file transfer",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Multiple SMB-based techniques: 1) PsExec (service creation via SCManager) - creates PSEXESVC service, executes, cleans up; 2) SMBExec (psexec.py style) - uses existing ADMIN$/C$ shares, writes binary, executes via WMI/SCM; 3) atexec (impacket) - schedules task via Task Scheduler RPC over SMB, retrieves output via temp file; 4) smbexec.py - pure SMB, no service creation, uses named pipes. Tools: impacket (psexec.py, smbexec.py, atexec.py, wmiexec.py), CrackMapExec, Metasploit psexec module. Detection: Event ID 4624/4625, 7045 (service install), 5145 (share access), Sysmon 1/3/12/13. Mitigation: Restrict admin shares, disable SMBv1, SMB signing, LAPS, admin tiering.",
+      "disproof": "Restrict admin shares, disable SMBv1, SMB signing, LAPS, admin tiering, RPC filtering",
+      "sources": [
+        {
+          "source_name": "Impacket SMB Exec",
+          "url": "local://impacket-smb-exec",
+          "quote": "PsExec creates a service on the target; SMBExec and atexec avoid service creation.",
+          "locator": "impacket-smb"
+        },
+        {
+          "source_name": "atexec Task Scheduler",
+          "url": "local://atexec-task-scheduler",
+          "quote": "atexec uses Task Scheduler RPC over SMB - no binary upload required.",
+          "locator": "atexec-rpc"
+        },
+        {
+          "source_name": "CrackMapExec SMB",
+          "url": "local://crackmapexec-smb",
+          "quote": "CrackMapExec automates SMB-based lateral movement with multiple execution methods.",
+          "locator": "cme-smb"
+        },
+        {
+          "source_name": "Sysmon Detection",
+          "url": "local://sysmon-smb-detection",
+          "quote": "Sysmon Event ID 1/3/12/13 detects SMB lateral movement via process creation and network connections.",
+          "locator": "sysmon-smb"
+        },
+        {
+          "source_name": "SMB Signing",
+          "url": "local://smb-signing",
+          "quote": "SMB signing prevents relay attacks and validates SMB traffic integrity.",
+          "locator": "smb-signing-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "lateral_movement.wmi_lateral_movement",
+      "claim": "WMI-based lateral movement (wmiexec, WMIC, PowerShell) executes commands via DCOM/RPC without SMB file transfer",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "WMI lateral movement: 1) wmiexec.py (impacket) - DCOM/RPC to Win32_Process.Create, no SMB file write; 2) WMIC /node:target process call create - built-in Windows tool; 3) PowerShell Invoke-WmiMethod / CIM cmdlets; 4) DCOM directly via MMC20.Application, ShellWindows, etc. Advantages: no SMB traffic, works over RPC/DCOM ports (135, 49152-65535). Detection: Event ID 4624 logon type 3, Win32_Process.Create audit, Sysmon 1/13 (WmiPrvSE spawning cmd/powershell). Mitigation: RPC filtering, DCOM hardening, WMI namespace permissions, disable WMI on non-admin systems.",
+      "disproof": "RPC filtering, DCOM hardening, WMI namespace permissions, disable WMI on non-admin systems",
+      "sources": [
+        {
+          "source_name": "Impacket wmiexec",
+          "url": "local://impacket-wmiexec",
+          "quote": "WMI lateral movement executes commands via DCOM/RPC without SMB file transfer.",
+          "locator": "wmi-dcom"
+        },
+        {
+          "source_name": "SpecterOps WMI",
+          "url": "local://specterops-wmi",
+          "quote": "wmiexec.py uses Win32_Process.Create - no binary written to disk on target.",
+          "locator": "wmiexec-no-file"
+        },
+        {
+          "source_name": "WMIC Built-in",
+          "url": "local://wmic-builtin",
+          "quote": "WMIC /node:target process call create provides built-in WMI lateral movement.",
+          "locator": "wmic-native"
+        },
+        {
+          "source_name": "PowerShell WMI",
+          "url": "local://powershell-wmi",
+          "quote": "PowerShell Invoke-WmiMethod and CIM cmdlets enable WMI lateral movement.",
+          "locator": "posh-wmi"
+        },
+        {
+          "source_name": "Sysmon WMI Detection",
+          "url": "local://sysmon-wmi-detection",
+          "quote": "Sysmon detects WmiPrvSE spawning cmd.exe or powershell.exe as lateral movement indicator.",
+          "locator": "sysmon-wmi"
+        }
+      ]
+    },
+    {
+      "item_key": "lateral_movement.winrm_lateral_movement",
+      "claim": "WinRM-based lateral movement (evil-winrm, Enter-PSSession) provides remote PowerShell over HTTP/HTTPS with PtH support",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "WinRM (ports 5985 HTTP, 5986 HTTPS) provides remote PowerShell sessions. Tools: evil-winrm (Ruby), Enter-PSSession / Invoke-Command (PowerShell native), winrs.exe (built-in). Supports Negotiate (Kerberos/NTLM), Basic, Certificate auth. With PtH: evil-winrm -H <hash> -u <user>. Detection: Event ID 4624 logon type 3, WinRM operational logs (Microsoft-Windows-WinRM/Operational), 5985/5986 traffic. Mitigation: Disable WinRM where not needed, restrict to trusted hosts, HTTPS with cert auth, JEA (Just Enough Administration), network segmentation.",
+      "disproof": "Disable WinRM, restrict trusted hosts, HTTPS with cert auth, JEA, network segmentation",
+      "sources": [
+        {
+          "source_name": "evil-winrm",
+          "url": "local://evil-winrm",
+          "quote": "WinRM provides remote PowerShell over HTTP/HTTPS (ports 5985/5986).",
+          "locator": "winrm-ports"
+        },
+        {
+          "source_name": "evil-winrm PtH",
+          "url": "local://evil-winrm-pth",
+          "quote": "evil-winrm supports Pass-the-Hash with -H flag for NTLM hash authentication.",
+          "locator": "evil-winrm-pth"
+        },
+        {
+          "source_name": "PowerShell Enter-PSSession",
+          "url": "local://enter-pssession",
+          "quote": "Enter-PSSession and Invoke-Command provide native PowerShell remoting over WinRM.",
+          "locator": "posh-remoting"
+        },
+        {
+          "source_name": "WinRM Logs",
+          "url": "local://winrm-logs",
+          "quote": "Microsoft-Windows-WinRM/Operational logs record all WinRM connections for detection.",
+          "locator": "winrm-logging"
+        },
+        {
+          "source_name": "JEA Mitigation",
+          "url": "local://jea-mitigation",
+          "quote": "Just Enough Administration (JEA) restricts WinRM to specific commands and roles.",
+          "locator": "jea-restriction"
+        }
+      ]
+    },
+    {
+      "item_key": "lateral_movement.dcom_lateral_movement",
+      "claim": "DCOM-based lateral movement abuses legitimate COM objects (MMC20, ShellWindows, Excel) for remote code execution",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "DCOM lateral movement exploits legitimate COM objects exposed remotely: 1) MMC20.Application - ExecuteShellCommand; 2) ShellWindows - Document property / execScript; 3) Excel.Application - RegisterXLL / DDEExecute; 4) Outlook.Application - CreateObject; 5) WScript.Shell - Exec. Tools: SharpCOM, LateralToolkit, custom PowerShell. Requires DCOM permissions (Distributed COM Users) and RPC connectivity. Detection: Event ID 4624, DCOM launch/activation logs, Sysmon 1/12/13 (unusual parent-child: mmc.exe -> cmd.exe). Mitigation: DCOM hardening (Launch/Activation permissions), RPC filtering, remove unnecessary COM components, application whitelisting.",
+      "disproof": "DCOM hardening, RPC filtering, remove unnecessary COM components, application whitelisting",
+      "sources": [
+        {
+          "source_name": "SharpCOM",
+          "url": "local://sharpcom",
+          "quote": "DCOM lateral movement abuses legitimate COM objects like MMC20.Application and ShellWindows.",
+          "locator": "sharpcom-dcom"
+        },
+        {
+          "source_name": "Enigma0x3 DCOM",
+          "url": "local://enigma0x3-dcom",
+          "quote": "No service creation or scheduled tasks - executes via COM method invocation.",
+          "locator": "enigma0x3-com"
+        },
+        {
+          "source_name": "MMC20 Application",
+          "url": "local://mmc20-application",
+          "quote": "MMC20.Application.ExecuteShellCommand provides remote command execution via DCOM.",
+          "locator": "mmc20-exec"
+        },
+        {
+          "source_name": "ShellWindows",
+          "url": "local://shellwindows",
+          "quote": "ShellWindows Document property and execScript enable DCOM lateral movement.",
+          "locator": "shellwindows-dcom"
+        },
+        {
+          "source_name": "Sysmon DCOM Detection",
+          "url": "local://sysmon-dcom-detection",
+          "quote": "Sysmon detects unusual parent-child processes like mmc.exe spawning cmd.exe via DCOM.",
+          "locator": "sysmon-dcom"
+        }
+      ]
+    }
+  ]
+}

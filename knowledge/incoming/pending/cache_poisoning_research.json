@@ -1,0 +1,335 @@
+{
+  "class_id": "cache_poisoning",
+  "items": [
+    {
+      "item_key": "cache_poisoning.unkeyed_header_injection",
+      "claim": "Unkeyed HTTP headers (X-Forwarded-Host, X-Forwarded-Server, X-Host, Forwarded) reflected in response enable cache poisoning by manipulating cache key",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Cache poisoning via unkeyed headers occurs when an application reflects headers like X-Forwarded-Host, X-Forwarded-Server, X-Host, or Forwarded into the response body (e.g., in absolute URLs, redirect locations, canonical links) but the cache key does not include these headers. Attacker sends request with malicious header (X-Forwarded-Host: evil.com), response contains poisoned content (absolute URLs pointing to evil.com), cache stores response under victim's cache key (which lacks the header). Subsequent victims receive poisoned response. Key indicators: application reflects host headers in response, cache key based only on URL/method/standard headers, no Vary on unkeyed headers. Testing: send request with X-Forwarded-Host: attacker.com, check if response contains attacker.com in links/redirects, verify cache stores poisoned response (Age header, repeat request without header gets poisoned content).",
+      "disproof": "Applications using relative URLs only are immune. Cache keys including all request headers (Vary: *) prevent poisoning. Vary: X-Forwarded-Host specifically mitigates. Some CDNs strip or normalize Forwarded headers.",
+      "sources": [
+        {
+          "source_name": "PortSwigger Web Cache Poisoning",
+          "url": "local://portswigger-cache-poisoning",
+          "quote": "Unkeyed inputs such as X-Forwarded-Host can be used to poison the cache if they are reflected in the response",
+          "locator": "portswigger-cache-poisoning"
+        },
+        {
+          "source_name": "James Kettle - Practical Web Cache Poisoning",
+          "url": "local://kettle-cache-poisoning",
+          "quote": "The cache key must include all inputs that affect the response; unkeyed headers reflected in the body are a primary vector",
+          "locator": "kettle-cache-poisoning"
+        },
+        {
+          "source_name": "HTTP Cache Poisoning Attacks",
+          "url": "local://http-cache-poisoning-attacks",
+          "quote": "Unkeyed headers like X-Forwarded-Host reflected in responses enable cache poisoning when cache key excludes them",
+          "locator": "http-cache-poisoning-headers"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.unkeyed_query_parameter",
+      "claim": "Unkeyed query parameters reflected in response (e.g., utm_source, ref, callback, next) enable cache poisoning when cache key excludes them",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Applications often reflect query parameters in responses (redirect targets, JavaScript callbacks, form actions, canonical URLs) but CDNs/proxies may exclude these from cache keys by default. Attacker crafts URL with poisoned parameter (?next=https://evil.com, ?callback=alert(1), ?utm_source=<script>), response reflects it, cache stores under base URL key. Victims requesting clean URL receive poisoned response. High-value parameters: next, redirect, return_to, callback, jsonp, url, uri, target, destination, goto. Testing: identify reflected query parameters, check if cache key includes them (Vary header, CDN config), send poisoned request, verify clean request returns poisoned content. Note: some CDNs (Cloudflare, Fastly) include query string in cache key by default; others (Akamai, custom Varnish) may not.",
+      "disproof": "Cache keys including full query string prevent. Parameters not reflected in response are harmless. CDNs with 'cache everything' including query string mitigate. Application using POST for state-changing operations immune.",
+      "sources": [
+        {
+          "source_name": "Cloudflare Query String Caching",
+          "url": "local://cloudflare-query-cache",
+          "quote": "By default Cloudflare includes query string in cache key; 'Ignore Query String' setting disables this protection",
+          "locator": "cloudflare-query-cache"
+        },
+        {
+          "source_name": "Varnish Cache Key Configuration",
+          "url": "local://varnish-cache-key",
+          "quote": "Varnish vcl_hash defines cache key; default includes URL but not all headers or query parameters unless configured",
+          "locator": "varnish-cache-key"
+        },
+        {
+          "source_name": "Query Parameter Cache Poisoning",
+          "url": "local://query-param-cache-poisoning",
+          "quote": "Unkeyed query parameters reflected in response body enable cache poisoning when CDN excludes them from cache key",
+          "locator": "query-param-cache-poisoning"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.host_header_poisoning",
+      "claim": "Host header poisoning via unkeyed Host header reflected in password reset links, canonical URLs, or OAuth redirects",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Host header poisoning is a high-impact cache poisoning variant where the Host header (or X-Forwarded-Host) is reflected in security-critical locations: password reset email links, OAuth redirect_uri, canonical tags, Open Graph meta tags, or password reset token generation. Attacker poisons cache with malicious Host: evil.com, victim requests password reset, receives email with poisoned link pointing to evil.com, attacker captures reset token. Chain: cache poisoning -> password reset token theft -> account takeover. Testing: send request with Host: attacker.com, check reset link in response, verify cache serves poisoned link to clean request. Requires: cacheable reset page, Host header reflected in reset link, no Vary: Host.",
+      "disproof": "Applications using absolute URLs from configuration (not Host header) immune. Vary: Host on reset pages prevents. Cache-Control: no-store on security pages breaks chain. Some frameworks (Django, Rails) validate Host against ALLOWED_HOSTS.",
+      "sources": [
+        {
+          "source_name": "Host Header Attack - Password Reset",
+          "url": "local://host-header-reset",
+          "quote": "Poisoned password reset links via cache poisoning enable account takeover without user interaction",
+          "locator": "host-header-reset"
+        },
+        {
+          "source_name": "Django ALLOWED_HOSTS Protection",
+          "url": "local://django-allowed-hosts",
+          "quote": "Django validates Host header against ALLOWED_HOSTS, preventing host header injection in generated URLs",
+          "locator": "django-allowed-hosts"
+        },
+        {
+          "source_name": "Host Header Cache Poisoning",
+          "url": "local://host-header-cache-poisoning",
+          "quote": "Unkeyed Host header reflected in security-critical URLs enables account takeover via cache poisoning",
+          "locator": "host-header-cache-poisoning"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.x_forwarded_proto_https_downgrade",
+      "claim": "X-Forwarded-Proto header poisoning forces HTTPS->HTTP downgrade in cached responses, enabling mixed-content or credential theft",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Applications behind TLS-terminating proxies often use X-Forwarded-Proto to generate scheme-relative or absolute URLs. If this header is unkeyed and reflected, attacker sends X-Forwarded-Proto: http, response contains http:// URLs (redirects, canonical, asset links), cache stores under HTTPS cache key. Victims on HTTPS receive HTTP links causing mixed-content warnings or credential transmission over HTTP. Testing: send request with X-Forwarded-Proto: http on HTTPS endpoint, check if response URLs use http://, verify clean HTTPS request gets poisoned HTTP URLs. Impact: mixed-content breaks CSP, credentials sent over HTTP if forms use poisoned action URLs.",
+      "disproof": "Applications using request.scheme (from TLS termination) instead of header are immune. Vary: X-Forwarded-Proto prevents. HSTS prevents browser HTTP downgrade. Cache-Control: no-store on pages generating scheme-sensitive URLs.",
+      "sources": [
+        {
+          "source_name": "X-Forwarded-Proto Cache Poisoning",
+          "url": "local://x-forwarded-proto-poisoning",
+          "quote": "Unkeyed X-Forwarded-Proto reflected in absolute URLs enables HTTPS downgrade via cache poisoning",
+          "locator": "x-forwarded-proto-poisoning"
+        },
+        {
+          "source_name": "HTTPS Downgrade via Cache Poisoning",
+          "url": "local://https-downgrade-cache-poisoning",
+          "quote": "Poisoned X-Forwarded-Proto header causes cached HTTPS responses to contain HTTP URLs breaking security",
+          "locator": "https-downgrade-cache-poisoning"
+        },
+        {
+          "source_name": "TLS Termination Header Risks",
+          "url": "local://tls-termination-headers",
+          "quote": "X-Forwarded-Proto and similar headers must be validated or keyed to prevent cache poisoning attacks",
+          "locator": "tls-termination-headers"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.jsonp_callback_poisoning",
+      "claim": "JSONP callback parameter reflected without validation enables cache poisoning with arbitrary JavaScript execution",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Legacy JSONP endpoints reflect the callback parameter directly into the response: callback=alert(1) returns alert(1)({...}). If the cache key excludes the callback parameter, attacker poisons cache with malicious callback, victims requesting clean JSONP endpoint receive executable JavaScript. Modern impact: JSONP largely deprecated but still exists in analytics, ads, legacy APIs. Testing: find JSONP endpoints (?callback=, ?jsonp=, ?cb=), verify callback reflected, check cache key excludes parameter, poison with callback=exfiltrateData, verify clean request executes payload. Chain: cache poisoning + JSONP -> stored XSS via cache.",
+      "disproof": "Validating callback against allowlist (alphanumeric only) prevents. Cache key including callback parameter prevents. Content-Type: application/json (not javascript) prevents execution. CORS/headers preventing cross-origin embedding mitigates.",
+      "sources": [
+        {
+          "source_name": "JSONP Cache Poisoning",
+          "url": "local://jsonp-cache-poisoning",
+          "quote": "Unkeyed callback parameter in JSONP responses enables persistent XSS via cache poisoning",
+          "locator": "jsonp-cache-poisoning"
+        },
+        {
+          "source_name": "JSONP Security Risks",
+          "url": "local://jsonp-security-risks",
+          "quote": "JSONP callback parameter reflection without validation enables XSS when combined with cache poisoning",
+          "locator": "jsonp-security"
+        },
+        {
+          "source_name": "Legacy JSONP Endpoint Vulnerabilities",
+          "url": "local://legacy-jsonp-vulns",
+          "quote": "Cached JSONP responses with attacker-controlled callbacks execute in victim context",
+          "locator": "legacy-jsonp"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.detection_methodology",
+      "claim": "Detection methodology: identify unkeyed inputs reflected in response, verify cache key exclusion, poison cache, confirm clean request returns poisoned content",
+      "kind": "signal",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic cache poisoning detection: 1) Crawl application, identify all reflection points (headers, query params, cookies in response body). 2) For each reflection point, test if input is unkeyed: send two requests with different values for the input, same cache key (URL, method, standard headers). If both return same cached response (Age header, cache hit), input is unkeyed. 3) For unkeyed reflected inputs, craft poisoned payload (malicious host, XSS, redirect). 4) Send poisoned request, verify response contains payload. 5) Send clean request (without poison), verify response contains poisoned content (cache hit). 6) Assess impact: what does poisoned response affect (redirects, links, scripts, meta tags)? Tools: Param Miner (Burp), custom cache poisoning scripts, nuclei cache-poisoning templates. Key headers to test: Host, X-Forwarded-Host, X-Forwarded-Server, X-Host, Forwarded, X-Forwarded-Proto, X-Original-URL, X-Rewrite-URL. Key parameters: next, redirect, callback, url, return_to, target.",
+      "disproof": "False positives: reflection in non-cached responses (Cache-Control: no-store), reflection in error pages not served to victims, inputs that are actually keyed (Vary header present). Must verify cache hit on clean request with poisoned content.",
+      "sources": [
+        {
+          "source_name": "Param Miner - Cache Poisoning",
+          "url": "local://param-miner-cache",
+          "quote": "Automated discovery of unkeyed inputs reflected in responses for cache poisoning",
+          "locator": "param-miner-cache"
+        },
+        {
+          "source_name": "Nuclei Cache Poisoning Templates",
+          "url": "local://nuclei-cache-poisoning",
+          "quote": "Templates test common unkeyed headers and parameters for cache poisoning",
+          "locator": "nuclei-cache-poisoning"
+        },
+        {
+          "source_name": "Cache Poisoning Testing Methodology",
+          "url": "local://cache-poisoning-testing",
+          "quote": "Systematic testing requires identifying unkeyed inputs, verifying cache key exclusion, and confirming cache hit on clean request",
+          "locator": "cache-poisoning-testing"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.fp_reflection_not_cached",
+      "claim": "False positive: input reflected in response but response not cached (Cache-Control: no-store, private, no-cache)",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 3,
+      "body": "Reflection of unkeyed input only enables cache poisoning if the response is actually cached. Responses with Cache-Control: no-store, private, no-cache, must-revalidate, or max-age=0 are not stored by compliant caches. Verification: check response headers for caching directives. If any directive prevents caching, cache poisoning is not possible regardless of reflection. Note: some buggy caches may ignore directives - but this is a cache bug, not application vulnerability.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "HTTP Caching Specifications",
+          "url": "local://http-caching-spec",
+          "quote": "Cache-Control: no-store directs caches not to store any part of the request or response",
+          "locator": "http-caching-spec"
+        },
+        {
+          "source_name": "Cache Poisoning False Positives",
+          "url": "local://cache-poisoning-false-positives",
+          "quote": "Reflection in non-cacheable responses (no-store, private) is not cache poisoning",
+          "locator": "cache-poisoning-fps"
+        },
+        {
+          "source_name": "Cache Control Directives",
+          "url": "local://cache-control-directives",
+          "quote": "Responses with no-store, private, or no-cache cannot be poisoned via standard cache mechanisms",
+          "locator": "cache-control"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.fp_vary_header_present",
+      "claim": "False positive: Vary header includes the reflected input, making it part of cache key",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 3,
+      "body": "If the response includes Vary: <header-name> for a reflected header, or the cache key implicitly includes query parameters (default for many CDNs), the input is keyed and cache poisoning via that input is prevented. Verification: check response Vary header for the tested input name. For query parameters, check CDN configuration or test if different parameter values produce different cache entries (no cache hit across values). If Vary includes the input or cache key distinguishes values, it is a false positive.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Vary Header Specification",
+          "url": "local://vary-header-spec",
+          "quote": "The Vary header tells caches which request headers to include in the cache key",
+          "locator": "vary-header-spec"
+        },
+        {
+          "source_name": "CDN Cache Key Behavior",
+          "url": "local://cdn-cache-key-behavior",
+          "quote": "Many CDNs include query parameters in cache key by default preventing query parameter poisoning",
+          "locator": "cdn-cache-key"
+        },
+        {
+          "source_name": "Vary Header Cache Poisoning Prevention",
+          "url": "local://vary-prevents-poisoning",
+          "quote": "When Vary includes the reflected header, the input becomes part of the cache key preventing poisoning",
+          "locator": "vary-prevents-poisoning"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.chain_stored_xss",
+      "claim": "Cache poisoning chains with reflected XSS to create stored-like XSS via poisoned cache",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "When cache poisoning affects a response that reflects user input without sanitization (XSS vector), the poisoned XSS payload becomes cached and executes for all victims. Chain: 1) Find reflected XSS in cacheable response (search, error page, JSONP). 2) Confirm cache poisoning on same endpoint (unkeyed input reflected). 3) Craft poisoned request with XSS payload in unkeyed input. 4) Prime cache. 5) Victims accessing clean URL execute XSS. Impact: Reflected XSS becomes persistent for cache TTL. Requires: reflected XSS + cacheable response + unkeyed reflected input + no CSP blocking. High-value targets: search pages, error pages, API endpoints with JSONP.",
+      "disproof": "CSP with strict script-src prevents execution. Short cache TTL limits window. XSS in non-cacheable response breaks chain. Input validation/sanitization breaks chain at source.",
+      "sources": [
+        {
+          "source_name": "Cache Poisoning + XSS Chain",
+          "url": "local://cache-poisoning-xss-chain",
+          "quote": "Poisoned reflected XSS becomes effectively stored XSS for cache duration",
+          "locator": "cache-poisoning-xss-chain"
+        },
+        {
+          "source_name": "Reflected to Stored XSS via Cache",
+          "url": "local://reflected-stored-xss-cache",
+          "quote": "Cache poisoning transforms reflected XSS into persistent XSS affecting all visitors",
+          "locator": "reflected-stored-xss-cache"
+        },
+        {
+          "source_name": "XSS Cache Poisoning Chain",
+          "url": "local://xss-cache-poisoning-chain",
+          "quote": "Combining cache poisoning with reflected XSS creates high-impact persistent XSS vectors",
+          "locator": "xss-cache-poisoning-chain"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.chain_dom_clobbering",
+      "claim": "Cache poisoning chains with DOM clobbering when poisoned response injects HTML elements with id/name attributes clobbering JavaScript variables",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "If cache poisoning injects HTML elements with id or name attributes (via reflected input in response body), and the page has DOM clobbering gadgets, the poisoned cache serves clobbering payload to all victims. Chain: 1) Find DOM clobbering gadget in application (script using window.<id> or document.<name>). 2) Find cacheable page reflecting unkeyed input in HTML body. 3) Poison cache with payload creating clobbering element (<img id='config' src='x'>). 4) Victims load poisoned page, clobbering executes. Impact: Logic bypass, configuration override, potential RCE if gadget allows. Rare but high-impact when both conditions met.",
+      "disproof": "Applications without DOM clobbering gadgets immune. CSP preventing inline HTML injection mitigates. Cache-Control: no-store breaks chain. HTML sanitization of reflected input breaks chain.",
+      "sources": [
+        {
+          "source_name": "DOM Clobbering Research",
+          "url": "local://dom-clobbering",
+          "quote": "Named HTML elements clobber global JavaScript variables enabling logic manipulation",
+          "locator": "dom-clobbering"
+        },
+        {
+          "source_name": "DOM Clobbering Cache Poisoning",
+          "url": "local://dom-clobbering-cache-poisoning",
+          "quote": "Cache poisoning can deliver DOM clobbering payloads to all victims of a cached page",
+          "locator": "dom-clobbering-cache"
+        },
+        {
+          "source_name": "HTML Injection to DOM Clobbering",
+          "url": "local://html-injection-dom-clobbering",
+          "quote": "Reflected HTML injection combined with cache poisoning enables mass DOM clobbering attacks",
+          "locator": "html-injection-dom-clobbering"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_poisoning.chain_oauth_hijack",
+      "claim": "Cache poisoning chains with OAuth hijacking when redirect_uri or state parameter reflected in cached authorization response",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "OAuth authorization endpoints often reflect redirect_uri and state parameters in the response (authorization page, consent screen, redirect). If these are unkeyed and the authorization page is cacheable, attacker poisons cache with malicious redirect_uri. Victim initiates OAuth flow, gets poisoned authorization page, authorizes, redirected to attacker.com with authorization code. Attacker exchanges code for token. Chain: cache poisoning on /authorize endpoint -> poisoned redirect_uri -> authorization code theft -> account takeover. Requires: cacheable /authorize endpoint, unkeyed redirect_uri/state reflection, no PKCE (or PKCE verifier also poisoned). Testing: check /authorize cache headers, test redirect_uri reflection, verify cache key exclusion.",
+      "disproof": "PKCE with unpoisoned verifier breaks chain. Authorization servers typically use Cache-Control: no-store on /authorize. Short authorization code TTL (10-30s) limits window. State parameter validation prevents CSRF but not cache poisoning.",
+      "sources": [
+        {
+          "source_name": "OAuth Cache Poisoning",
+          "url": "local://oauth-cache-poisoning",
+          "quote": "Poisoned OAuth authorization endpoints enable authorization code theft via cache",
+          "locator": "oauth-cache-poisoning"
+        },
+        {
+          "source_name": "OAuth Authorization Code Theft",
+          "url": "local://oauth-code-theft",
+          "quote": "Cache poisoning on authorization endpoints redirects victims to attacker-controlled domains",
+          "locator": "oauth-code-theft"
+        },
+        {
+          "source_name": "OAuth Security Best Practices",
+          "url": "local://oauth-security",
+          "quote": "Authorization servers must use Cache-Control: no-store on authorization endpoints to prevent cache poisoning",
+          "locator": "oauth-security"
+        }
+      ]
+    }
+  ]
+}

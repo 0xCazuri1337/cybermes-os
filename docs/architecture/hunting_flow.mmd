@@ -1,0 +1,187 @@
+flowchart TD
+    %% ============================================================
+    %% CYBERMES V3 — HUNTING PROCESS FLOW
+    %% ============================================================
+
+    %% ---- STYLES ----
+    classDef cli fill:#2d5a27,stroke:#4caf50,stroke-width:2px,color:#fff
+    classDef phase fill:#0d2a4a,stroke:#2196f3,stroke-width:2px,color:#fff
+    classDef gate fill:#5a1a1a,stroke:#f44336,stroke-width:2px,color:#fff
+    classDef data fill:#1a5a3a,stroke:#8bc34a,stroke-width:1px,color:#fff,stroke-dasharray: 5 5
+    classDef ext fill:#3a1a5a,stroke:#9c27b0,stroke-width:2px,color:#fff
+    classDef decision fill:#5a3d1a,stroke:#ff9800,stroke-width:2px,color:#fff
+    classDef startend fill:#1a1a2e,stroke:#64b5f6,stroke-width:3px,color:#fff
+
+    %% ============================================================
+    %% ENTRY POINT
+    %% ============================================================
+    START([START: hunt recon<br/>Mandatory Allowlist Required]):::startend
+
+    %% ============================================================
+    %% ALLOWLIST SETUP (Prerequisite)
+    %% ============================================================
+    subgraph SETUP["SCOPE DEFINITION (Prerequisite)"]
+        direction TB
+        TEMPLATE[hunt template<br/>--program "Name"<br/>--url "https://..."]:::cli
+        VALIDATE[hunt validate<br/>--allowlist scope/allowlist.txt]:::cli
+        CHECK[hunt check --host X<br/>Test scope membership]:::cli
+        INTERACTIVE[hunt recon --interactive<br/>Prompt for program/domains/exclusions]:::cli
+
+        TEMPLATE --> ALLOWLIST_FILE[(allowlist.txt<br/>Program, Domains, Exclusions<br/>Approved By + Timestamp)]:::data
+        INTERACTIVE --> ALLOWLIST_FILE
+        VALIDATE --> ALLOWLIST_FILE
+        CHECK --> ALLOWLIST_FILE
+    end
+
+    ALLOWLIST_FILE -.->|enforced by| SCOPE_ENGINE[Scope Engine<br/>validate_targets() / assert_in_scope()<br/>MANDATORY at every phase]:::gate
+
+    %% ============================================================
+    %% RECON PIPELINE - 5 PHASES
+    %% ============================================================
+    subgraph RECON["RECONNAISSANCE PIPELINE (orch/recon.py)"]
+        direction TB
+
+        %% Phase 1
+        P1_START[Phase 1: subdomain_enum]:::phase
+        P1_IN[Root domains from allowlist<br/>*.example.com, example.com]:::data
+        P1_TOOL[subfinder (WSL Kali)<br/>-recursive flag]:::ext
+        P1_FILTER[Filter to allowlist<br/>validate_targets()]:::gate
+        P1_OUT[(subdomains_raw.txt<br/>In-scope subdomains only)]:::data
+
+        P1_START --> P1_IN
+        P1_IN --> P1_TOOL
+        P1_TOOL --> P1_FILTER
+        P1_FILTER --> P1_OUT
+
+        %% Phase 2
+        P2_START[Phase 2: http_probe]:::phase
+        P2_IN[subdomains_raw.txt]:::data
+        P2_FILTER[Filter to allowlist<br/>validate_targets()]:::gate
+        P2_TOOL[httpx (WSL Kali)<br/>-ports 80,443,8080,8443,8000,8888<br/>-status-code -title -tech-detect -json]:::ext
+        P2_JSON[(httpx.json<br/>Full JSON output)]:::data
+        P2_EXTRACT[Extract live hosts<br/>status_code < 400]:::proc
+        P2_FILTER2[Filter live hosts<br/>validate_targets()]:::gate
+        P2_OUT[(live.txt<br/>In-scope live hosts only)]:::data
+
+        P2_START --> P2_IN
+        P2_IN --> P2_FILTER
+        P2_FILTER --> P2_TOOL
+        P2_TOOL --> P2_JSON
+        P2_JSON --> P2_EXTRACT
+        P2_EXTRACT --> P2_FILTER2
+        P2_FILTER2 --> P2_OUT
+
+        %% Phase 3
+        P3_START[Phase 3: url_collection]:::phase
+        P3_IN[live.txt]:::data
+        P3_FILTER[Filter to allowlist<br/>validate_targets()]:::gate
+        P3_TOOL1[katana (WSL Kali)<br/>-list input -silent -o urls.txt]:::ext
+        P3_FALLBACK[gau (fallback)<br/>-i input -o gau.txt]:::ext
+        P3_MERGE[Merge URLs<br/>Deduplicate]:::proc
+        P3_URL_FILTER[Filter URLs by host<br/>allowlist.matches(host)]:::gate
+        P3_OUT[(urls.txt<br/>In-scope URLs only)]:::data
+
+        P3_START --> P3_IN
+        P3_IN --> P3_FILTER
+        P3_FILTER --> P3_TOOL1
+        P3_TOOL1 -.->|fails| P3_FALLBACK
+        P3_TOOL1 --> P3_MERGE
+        P3_FALLBACK --> P3_MERGE
+        P3_MERGE --> P3_URL_FILTER
+        P3_URL_FILTER --> P3_OUT
+
+        %% Phase 4
+        P4_START[Phase 4: nuclei_scan]:::phase
+        P4_IN[live.txt]:::data
+        P4_FILTER[Filter to allowlist<br/>validate_targets()]:::gate
+        P4_TOOL[nuclei (WSL Kali)<br/>-t /mnt/e/bugbounty/_templates/<br/>-severity critical,high,medium -json]:::ext
+        P4_JSON[(nuclei.json<br/>Raw findings)]:::data
+        P4_FINDINGS[Parse JSON findings]:::proc
+        P4_SCOPE[Filter findings by host<br/>allowlist.matches(host)]:::gate
+        P4_OUT[(nuclei.json<br/>In-scope findings only)]:::data
+
+        P4_START --> P4_IN
+        P4_IN --> P4_FILTER
+        P4_FILTER --> P4_TOOL
+        P4_TOOL --> P4_JSON
+        P4_JSON --> P4_FINDINGS
+        P4_FINDINGS --> P4_SCOPE
+        P4_SCOPE --> P4_OUT
+
+        %% Phase 5
+        P5_START[Phase 5: local_model_triage]:::phase
+        P5_IN[nuclei.json]:::data
+        P5_FINDINGS[Parse findings]:::proc
+        P5_SCOPE[Filter to allowlist<br/>allowlist.matches(host)]:::gate
+        P5_MATCH[For each finding:<br/>- template-id, name, severity<br/>- wks.cli search "name"]:::proc
+        P5_WKS[WKS Knowledge Base<br/>db/wks.db (FTS5 search)]:::data
+        P5_OUT[(triage.json<br/>Finding + WKS matches<br/>triage_status: needs_review)]:::data
+
+        P5_START --> P5_IN
+        P5_IN --> P5_FINDINGS
+        P5_FINDINGS --> P5_SCOPE
+        P5_SCOPE --> P5_MATCH
+        P5_MATCH --> P5_WKS
+        P5_WKS --> P5_OUT
+
+        %% Phase chaining
+        P1_OUT --> P2_START
+        P2_OUT --> P3_START
+        P3_OUT --> P4_START
+        P4_OUT --> P5_START
+    end
+
+    %% ============================================================
+    %% SCOPE VALIDATION - CROSS-CUTTING
+    %% ============================================================
+    SCOPE_ENGINE -.-> P1_FILTER
+    SCOPE_ENGINE -.-> P2_FILTER
+    SCOPE_ENGINE -.-> P2_FILTER2
+    SCOPE_ENGINE -.-> P3_FILTER
+    SCOPE_ENGINE -.-> P3_URL_FILTER
+    SCOPE_ENGINE -.-> P4_FILTER
+    SCOPE_ENGINE -.-> P4_SCOPE
+    SCOPE_ENGINE -.-> P5_SCOPE
+
+    %% ============================================================
+    %% ARTIFACTS OUTPUT
+    %% ============================================================
+    ARTIFACTS_DIR[Artifacts Directory<br/>E:/bugbounty/<slug>/recon/ or<br/>artifacts/recon/<program>/]:::data
+
+    P1_OUT --> ARTIFACTS_DIR
+    P2_OUT --> ARTIFACTS_DIR
+    P2_JSON --> ARTIFACTS_DIR
+    P3_OUT --> ARTIFACTS_DIR
+    P4_OUT --> ARTIFACTS_DIR
+    P5_OUT --> ARTIFACTS_DIR
+
+    %% ============================================================
+    %% NEXT STEPS (Post-Recon)
+    %% ============================================================
+    subgraph NEXT["POST-RECON NEXT STEPS"]
+        direction TB
+        TRIAGE_REVIEW[Manual Triage Review<br/>triage.json → needs_review]:::decision
+        EXPLOIT_DEV[Exploit Development<br/>PoC for validated findings]:::phase
+        REPORT[Report Generation<br/>CVSS, reproduction, impact]:::phase
+        CAMPAIGN[Campaign Runtime<br/>State machine, delegation, audit]:::phase
+    end
+
+    P5_OUT --> TRIAGE_REVIEW
+    TRIAGE_REVIEW --> EXPLOIT_DEV
+    TRIAGE_REVIEW --> REPORT
+    EXPLOIT_DEV --> CAMPAIGN
+    REPORT --> CAMPAIGN
+
+    %% ============================================================
+    %% CONNECTIONS
+    %% ============================================================
+    START --> SETUP
+    SETUP --> RECON
+    RECON --> NEXT
+
+    %% ============================================================
+    %% KEY RULES CALLOUT
+    %% ============================================================
+    RULES[KEY RULES:<br/>✓ Every session MUST have allowlist<br/>✓ No tool runs without written scope<br/>✓ All targets validated before execution<br/>✓ Out-of-scope silently dropped (logged)<br/>✓ WSL Kali for all external tools]:::decision
+
+    RECON -.-> RULES

@@ -1,0 +1,665 @@
+{
+  "class_id": "prototype_pollution",
+  "items": [
+    {
+      "item_key": "prototype_pollution.object_prototype_pollution_js",
+      "claim": "Object.prototype pollution in JavaScript allows attackers to inject properties into Object.prototype affecting all objects",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Prototype pollution occurs when user-controlled input is merged into Object.prototype via Object.assign, _.merge, $.extend, or custom merge functions. Attack vectors: 1) JSON payload with __proto__ key: {\"__proto__\": {\"polluted\": true}}. 2) Constructor.prototype pollution: {\"constructor\": {\"prototype\": {\"polluted\": true}}}. 3) Array prototype pollution via index manipulation. Impact: 1) Denial of service (polluted toString/valueOf). 2) Authentication bypass (polluted isAdmin, role). 3) XSS via polluted DOM sinks. 4) RCE in Node.js (polluted env, child_process). Detection: search for recursive merge functions, check for __proto__/constructor/prototype handling, test with payload {\"__proto__\": {\"test\": \"polluted\"}}, verify Object.prototype.test exists. Tools: npm audit, prototype-pollution-scanner, semgrep rules.",
+      "disproof": "Object.freeze(Object.prototype) prevents pollution. Map/Set instead of plain objects. Schema validation rejecting __proto__, constructor, prototype keys. Node.js --disable-proto=delete flag. Lodash >= 4.17.21, jQuery >= 3.4.0 patched.",
+      "sources": [
+        {
+          "source_name": "PortSwigger Prototype Pollution",
+          "url": "local://portswigger-prototype-pollution",
+          "quote": "Prototype pollution allows an attacker to inject properties into JavaScript language prototypes, affecting all objects",
+          "locator": "portswigger-pp"
+        },
+        {
+          "source_name": "OWASP Prototype Pollution",
+          "url": "local://owasp-prototype-pollution",
+          "quote": "Attacker controls part of an object that gets merged into Object.prototype, polluting the prototype chain",
+          "locator": "owasp-pp"
+        },
+        {
+          "source_name": "NPM Prototype Pollution Advisory",
+          "url": "local://npm-prototype-pollution",
+          "quote": "Lodash merge functions vulnerable to prototype pollution via __proto__ and constructor.prototype payloads",
+          "locator": "npm-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.array_prototype_pollution",
+      "claim": "Array.prototype pollution via numeric index manipulation enables prototype pollution through array methods",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Array prototype pollution: when merging arrays, numeric keys can pollute Array.prototype. Vectors: 1) JSON array with index 0: [{\"0\": {\"__proto__\": {\"polluted\": true}}}]. 2) Direct assignment: arr[0] = {\"__proto__\": {...}}. 3) concat/slice/spread with polluted arrays. Impact: pollutes Array.prototype methods (map, filter, forEach) affecting all arrays. In Node.js, can lead to RCE via child_process.spawn pollution. Detection: test array merge functions with payload [{\"__proto__\": {\"polluted\": true}}], check Array.prototype.polluted. Check for unguarded array spread/concat.",
+      "disproof": "Array.isArray validation before merge. Object.create(null) for prototype-less objects. Schema validation rejecting numeric keys with __proto__. Frozen Array.prototype.",
+      "sources": [
+        {
+          "source_name": "Array Prototype Pollution",
+          "url": "local://array-prototype-pollution",
+          "quote": "Array.prototype can be polluted via numeric indices during recursive merge operations",
+          "locator": "array-pp"
+        },
+        {
+          "source_name": "JavaScript Array Pollution",
+          "url": "local://js-array-pollution",
+          "quote": "Numeric keys in merged arrays can reach Array.prototype and pollute array methods globally",
+          "locator": "js-array-pp"
+        },
+        {
+          "source_name": "Node.js Array Pollution RCE",
+          "url": "local://node-array-pp-rce",
+          "quote": "Array.prototype pollution in Node.js can lead to remote code execution via child_process pollution",
+          "locator": "node-array-pp-rce"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.server_side_prototype_pollution_nodejs",
+      "claim": "Server-side prototype pollution in Node.js enables RCE via polluted Object.prototype affecting child_process and require",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Node.js server-side prototype pollution is critical: polluted Object.prototype affects all modules. RCE vectors: 1) Pollute Object.prototype.env to control child_process environment. 2) Pollute require cache to hijack module loading. 3) Pollute Object.prototype.toString for template injection. 4) Pollute global Error.stack for info leak. Real cases: CVE-2021-23337 (lodash), CVE-2022-23337 (lodash.merge), CVE-2019-10744 (lodash). Detection: scan for lodash.merge, _.merge, Object.assign with user input, test payload {\"__proto__\": {\"env\": {\"NODE_OPTIONS\": \"--require /tmp/evil\"}}}. Check require.cache pollution. Tools: npm audit, semgrep prototype-pollution rules.",
+      "disproof": "Node.js --disable-proto=delete (v12+). Object.freeze(Object.prototype) at startup. Use Map/Object.create(null) for user data. Validate/deny __proto__, constructor, prototype keys. Lodash >= 4.17.21.",
+      "sources": [
+        {
+          "source_name": "Node.js Prototype Pollution RCE",
+          "url": "local://nodejs-pp-rce",
+          "quote": "Server-side prototype pollution in Node.js can achieve RCE via child_process.env pollution or require cache hijacking",
+          "locator": "nodejs-pp-rce"
+        },
+        {
+          "source_name": "CVE-2021-23337 Lodash",
+          "url": "local://cve-2021-23337",
+          "quote": "lodash.merge vulnerable to prototype pollution via __proto__ payload leading to RCE in Node.js",
+          "locator": "cve-2021-23337"
+        },
+        {
+          "source_name": "Node.js Disable Proto",
+          "url": "local://nodejs-disable-proto",
+          "quote": "Node.js --disable-proto=delete flag prevents Object.prototype pollution at runtime",
+          "locator": "nodejs-disable-proto"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.client_side_prototype_pollution_xss",
+      "claim": "Client-side prototype pollution chains to XSS via polluted Object.prototype affecting DOM sinks and template engines",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Client-side prototype pollution -> XSS chain: 1) Pollute Object.prototype.toString/valueOf -> template engines (Handlebars, AngularJS) execute polluted value. 2) Pollute Object.prototype.innerHTML/outerHTML -> DOM clobbering. 3) Pollute Object.prototype.src -> script inclusion. 4) Pollute Element.prototype attributes -> attribute-based XSS. Real cases: CVE-2021-23337 (client), AngularJS sandbox bypass via prototype pollution, Handlebars template XSS. Detection: test JSON endpoints with {\"__proto__\": {\"toString\": \"alert(1)\"}}, check if reflected in template. Check for Object.assign/_.merge with user input in frontend. Tools: DOM Invader, prototype-pollution-scanner.",
+      "disproof": "CSP with strict script-src prevents inline execution. Trusted Types prevent DOM XSS sinks. Object.freeze(Object.prototype) early in load. Template engines with auto-escaping. AngularJS sandbox (deprecated).",
+      "sources": [
+        {
+          "source_name": "Client Side Prototype Pollution XSS",
+          "url": "local://client-pp-xss",
+          "quote": "Client-side prototype pollution can chain to XSS via template engines and DOM sinks",
+          "locator": "client-pp-xss"
+        },
+        {
+          "source_name": "AngularJS Prototype Pollution Bypass",
+          "url": "local://angularjs-pp-bypass",
+          "quote": "AngularJS sandbox bypass via prototype pollution of Object.prototype.toString",
+          "locator": "angularjs-pp"
+        },
+        {
+          "source_name": "Handlebars Prototype Pollution",
+          "url": "local://handlebars-pp",
+          "quote": "Handlebars templates execute polluted Object.prototype.toString leading to XSS",
+          "locator": "handlebars-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.prototype_pollution_gadgets",
+      "claim": "Prototype pollution gadgets are reusable code patterns that transform pollution into exploit primitives (RCE, XSS, auth bypass)",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Prototype pollution gadgets: 1) Kibana CVE-2019-7609: prototype pollution -> RCE via template engine. 2) parse-server: pollution -> query operator injection -> NoSQL injection. 3) Meteor: pollution -> accounts bypass. 4) Express: pollution -> route handler manipulation. 5) Fastify: pollution -> schema validation bypass. 6) Electron: pollution -> nodeIntegration bypass. Gadget properties: universal (works across apps using same library), reliable (deterministic), high impact. Detection: identify libraries with known gadgets, test library-specific pollution paths, check for prototype pollution in library code. Tools: gadget-db, prototype-pollution-gadgets repo.",
+      "disproof": "Library patches (Kibana, parse-server, Meteor). Input validation at framework level. Frozen prototypes. CSP/Trusted Types for client gadgets.",
+      "sources": [
+        {
+          "source_name": "Prototype Pollution Gadgets",
+          "url": "local://pp-gadgets",
+          "quote": "Gadgets are reusable exploit primitives that transform prototype pollution into RCE, XSS, or auth bypass",
+          "locator": "pp-gadgets"
+        },
+        {
+          "source_name": "Kibana CVE-2019-7609",
+          "url": "local://cve-2019-7609",
+          "quote": "Kibana prototype pollution via Timelion leads to RCE through Node.js child_process",
+          "locator": "cve-2019-7609"
+        },
+        {
+          "source_name": "Parse Server Prototype Pollution",
+          "url": "local://parse-server-pp",
+          "quote": "Parse Server prototype pollution enables NoSQL injection via query operator pollution",
+          "locator": "parse-server-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.automation_detection",
+      "claim": "Automated prototype pollution detection via static analysis, dynamic testing, and runtime monitoring",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Automated detection approaches: 1) Static: semgrep rules for _.merge, Object.assign, $.extend with user input (no validation). 2) Dynamic: inject {\"__proto__\": {\"polluted\": \"test\"}} into all JSON inputs, crawl and check Object.prototype.polluted. 3) Runtime: Object.prototype proxy trap to detect pollution attempts. 4) Client: DOM Invader prototype pollution scan. 5) SAST: taint tracking from request.body to merge functions. Key sinks: Object.assign, _.merge, _.defaultsDeep, jQuery.extend, deepmerge, merge-deep. Sources: req.body, req.query, JSON.parse. Tools: semgrep, prototype-pollution-scanner, Dom Invader, retire.js.",
+      "disproof": "False positives: validated merges, schema validation, frozen prototypes. Must verify actual pollution occurs and is exploitable.",
+      "sources": [
+        {
+          "source_name": "Semgrep Prototype Pollution Rules",
+          "url": "local://semgrep-pp-rules",
+          "quote": "Semgrep rules detect prototype pollution sinks: Object.assign, _.merge, jQuery.extend with user input",
+          "locator": "semgrep-pp"
+        },
+        {
+          "source_name": "Prototype Pollution Scanner",
+          "url": "local://pp-scanner",
+          "quote": "Dynamic scanner injects __proto__ payloads and verifies Object.prototype pollution",
+          "locator": "pp-scanner"
+        },
+        {
+          "source_name": "DOM Invader Prototype Pollution",
+          "url": "local://dom-invader-pp",
+          "quote": "Burp Suite DOM Invader includes automated prototype pollution detection for client-side",
+          "locator": "dom-invader-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.pollution_via_json_merge_deepmerge",
+      "claim": "JSON merge libraries (deepmerge, merge-deep, json-merge) are primary vectors for prototype pollution via __proto__ and constructor.prototype",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "JSON merge libraries vulnerable to prototype pollution: 1) deepmerge (CVE-2021-23337, CVE-2018-16487): recursive merge without prototype guard. 2) merge-deep: similar recursive merge. 3) json-merge: no prototype protection. 4) lodash.merge: patched in 4.17.21. 5) jQuery.extend: deep extend vulnerable. 6) Object.assign: shallow, but constructor.prototype works. Attack: send JSON with __proto__ or constructor.prototype keys. Detection: npm audit for vulnerable versions, check package-lock.json for deepmerge/merge-deep/lodash<4.17.21, test with {\"__proto__\": {\"polluted\": true}}. Patching: upgrade libraries, add prototype guard: if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue.",
+      "disproof": "Library patches (lodash 4.17.21+, deepmerge patched). Prototype guard in merge function. Object.freeze(Object.prototype). Schema validation rejecting prototype keys.",
+      "sources": [
+        {
+          "source_name": "Deepmerge Prototype Pollution",
+          "url": "local://deepmerge-pp",
+          "quote": "deepmerge library vulnerable to prototype pollution via __proto__ in recursive merge",
+          "locator": "deepmerge-pp"
+        },
+        {
+          "source_name": "Lodash Merge Patch",
+          "url": "local://lodash-merge-patch",
+          "quote": "lodash.merge 4.17.21 patches prototype pollution by skipping __proto__ and constructor.prototype keys",
+          "locator": "lodash-merge-patch"
+        },
+        {
+          "source_name": "jQuery Extend Prototype Pollution",
+          "url": "local://jquery-extend-pp",
+          "quote": "jQuery.extend deep true vulnerable to prototype pollution via __proto__ key",
+          "locator": "jquery-extend-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.pollution_via_constructor_prototype",
+      "claim": "constructor.prototype pollution bypasses __proto__ filters and affects all instances of a constructor",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "constructor.prototype pollution: {\"constructor\": {\"prototype\": {\"polluted\": true}}}. Bypasses: 1) __proto__ filters that don't check constructor.prototype. 2) Object.create(null) objects (no __proto__ but have constructor). 3) Class instances (constructor.prototype is class prototype). Impact: pollutes all instances of the constructor, including built-ins (Array, Object, Function, Error). In Node.js: pollutes require.cache, process.env via constructor.prototype. Detection: test with constructor.prototype payload, check if Object.prototype.polluted (since Object.prototype is constructor.prototype of Object). Check for filters only checking __proto__.",
+      "disproof": "Filter both __proto__ AND constructor.prototype. Object.freeze(Constructor.prototype) for critical constructors. Object.create(null) for user data. Map/Set instead of plain objects.",
+      "sources": [
+        {
+          "source_name": "Constructor Prototype Pollution",
+          "url": "local://constructor-proto-pp",
+          "quote": "constructor.prototype pollution bypasses __proto__ filters and pollutes all constructor instances",
+          "locator": "constructor-pp"
+        },
+        {
+          "source_name": "Constructor Prototype Bypass",
+          "url": "local://constructor-proto-bypass",
+          "quote": "Many prototype pollution filters only check __proto__ missing constructor.prototype bypass",
+          "locator": "constructor-bypass"
+        },
+        {
+          "source_name": "Node.js Constructor Pollution",
+          "url": "local://nodejs-constructor-pp",
+          "quote": "Node.js require.cache and process.env can be polluted via constructor.prototype",
+          "locator": "nodejs-constructor-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.pollution_via_array_prototype",
+      "claim": "Array.prototype pollution via numeric indices enables pollution of array methods (map, filter, forEach) globally",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Array.prototype pollution: numeric keys in merged arrays reach Array.prototype. Vectors: 1) Array merge with index 0 containing __proto__. 2) Spread operator with polluted array: [...pollutedArr]. 3) concat/slice with polluted arrays. 4) Array.from with polluted iterator. Impact: all array methods (map, filter, forEach, reduce, find) polluted globally. In Node.js: can affect child_process.spawn arguments. Detection: test array merge with [{\"__proto__\": {\"polluted\": true}}], check Array.prototype.polluted. Check for unguarded array spread/concat/from with user input.",
+      "disproof": "Array.isArray check before merge. Frozen Array.prototype. Schema validation. Object.create(null) for array-like data. Avoid spread/concat with untrusted arrays.",
+      "sources": [
+        {
+          "source_name": "Array Prototype Pollution Vector",
+          "url": "local://array-proto-vector",
+          "quote": "Array.prototype pollution via numeric indices during array merge operations",
+          "locator": "array-proto-vector"
+        },
+        {
+          "source_name": "Spread Operator Pollution",
+          "url": "local://spread-operator-pp",
+          "quote": "Spread operator with polluted array propagates pollution to Array.prototype",
+          "locator": "spread-pp"
+        },
+        {
+          "source_name": "Array Method Pollution Impact",
+          "url": "local://array-method-pp-impact",
+          "quote": "Polluted Array.prototype affects map, filter, forEach globally across application",
+          "locator": "array-method-impact"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.pollution_via_json_schema_validation_bypass",
+      "claim": "JSON schema validation libraries can be bypassed via prototype pollution to skip validation or inject properties",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Prototype pollution -> JSON schema validation bypass: 1) Pollute Object.prototype.required -> bypass required field checks. 2) Pollute Object.prototype.properties -> inject allowed properties. 3) Pollute Object.prototype.additionalProperties -> allow extra properties. 4) Pollute validator internal state (ajv, joi, zod). Real cases: CVE-2021-23337 (ajv), joi prototype pollution. Detection: test schema validation with polluted Object.prototype, check if invalid payload passes. Check for ajv/joi/zod with user-controlled schemas. Tools: npm audit for validator libraries.",
+      "disproof": "Validator library patches (ajv 8.11.0+, joi 17.6.0+). Frozen Object.prototype before validator init. Schema compilation before user input. Avoid user-controlled schemas.",
+      "sources": [
+        {
+          "source_name": "AJV Prototype Pollution",
+          "url": "local://ajv-pp",
+          "quote": "AJV JSON schema validator vulnerable to prototype pollution bypassing validation",
+          "locator": "ajv-pp"
+        },
+        {
+          "source_name": "Joi Prototype Pollution",
+          "url": "local://joi-pp",
+          "quote": "Joi validation library prototype pollution allows bypassing schema validation",
+          "locator": "joi-pp"
+        },
+        {
+          "source_name": "Zod Prototype Pollution",
+          "url": "local://zod-pp",
+          "quote": "Zod schema validation can be affected by prototype pollution of Object.prototype",
+          "locator": "zod-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.pollution_via_deserialization",
+      "claim": "Deserialization libraries (node-serialize, unserialize, Java deserialization) can trigger prototype pollution during object reconstruction",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Deserialization -> prototype pollution: 1) node-serialize: IIFE in serialized object executes on deserialize, can pollute prototype. 2) Java deserialization: readObject can pollute prototype via malicious serialized stream. 3) Python pickle: __reduce__ can execute code modifying prototypes. 4) PHP unserialize: __wakeup/__destruct can pollute. 5) .NET BinaryFormatter: TypeConfuseDelegate gadgets. Impact: RCE via prototype pollution during deserialization. Detection: scan for deserialize calls with user input, check for node-serialize, Java readObject, Python pickle, PHP unserialize. Tools: ysoserial, ysoserial.net, pickle-analyzer.",
+      "disproof": "Avoid deserialization of untrusted data. Use JSON instead. Signed/encrypted serialization. Deserialization allowlists. Runtime protection (Java Serial Filter, .NET SerializationBinder).",
+      "sources": [
+        {
+          "source_name": "Node Serialize Prototype Pollution",
+          "url": "local://node-serialize-pp",
+          "quote": "node-serialize IIFE execution on deserialize enables prototype pollution and RCE",
+          "locator": "node-serialize-pp"
+        },
+        {
+          "source_name": "Java Deserialization Prototype Pollution",
+          "url": "local://java-deser-pp",
+          "quote": "Java deserialization gadgets can pollute prototypes via readObject chains",
+          "locator": "java-deser-pp"
+        },
+        {
+          "source_name": "Python Pickle Prototype Pollution",
+          "url": "local://python-pickle-pp",
+          "quote": "Python pickle __reduce__ can execute arbitrary code including prototype pollution",
+          "locator": "python-pickle-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.client_side_dom_xss",
+      "claim": "Client-side prototype pollution enables DOM XSS via polluted Element.prototype and document properties",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "DOM XSS via prototype pollution: 1) Pollute Element.prototype.innerHTML/outerHTML -> attribute-based XSS. 2) Pollute Element.prototype.src -> script inclusion. 3) Pollute document.createElement -> tag injection. 4) Pollute Location.prototype.href -> open redirect. 5) Pollute HTMLElement.prototype.dataset -> data attribute XSS. Detection: test with {\"__proto__\": {\"innerHTML\": \"<img src=x onerror=alert(1)>\"}}, check if reflected in DOM. Check for Object.assign/_.merge with user input affecting DOM. Tools: DOM Invader, XSStrike prototype pollution mode.",
+      "disproof": "Trusted Types prevent DOM XSS sinks. CSP strict script-src. Frozen Element.prototype. DOMPurify for HTML sanitization. Avoid user input in Object.assign targeting DOM.",
+      "sources": [
+        {
+          "source_name": "DOM XSS Prototype Pollution",
+          "url": "local://dom-xss-pp",
+          "quote": "Prototype pollution of Element.prototype enables DOM XSS via innerHTML, src, and other properties",
+          "locator": "dom-xss-pp"
+        },
+        {
+          "source_name": "Trusted Types Prototype Pollution",
+          "url": "local://trusted-types-pp",
+          "quote": "Trusted Types mitigate DOM XSS from prototype pollution by requiring trusted values for sinks",
+          "locator": "trusted-types-pp"
+        },
+        {
+          "source_name": "Element Prototype Pollution",
+          "url": "local://element-proto-pp",
+          "quote": "Polluting Element.prototype.innerHTML allows XSS through attribute assignment",
+          "locator": "element-proto-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.server_side_rce_node",
+      "claim": "Server-side prototype pollution in Node.js achieves RCE via child_process.env, require.cache, and NODE_OPTIONS pollution",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Node.js RCE via prototype pollution: 1) child_process.env pollution: {\"__proto__\": {\"env\": {\"NODE_OPTIONS\": \"--require /tmp/evil\"}}}. 2) require.cache pollution: hijack module loading. 3) process.env pollution: affect child processes. 4) global.Error.prepareStackTrace pollution: info leak. 5) console.log pollution: log injection. Real exploits: CVE-2021-23337 (lodash), CVE-2020-8203 (merge-deep), CVE-2019-10744 (lodash). Detection: scan for merge functions with user input, test NODE_OPTIONS payload, check child_process.spawn calls. Tools: npm audit, semgrep, prototype-pollution-scanner.",
+      "disproof": "Node.js --disable-proto=delete. Object.freeze(Object.prototype) at entry. No user input in merge/assign. Child_process with explicit env. Require cache integrity checks.",
+      "sources": [
+        {
+          "source_name": "Node.js RCE Prototype Pollution",
+          "url": "local://nodejs-rce-pp",
+          "quote": "Node.js prototype pollution achieves RCE via child_process.env NODE_OPTIONS and require.cache pollution",
+          "locator": "nodejs-rce-pp"
+        },
+        {
+          "source_name": "CVE-2020-8203 Merge Deep",
+          "url": "local://cve-2020-8203",
+          "quote": "merge-deep prototype pollution allows RCE via NODE_OPTIONS environment variable pollution",
+          "locator": "cve-2020-8203"
+        },
+        {
+          "source_name": "Node.js Disable Proto Flag",
+          "url": "local://nodejs-disable-proto-flag",
+          "quote": "Node.js --disable-proto=delete prevents Object.prototype pollution entirely",
+          "locator": "nodejs-disable-proto-flag"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.python_class_pollution",
+      "claim": "Python class pollution via __class__ and __bases__ manipulation enables attribute injection and method resolution order attacks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Python class pollution (similar to prototype pollution): 1) __class__ assignment: obj.__class__ = EvilClass changes method resolution. 2) __bases__ manipulation: cls.__bases__ = (EvilBase,) changes inheritance. 3) metaclass pollution: type(cls) manipulation. 4) __dict__ pollution: cls.__dict__[\"polluted\"] = value. Impact: attribute injection, MRO hijacking, descriptor bypass. Detection: check for user-controlled __class__, __bases__, __dict__ assignment. Frameworks: Django ORM, SQLAlchemy, Flask. Tools: semgrep Python prototype pollution rules.",
+      "disproof": "Python slots prevent __dict__ pollution. Frozen classes (dataclasses frozen=True). Avoid user input in class assignment. Metaclass validation.",
+      "sources": [
+        {
+          "source_name": "Python Class Pollution",
+          "url": "local://python-class-pollution",
+          "quote": "Python __class__ and __bases__ manipulation enables class pollution similar to JavaScript prototype pollution",
+          "locator": "python-class-pp"
+        },
+        {
+          "source_name": "Python MRO Hijacking",
+          "url": "local://python-mro-hijack",
+          "quote": "Manipulating __bases__ changes method resolution order enabling privilege escalation",
+          "locator": "python-mro"
+        },
+        {
+          "source_name": "Django ORM Class Pollution",
+          "url": "local://django-orm-pp",
+          "quote": "Django model __class__ assignment can bypass validation and permissions",
+          "locator": "django-orm-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.java_gadget_chains",
+      "claim": "Java gadget chains (Commons Collections, Spring, Jackson) can achieve prototype pollution equivalent via deserialization and reflection",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Java prototype pollution equivalents: 1) Commons Collections: InvokerTransformer/ChainedTransformer gadget chains -> RCE. 2) Spring: BeanFactoryPostProcessor manipulation via deserialization. 3) Jackson: polymorphic deserialization with @JsonTypeInfo -> gadget chains. 4) Hibernate: JPA entity manipulation. 5) JNDI/LDAP: remote code execution via lookup. Not true prototype pollution (no prototypes) but equivalent class/instance pollution via deserialization. Detection: scan for ObjectInputStream.readObject, Jackson enableDefaultTyping, Spring deserialization endpoints. Tools: ysoserial, marshalsec, gadgetinspector.",
+      "disproof": "Java Serialization Filter (JDK 9+). Allowlist deserialization classes. Avoid Java serialization. Jackson disableDefaultTyping. Spring deserialization allowlist.",
+      "sources": [
+        {
+          "source_name": "Java Gadget Chains",
+          "url": "local://java-gadget-chains",
+          "quote": "Java deserialization gadget chains (Commons Collections, Spring, Jackson) achieve RCE equivalent to prototype pollution",
+          "locator": "java-gadgets"
+        },
+        {
+          "source_name": "YSOSERIAL Tool",
+          "url": "local://ysoserial",
+          "quote": "ysoserial generates payloads for Java deserialization gadget chains",
+          "locator": "ysoserial"
+        },
+        {
+          "source_name": "Jackson Polymorphic Deserialization",
+          "url": "local://jackson-poly-deser",
+          "quote": "Jackson @JsonTypeInfo enableDefaultTyping enables gadget chain deserialization",
+          "locator": "jackson-poly"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.go_struct_embedding",
+      "claim": "Go struct embedding and interface pollution enables method override and type confusion attacks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 3,
+      "body": "Go equivalent of prototype pollution: 1) Struct embedding: embedded struct methods promoted, can be shadowed. 2) Interface pollution: interface{} with attacker-controlled concrete type. 3) Reflect manipulation: reflect.Value.Set can modify unexported fields. 4) Unsafe.Pointer: arbitrary memory write. 5) JSON unmarshal: can populate unexported fields via tags. Impact: method override, type confusion, auth bypass. Detection: check for interface{} unmarshal with user input, reflect usage with user data, unsafe.Pointer. Tools: gosec, semgrep Go rules.",
+      "disproof": "Go type safety prevents most prototype-style attacks. Avoid interface{} for untrusted data. No reflect on user input. No unsafe.Pointer with user data. JSON tags validation.",
+      "sources": [
+        {
+          "source_name": "Go Struct Embedding",
+          "url": "local://go-struct-embedding",
+          "quote": "Go struct embedding promotes methods enabling method override similar to prototype pollution",
+          "locator": "go-struct-embed"
+        },
+        {
+          "source_name": "Go Interface Pollution",
+          "url": "local://go-interface-pollution",
+          "quote": "interface{} with attacker-controlled type enables type confusion in Go",
+          "locator": "go-interface-pp"
+        },
+        {
+          "source_name": "Go Reflect Unsafe",
+          "url": "local://go-reflect-unsafe",
+          "quote": "reflect and unsafe packages enable prototype-pollution-like attacks in Go",
+          "locator": "go-reflect-unsafe"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.fp_prototype_freeze",
+      "claim": "False positive: Object.prototype frozen at runtime prevents prototype pollution but detection may still flag merge functions",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Object.freeze(Object.prototype) at application startup prevents all prototype pollution. However, static analysis and dynamic scanners may still flag merge functions (Object.assign, _.merge) as vulnerable. Verification: check if Object.prototype is frozen before user input reaches merge (Object.isFrozen(Object.prototype)). If frozen, pollution attempts silently fail or throw in strict mode. Not a vulnerability if freeze occurs early enough.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Object Freeze Prototype",
+          "url": "local://object-freeze-prototype",
+          "quote": "Object.freeze(Object.prototype) prevents prototype pollution at runtime",
+          "locator": "object-freeze-proto"
+        },
+        {
+          "source_name": "Prototype Freeze Detection",
+          "url": "local://prototype-freeze-detection",
+          "quote": "Scanners may flag merge functions even when Object.prototype is frozen - verify freeze timing",
+          "locator": "prototype-freeze-detect"
+        },
+        {
+          "source_name": "Early Prototype Freeze",
+          "url": "local://early-prototype-freeze",
+          "quote": "Freeze Object.prototype at application entry point before any user input processing",
+          "locator": "early-freeze"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.fp_safe_merge_libraries",
+      "claim": "False positive: patched merge libraries (lodash >= 4.17.21, deepmerge patched) have built-in prototype guards but scanners may not recognize versions",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Modern merge libraries include prototype pollution guards: 1) lodash.merge >= 4.17.21 skips __proto__, constructor, prototype keys. 2) deepmerge patched versions skip prototype keys. 3) merge-deep patched. 4) Object.assign (shallow) only vulnerable to constructor.prototype. Scanners checking for _.merge usage may not verify version. Verification: check package.json/package-lock.json for patched versions, test with __proto__ payload to confirm guard works.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Lodash Prototype Guard",
+          "url": "local://lodash-proto-guard",
+          "quote": "lodash.merge 4.17.21+ includes built-in prototype pollution guard skipping __proto__ and constructor.prototype",
+          "locator": "lodash-proto-guard"
+        },
+        {
+          "source_name": "Deepmerge Patch",
+          "url": "local://deepmerge-patch",
+          "quote": "deepmerge patched versions include prototype key filtering",
+          "locator": "deepmerge-patch"
+        },
+        {
+          "source_name": "Scanner Version Awareness",
+          "url": "local://scanner-version-awareness",
+          "quote": "Vulnerability scanners should verify library versions before flagging merge usage",
+          "locator": "scanner-version"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.chain_rce_nodejs",
+      "claim": "Prototype pollution chains to RCE in Node.js via child_process, require, and NODE_OPTIONS pollution",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Prototype pollution -> RCE chain in Node.js: 1) Pollute Object.prototype.env with NODE_OPTIONS=--require /tmp/evil. 2) Application calls child_process.spawn/fork/exec -> inherits polluted env -> loads attacker module. 3) Or: pollute require.cache -> hijack require() -> load attacker module on next require. 4) Or: pollute global.process.mainModule -> control entry point. Real exploits: CVE-2021-23337, CVE-2020-8203. Requires: prototype pollution vector + child_process/require usage.",
+      "disproof": "Node.js --disable-proto=delete. Frozen Object.prototype. Explicit env in child_process. Require cache integrity. No user input in merge.",
+      "sources": [
+        {
+          "source_name": "Prototype Pollution RCE Chain",
+          "url": "local://pp-rce-chain",
+          "quote": "Prototype pollution chains to RCE via child_process.env NODE_OPTIONS and require.cache pollution",
+          "locator": "pp-rce-chain"
+        },
+        {
+          "source_name": "CVE-2021-23337 Chain",
+          "url": "local://cve-2021-23337-chain",
+          "quote": "lodash.merge prototype pollution -> NODE_OPTIONS pollution -> child_process RCE",
+          "locator": "cve-2021-23337-chain"
+        },
+        {
+          "source_name": "Require Cache Hijack",
+          "url": "local://require-cache-hijack",
+          "quote": "Polluted require.cache hijacks module loading for persistent RCE",
+          "locator": "require-cache-hijack"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.chain_xss_client",
+      "claim": "Prototype pollution chains to client-side XSS via template engines, DOM sinks, and AngularJS sandbox bypass",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Prototype pollution -> XSS chain client-side: 1) Pollute Object.prototype.toString -> Handlebars/AngularJS template executes. 2) Pollute Element.prototype.innerHTML -> attribute XSS. 3) Pollute Object.prototype.src -> script inclusion. 4) AngularJS sandbox bypass via toString pollution. 5) Vue.js template pollution. Requires: prototype pollution vector + template engine/DOM sink. Real: CVE-2021-23337 client, AngularJS bypasses.",
+      "disproof": "CSP script-src. Trusted Types. Frozen Object/Element prototypes. Template auto-escaping. AngularJS deprecated.",
+      "sources": [
+        {
+          "source_name": "Prototype Pollution XSS Chain",
+          "url": "local://pp-xss-chain",
+          "quote": "Client-side prototype pollution chains to XSS via template engines and DOM sinks",
+          "locator": "pp-xss-chain"
+        },
+        {
+          "source_name": "AngularJS Sandbox Bypass",
+          "url": "local://angularjs-sandbox-bypass",
+          "quote": "AngularJS sandbox bypass via Object.prototype.toString prototype pollution",
+          "locator": "angularjs-sandbox"
+        },
+        {
+          "source_name": "Handlebars Template XSS",
+          "url": "local://handlebars-template-xss",
+          "quote": "Handlebars executes polluted Object.prototype.toString in template context",
+          "locator": "handlebars-template"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.chain_auth_bypass",
+      "claim": "Prototype pollution chains to authentication bypass via polluted isAdmin, role, permissions, or session properties",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Prototype pollution -> auth bypass chain: 1) Pollute Object.prototype.isAdmin = true -> all objects have isAdmin. 2) Pollute Object.prototype.role = 'admin' -> role checks pass. 3) Pollute Object.prototype.permissions -> permission checks pass. 4) Pollute session/user object prototype -> session validation bypass. 5) Pollute JWT verification result -> token validation bypass. Detection: check for user object merging with input, test isAdmin/role pollution, verify auth checks use hasOwnProperty or Object.prototype.hasOwnProperty.call.",
+      "disproof": "hasOwnProperty checks (not in prototype). Object.prototype.hasOwnProperty.call(obj, prop). Frozen user object prototype. Explicit property checks. Map for user data.",
+      "sources": [
+        {
+          "source_name": "Prototype Pollution Auth Bypass",
+          "url": "local://pp-auth-bypass",
+          "quote": "Prototype pollution of isAdmin, role, or permissions enables authentication bypass",
+          "locator": "pp-auth-bypass"
+        },
+        {
+          "source_name": "HasOwnProperty Defense",
+          "url": "local://hasownproperty-defense",
+          "quote": "Using hasOwnProperty or Object.prototype.hasOwnProperty.call prevents prototype pollution auth bypass",
+          "locator": "hasownproperty"
+        },
+        {
+          "source_name": "Session Object Pollution",
+          "url": "local://session-object-pp",
+          "quote": "Polluting session object prototype bypasses session validation and authorization checks",
+          "locator": "session-pp"
+        }
+      ]
+    },
+    {
+      "item_key": "prototype_pollution.chain_dos",
+      "claim": "Prototype pollution causes denial of service via polluted toString, valueOf, constructor breaking core language operations",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Prototype pollution -> DoS chain: 1) Pollute Object.prototype.toString = function() { throw 1 } -> all string coercion throws. 2) Pollute Object.prototype.valueOf = null -> arithmetic breaks. 3) Pollute Object.prototype.constructor = null -> instanceof breaks. 4) Pollute Array.prototype.map = null -> array operations break. 5) Pollute Function.prototype.apply = null -> function calls break. Impact: application crash, unresponsive UI, broken logic. Detection: test with toString/valueOf pollution, verify application handles gracefully.",
+      "disproof": "Frozen Object/Array/Function prototypes. Try-catch around coercion. Type checking before operations. Object.create(null) for critical objects.",
+      "sources": [
+        {
+          "source_name": "Prototype Pollution DoS",
+          "url": "local://pp-dos",
+          "quote": "Prototype pollution of toString, valueOf, constructor causes application-wide denial of service",
+          "locator": "pp-dos"
+        },
+        {
+          "source_name": "ToString Pollution DoS",
+          "url": "local://tostring-pp-dos",
+          "quote": "Polluted Object.prototype.toString breaks all string coercion and logging",
+          "locator": "tostring-dos"
+        },
+        {
+          "source_name": "ValueOf Pollution Arithmetic",
+          "url": "local://valueof-pp-arithmetic",
+          "quote": "Polluted Object.prototype.valueOf breaks arithmetic operations globally",
+          "locator": "valueof-arithmetic"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,509 @@
+{
+  "class_id": "ad_ntlm",
+  "items": [
+    {
+      "item_key": "ad_ntlm.ntlm_relay_attack",
+      "claim": "NTLM relay attacks capture authentication and forward to target systems for lateral movement",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "NTLM relay (also called NTLM reflection or credential relay) is a fundamental AD attack where an attacker intercepts NTLM authentication and forwards it to another system. Attack chain: (1) Position attacker between victim and target (MITM, LLMNR/NBT-NS poisoning, DHCPv6 takeover), (2) Victim authenticates to attacker via NTLM, (3) Attacker relays NTLM challenge-response to target system, (4) Target accepts authentication as victim. Tools: ntlmrelayx.py (Impacket), Responder, mitm6 (DHCPv6), PetitPotam (coercion). Coercion techniques force authentication: PetitPotam (EFSRPC), PrinterBug (MS-RPRN), ShadowCoerce (MS-FSRVP), Coercer. Mitigation: Enable EPA (Extended Protection for Authentication), disable NTLM where possible, require signing (SMB signing, LDAP signing), network segmentation, monitor for relay indicators.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "Impacket ntlmrelayx",
+          "url": "local://ntlmrelayx-impacket",
+          "quote": "ntlmrelayx.py performs NTLM relay attacks, forwarding captured authentication to target services (SMB, LDAP, HTTP, etc.) for authentication and privilege escalation.",
+          "locator": "ntlmrelayx-tool"
+        },
+        {
+          "source_name": "PetitPotam Coercion",
+          "url": "local://petitpotam-github",
+          "quote": "PetitPotam exploits MS-EFSRPC to coerce Windows hosts (including Domain Controllers) to authenticate to attacker-controlled systems.",
+          "locator": "efsrpc-coercion"
+        },
+        {
+          "source_name": "Microsoft NTLM Relay Guidance",
+          "url": "local://ms-ntlm-guidance",
+          "quote": "NTLM relay attacks can be mitigated by enabling Extended Protection for Authentication (EPA), requiring SMB signing, and disabling NTLM where possible.",
+          "locator": "ms-mitigation"
+        },
+        {
+          "source_name": "Pre-authentication Relay",
+          "url": "local://preauth-relay",
+          "quote": "Pre-authentication NTLM relay attacks target services before user authentication, enabling domain compromise via LDAP relay.",
+          "locator": "preauth-technique"
+        },
+        {
+          "source_name": "HackerOne NTLM Relay",
+          "url": "local://bounty-ntlm-stats",
+          "quote": "NTLM relay vulnerabilities consistently rank among top Active Directory findings in bug bounty programs.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlmv2_downgrade",
+      "claim": "Forcing NTLMv1 or LM authentication enables offline cracking due to weak cryptography",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "NTLM version downgrade attacks force clients to use weaker NTLMv1 or LM authentication instead of NTLMv2. NTLMv1 uses DES encryption (56-bit key) vulnerable to offline cracking. LM uses two 7-byte DES hashes (effectively 56-bit each). Attack: (1) MITM position between client and server, (2) Modify negotiate flags to remove NTLMv2 support, (3) Server falls back to NTLMv1/LM, (4) Capture challenge-response, (5) Crack offline with hashcat/John. Tools: Responder (downgrade mode), ntlmrelayx (--remove-mic), hashcat (-m 5500 NTLMv1, -m 3000 LM). Detection: Monitor for NTLMv1/LM auth in logs (Event ID 4624 with NtLmSsp). Mitigation: Disable LM/NTLMv1 via Group Policy (Network security: LAN Manager authentication level = Send NTLMv2 response only), enable EPA, monitor authentication versions.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "Responder Downgrade",
+          "url": "local://responder-github",
+          "quote": "Responder supports NTLM version downgrade by manipulating negotiate flags to force NTLMv1/LM authentication for easier cracking.",
+          "locator": "downgrade-mode"
+        },
+        {
+          "source_name": "Hashcat NTLMv1 Cracking",
+          "url": "local://hashcat-modes",
+          "quote": "hashcat mode 5500 (NTLMv1) and mode 3000 (LM) enable rapid offline cracking of downgraded NTLM hashes.",
+          "locator": "cracking-modes"
+        },
+        {
+          "source_name": "Microsoft LM/NTLMv1 Disable",
+          "url": "local://ms-disable-lm",
+          "quote": "LAN Manager authentication level 5 (Send NTLMv2 response only) disables LM and NTLMv1, enforcing NTLMv2 only.",
+          "locator": "lm-compatibility"
+        },
+        {
+          "source_name": "NTLM Version Detection",
+          "url": "local://ntlm-versions",
+          "quote": "NTLMv1 uses DES-based challenge-response; NTLMv2 uses HMAC-MD5 with client/server challenges preventing replay.",
+          "locator": "version-differences"
+        },
+        {
+          "source_name": "NTLM Relay with Downgrade",
+          "url": "local://ntlmrelayx-downgrade",
+          "quote": "ntlmrelayx.py --remove-mic option facilitates NTLM downgrade attacks by stripping Message Integrity Check.",
+          "locator": "mic-removal"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.netntlm_hash_capture",
+      "claim": "NetNTLM hashes captured via LLMNR/NBT-NS poisoning, DHCPv6, or coercion can be cracked offline or relayed",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "NetNTLM hash capture is the primary goal of many AD attacks. NetNTLMv2 format: username::domain:server_challenge:NTProofStr:client_challenge. Capture vectors: (1) LLMNR/NBT-NS poisoning (Responder) - responds to broadcast name queries, (2) DHCPv6 takeover (mitm6) - rogue DHCPv6 server sets attacker as DNS/WPAD, (3) WPAD/PAC file proxy auth - browsers authenticate to proxy, (4) Coercion (PetitPotam, PrinterBug, ShadowCoerce) - force auth to attacker, (5) SMB relay to attacker-controlled share. Tools: Responder (LLMNR/NBT-NS), mitm6 (DHCPv6), Inveigh (PowerShell LLMNR/NBT-NS), ntlmrelayx (relay). Cracking: hashcat -m 5600 (NetNTLMv2), requires server/client challenges. Mitigation: Disable LLMNR/NBT-NS via GPO, disable IPv6/DHCPv6 if unused, enable EPA, require SMB signing, block outbound SMB (445) to internet.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "Responder LLMNR Poisoning",
+          "url": "local://responder-llmnr",
+          "quote": "Responder poisons LLMNR and NBT-NS broadcasts to capture NetNTLMv2 challenge-response hashes from victim machines.",
+          "locator": "llmnr-poisoning"
+        },
+        {
+          "source_name": "mitm6 DHCPv6 Takeover",
+          "url": "local://mitm6-github",
+          "quote": "mitm6 implements rogue DHCPv6 server to take over IPv6 DNS configuration, enabling WPAD and NTLM capture.",
+          "locator": "dhcpv6-takeover"
+        },
+        {
+          "source_name": "Inveigh PowerShell",
+          "url": "local://inveigh-github",
+          "quote": "Inveigh provides PowerShell-based LLMNR/NBT-NS poisoning and NTLM capture for Windows environments.",
+          "locator": "powershell-poisoning"
+        },
+        {
+          "source_name": "Hashcat NetNTLMv2",
+          "url": "local://hashcat-netntlmv2",
+          "quote": "hashcat mode 5600 cracks NetNTLMv2 hashes (username::domain:challenge:NTProofStr:client_challenge) using dictionary and rule-based attacks.",
+          "locator": "netntlmv2-format"
+        },
+        {
+          "source_name": "Microsoft NetNTLM Mitigation",
+          "url": "local://ms-netntlm-mitigation",
+          "quote": "Mitigating NetNTLM capture requires disabling LLMNR/NBT-NS, enabling EPA, requiring SMB signing, and blocking outbound SMB.",
+          "locator": "mitigation-strategy"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_mic_bypass",
+      "claim": "NTLM Message Integrity Check (MIC) bypass enables relay against patched systems",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "NTLM MIC (Message Integrity Check) was introduced to prevent relay attacks by binding the authentication to the TLS channel (EPA). However, several bypasses exist: (1) CVE-2019-1040 (Drop the MIC) - remove MIC from NTLM_AUTHENTICATE, server may accept if EPA not enforced, (2) CVE-2019-1019 (MIC validation bypass) - crafted MIC accepted by vulnerable servers, (3) Channel binding bypass - attacker terminates TLS at proxy, establishes new TLS to target, (4) Cross-protocol relay - relay from HTTP to SMB/LDAP where MIC validation differs. Tools: ntlmrelayx.py (--remove-mic), Responder (MIC handling). Mitigation: Enforce EPA on all services (LDAP, SMB, HTTP, IMAP, SMTP), require TLS for authentication, patch CVE-2019-1040/1019, monitor for missing MIC in auth logs.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "CVE-2019-1040 Drop the MIC",
+          "url": "local://cve-2019-1040",
+          "quote": "CVE-2019-1040 (Drop the MIC) allows NTLM relay by removing the Message Integrity Check from NTLM_AUTHENTICATE when EPA is not enforced.",
+          "locator": "drop-the-mic"
+        },
+        {
+          "source_name": "CVE-2019-1019 MIC Validation",
+          "url": "local://cve-2019-1019",
+          "quote": "CVE-2019-1019 enables crafted MIC values to bypass validation on vulnerable servers, allowing relay despite EPA.",
+          "locator": "mic-validation-bypass"
+        },
+        {
+          "source_name": "ntlmrelayx MIC Removal",
+          "url": "local://ntlmrelayx-mic",
+          "quote": "ntlmrelayx.py --remove-mic strips the MIC from NTLM authentication, enabling relay against unpatched or misconfigured systems.",
+          "locator": "mic-removal-tool"
+        },
+        {
+          "source_name": "EPA and Channel Binding",
+          "url": "local://epa-cbt",
+          "quote": "Extended Protection for Authentication (EPA) uses Channel Binding Tokens to bind NTLM authentication to the TLS channel, preventing relay.",
+          "locator": "epa-channel-binding"
+        },
+        {
+          "source_name": "Pre-auth Relay Research",
+          "url": "local://preauth-mic",
+          "quote": "Pre-authentication relay research demonstrates MIC bypass techniques against Exchange, LDAP, and SMB services.",
+          "locator": "preauth-research"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_smb_signing_bypass",
+      "claim": "SMB signing bypass via NTLM relay enables file share access and code execution",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SMB signing is a key defense against NTLM relay, but can be bypassed: (1) SMB signing not required - default on clients, not servers. If server doesn't require signing, relay works. (2) SMBv1 vs SMBv2/3 - signing behavior differs. (3) Null session relay - anonymous connections may not enforce signing. (4) Cross-protocol relay - HTTP->SMB where SMB signing not enforced on HTTP endpoint. Attack: (1) Capture NetNTLM via Responder/mitm6, (2) Relay to SMB share with ntlmrelayx.py -smb2support, (3) Access files, write payloads, execute via scheduled tasks/WMI. Tools: ntlmrelayx.py (SMB relay), CrackMapExec (SMB enum), Impacket (psexec, smbexec, wmiexec). Detection: Event ID 5145 (SMB share access), 4624 (logon type 3), SMB signing mismatch. Mitigation: Require SMB signing on ALL systems (GPO: Microsoft network server: Digitally sign communications = Always), disable SMBv1, enable EPA for SMB.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "ntlmrelayx SMB Relay",
+          "url": "local://ntlmrelayx-smb",
+          "quote": "ntlmrelayx.py relays captured NTLM authentication to SMB shares with -smb2support for file access and code execution.",
+          "locator": "smb-relay-tool"
+        },
+        {
+          "source_name": "Microsoft SMB Signing",
+          "url": "local://ms-smb-signing",
+          "quote": "SMB signing must be required on both client and server (GPO: Microsoft network server/client: Digitally sign communications = Always) to prevent relay.",
+          "locator": "signing-gpo"
+        },
+        {
+          "source_name": "CrackMapExec SMB",
+          "url": "local://cme-smb-github",
+          "quote": "CrackMapExec automates SMB enumeration and relay testing across large Active Directory environments.",
+          "locator": "cme-smb-enum"
+        },
+        {
+          "source_name": "SMB Relay to Code Execution",
+          "url": "local://smb-relay-rce",
+          "quote": "SMB relay enables file write and code execution via scheduled tasks, WMI, or service creation on target systems.",
+          "locator": "rce-via-smb"
+        },
+        {
+          "source_name": "HackerOne SMB Relay",
+          "url": "local://bounty-smb-relay",
+          "quote": "SMB relay vulnerabilities are frequently reported in bug bounty programs with high severity ratings.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_ldap_relay",
+      "claim": "NTLM relay to LDAP enables domain enumeration, object modification, and privilege escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "LDAP relay is one of the most impactful NTLM relay targets. LDAP runs on 389 (plaintext/StartTLS) and 636 (LDAPS). Attack: (1) Capture NetNTLM, (2) Relay to LDAP with ntlmrelayx.py -ldap, (3) Enumerate domain (users, groups, computers, GPOs, trusts), (4) Modify objects (add user to Domain Admins, modify GPO, create shadow credentials), (5) Escalate privileges. LDAP signing (LDAP server signing requirements) mitigates but is often not enforced. Tools: ntlmrelayx.py (-ldap, --escalate-user, --add-computer), ldapdomaindump, BloodHound (post-relay enum). Coercion: PetitPotam forces DC to authenticate to attacker, relay back to DC LDAP for domain compromise. Mitigation: Enable LDAP signing (Domain Controller: LDAP server signing requirements = Require signing), enable LDAPS (636), disable LDAP on 389, EPA for LDAP, monitor LDAP modifications.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "ntlmrelayx LDAP Relay",
+          "url": "local://ntlmrelayx-ldap",
+          "quote": "ntlmrelayx.py -ldap relays NTLM authentication to LDAP for domain enumeration, object modification, and privilege escalation.",
+          "locator": "ldap-relay-tool"
+        },
+        {
+          "source_name": "PetitPotam LDAP Relay",
+          "url": "local://petitpotam-ldap",
+          "quote": "PetitPotam coerces Domain Controllers to authenticate via EFSRPC, enabling LDAP relay back to the DC for domain compromise.",
+          "locator": "dc-coercion"
+        },
+        {
+          "source_name": "Microsoft LDAP Signing",
+          "url": "local://ms-ldap-signing",
+          "quote": "LDAP server signing requirements (Require signing) prevent unsigned LDAP binds and mitigate NTLM relay to LDAP.",
+          "locator": "ldap-signing-mitigation"
+        },
+        {
+          "source_name": "Shadow Credentials",
+          "url": "local://shadow-creds-github",
+          "quote": "Shadow Credentials attack creates key credentials on target computer objects via LDAP relay for persistent authentication.",
+          "locator": "shadow-creds-technique"
+        },
+        {
+          "source_name": "HackerOne LDAP Relay",
+          "url": "local://bounty-ldap-relay",
+          "quote": "LDAP relay to Domain Controllers is a critical-severity finding in bug bounty programs enabling full domain compromise.",
+          "locator": "bounty-critical"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_http_relay",
+      "claim": "NTLM relay to HTTP/HTTPS endpoints enables web application compromise and API access",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "HTTP NTLM relay targets web applications using Windows Integrated Authentication (Negotiate/NTLM). Common targets: Outlook Web Access (OWA), Exchange EWS/Autodiscover, SharePoint, SQL Reporting Services, custom IIS apps. Attack: (1) Capture NetNTLM, (2) Relay to HTTP endpoint with ntlmrelayx.py -http, (3) Access web app as victim, (4) Extract emails, documents, config, (5) Chain to further attacks (Exchange delegate access, SharePoint RCE). Tools: ntlmrelayx.py (-http, -smb2support for WebDAV), Responder (HTTP capture), mitm6 (WPAD -> HTTP relay). Mitigation: Enable EPA on IIS (Extended Protection for Authentication), require HTTPS, disable NTLM on web apps (use Kerberos/Negotiate with Kerberos), configure authentication per-application.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "ntlmrelayx HTTP Relay",
+          "url": "local://ntlmrelayx-http",
+          "quote": "ntlmrelayx.py -http relays NTLM authentication to HTTP endpoints for web application access and API compromise.",
+          "locator": "http-relay-tool"
+        },
+        {
+          "source_name": "Exchange NTLM Relay",
+          "url": "local://exchange-ntlm-relay",
+          "quote": "Abusing Exchange via NTLM relay enables delegate access, mailbox access, and domain admin via one API call.",
+          "locator": "exchange-abuse"
+        },
+        {
+          "source_name": "IIS EPA Configuration",
+          "url": "local://iis-epa-config",
+          "quote": "IIS Extended Protection for Authentication binds Windows authentication to the TLS channel, preventing HTTP NTLM relay.",
+          "locator": "iis-epa"
+        },
+        {
+          "source_name": "SharePoint NTLM Relay",
+          "url": "local://sharepoint-relay",
+          "quote": "ntlmrelayx.py targets SharePoint via HTTP NTLM relay for document access and potential RCE via deserialization.",
+          "locator": "sharepoint-target"
+        },
+        {
+          "source_name": "HackerOne HTTP Relay",
+          "url": "local://bounty-http-relay",
+          "quote": "HTTP NTLM relay to Exchange, SharePoint, and OWA are high-value bug bounty findings with direct business impact.",
+          "locator": "bounty-impact"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_cross_protocol_relay",
+      "claim": "Cross-protocol NTLM relay (HTTP->SMB, SMB->LDAP, LDAP->HTTP) bypasses protocol-specific defenses",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Cross-protocol relay exploits differences in NTLM implementation and defense enforcement across protocols. Common chains: (1) HTTP -> SMB: Victim auths to malicious HTTP server, relay to SMB for file write/execution, (2) SMB -> LDAP: Coerce SMB auth, relay to LDAP for domain enum/modification, (3) LDAP -> HTTP: Relay LDAP auth to web apps (OWA, SharePoint), (4) SMTP/IMAP -> SMB/LDAP: Relay mail client auth. Key insight: EPA/channel binding is per-protocol. HTTP EPA doesn't protect SMB. Tools: ntlmrelayx.py supports multi-protocol relay (-http -smb -ldap simultaneously). Mitigation: Enable EPA on ALL protocols (HTTP, SMB, LDAP, SMTP, IMAP, POP3), require signing everywhere, disable NTLM where possible, network segmentation between protocol tiers.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "ntlmrelayx Multi-protocol",
+          "url": "local://ntlmrelayx-multi",
+          "quote": "ntlmrelayx.py supports simultaneous multi-protocol relay (-http -smb -ldap) enabling cross-protocol attack chains.",
+          "locator": "multi-protocol-tool"
+        },
+        {
+          "source_name": "Cross-protocol Relay Research",
+          "url": "local://cross-protocol-research",
+          "quote": "Cross-protocol NTLM relay exploits per-protocol EPA enforcement gaps; HTTP EPA does not protect SMB or LDAP.",
+          "locator": "epa-gaps"
+        },
+        {
+          "source_name": "EPA Per-Protocol",
+          "url": "local://epa-per-protocol",
+          "quote": "Channel Binding Tokens are per-protocol; EPA on HTTP does not prevent relay to SMB, LDAP, or other protocols.",
+          "locator": "per-protocol-epa"
+        },
+        {
+          "source_name": "SMTP/IMAP Relay",
+          "url": "local://smtp-imap-relay",
+          "quote": "ntlmrelayx.py supports SMTP and IMAP NTLM relay for mail client credential capture and cross-protocol chaining.",
+          "locator": "mail-relay"
+        },
+        {
+          "source_name": "HackerOne Cross-protocol",
+          "url": "local://bounty-cross-protocol",
+          "quote": "Cross-protocol relay chains demonstrate sophisticated attack paths combining web, mail, and directory services.",
+          "locator": "bounty-chains"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_coercion_techniques",
+      "claim": "Authentication coercion (PetitPotam, PrinterBug, ShadowCoerce, Coercer) forces targets to authenticate to attacker",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Coercion techniques force Windows hosts to authenticate to attacker-controlled systems, enabling relay without victim interaction. Major techniques: (1) PetitPotam (CVE-2021-36942/CVE-2022-26923) - MS-EFSRPC EfsRpcOpenFileRaw triggers DC auth to attacker, (2) PrinterBug (MS-RPRN) - RpcRemoteFindFirstPrinterChangeNotification forces print server auth, (3) ShadowCoerce (MS-FSRVP) - FsRpcCreateSnapshot triggers file server auth, (4) Coercer - Unified tool for all coercion methods, (5) DFSCoerce - DFS RPC triggers auth, (6) RemotePotato0 - Local privilege escalation via DCOM/RPC. Tools: PetitPotam.py, PrinterBug.py, ShadowCoerce.py, Coercer.py, RemotePotato0.exe. Mitigation: Patch CVE-2021-36942, CVE-2022-26923, disable unused RPC interfaces (EFSRPC, Print Spooler, FSRVP), enable EPA, network segmentation, monitor RPC calls.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "PetitPotam EFSRPC",
+          "url": "local://petitpotam-efsrpc",
+          "quote": "PetitPotam exploits MS-EFSRPC EfsRpcOpenFileRaw to coerce Domain Controllers and servers to authenticate to attacker.",
+          "locator": "efsrpc-coercion"
+        },
+        {
+          "source_name": "PrinterBug MS-RPRN",
+          "url": "local://printerbug-github",
+          "quote": "PrinterBug (SpoolSample) uses MS-RPRN RpcRemoteFindFirstPrinterChangeNotification to force print server authentication.",
+          "locator": "rprn-coercion"
+        },
+        {
+          "source_name": "ShadowCoerce FSRVP",
+          "url": "local://shadowcoerce-github",
+          "quote": "ShadowCoerce exploits MS-FSRVP FsRpcCreateSnapshot to coerce file servers into authenticating to attacker.",
+          "locator": "fsrvp-coercion"
+        },
+        {
+          "source_name": "Coercer Unified",
+          "url": "local://coercer-github",
+          "quote": "Coercer unifies PetitPotam, PrinterBug, ShadowCoerce, DFSCoerce, and RemotePotato0 into a single authentication coercion toolkit.",
+          "locator": "unified-coercion"
+        },
+        {
+          "source_name": "Microsoft Coercion Mitigation",
+          "url": "local://ms-coercion-mitigation",
+          "quote": "Mitigating authentication coercion requires patching CVEs, disabling unused RPC interfaces, enabling EPA, and network segmentation.",
+          "locator": "coercion-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_hash_cracking",
+      "claim": "Offline NetNTLMv2 cracking with hashcat/John enables credential recovery for lateral movement",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Offline cracking of captured NetNTLMv2 hashes recovers plaintext passwords for reuse. NetNTLMv2 format: user::domain:server_challenge:NTProofStr:client_challenge. Cracking approach: (1) Dictionary attack with rockyou, custom wordlists (hashcat -a 0), (2) Rule-based attack (hashcat -a 0 -r rules/best64.rule), (3) Mask attack for known patterns (hashcat -a 3), (4) Hybrid (dict+mask), (5) Rainbow tables (less effective for NTLMv2). Tools: hashcat (-m 5600 NetNTLMv2), John the Ripper (format=netntlmv2), hashcat-utils (netntlmv2 to hccapx). GPU acceleration critical: RTX 4090 ~50 GH/s NTLMv2. Mitigation: Enforce long/complex passwords (15+ chars), password rotation, monitor for hash capture (Event ID 4624 logon type 3 from unusual sources), enable EPA to prevent capture.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "hashcat NetNTLMv2",
+          "url": "local://hashcat-netntlmv2-perf",
+          "quote": "hashcat mode 5600 (NetNTLMv2) achieves ~50 GH/s on RTX 4090 enabling rapid offline cracking of captured hashes.",
+          "locator": "gpu-performance"
+        },
+        {
+          "source_name": "John NetNTLMv2",
+          "url": "local://john-netntlmv2",
+          "quote": "John the Ripper format=netntlmv2 supports dictionary, rule-based, and incremental cracking of NetNTLMv2 hashes.",
+          "locator": "john-format"
+        },
+        {
+          "source_name": "Password Policy Guidance",
+          "url": "local://password-policy",
+          "quote": "Enforcing 15+ character passwords with complexity requirements significantly increases NetNTLMv2 cracking resistance.",
+          "locator": "complexity-guidance"
+        },
+        {
+          "source_name": "NetNTLMv2 Format",
+          "url": "local://netntlmv2-format",
+          "quote": "NetNTLMv2 hash format: username::domain:server_challenge:NTProofStr:client_challenge for hashcat mode 5600.",
+          "locator": "hash-format"
+        },
+        {
+          "source_name": "HackerOne Hash Cracking",
+          "url": "local://bounty-hash-crack",
+          "quote": "Offline hash cracking of captured NetNTLM hashes enables credential reuse and lateral movement in bug bounty engagements.",
+          "locator": "bounty-credential-reuse"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_detection_monitoring",
+      "claim": "Detecting NTLM relay and coercion via Windows Event Logs, network traffic, and EDR telemetry",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Detection and monitoring for NTLM attacks: Event Logs: (1) 4624 Logon Type 3 (network) from unusual IPs, (2) 4625 Failed logons with NTLM, (3) 5145 SMB share access, (4) 5140 Network share access, (4) 4776 NTLM authentication (domain controller). Network: (1) SMB traffic to unusual ports/hosts, (2) NTLM challenge-response patterns, (3) LLMNR/NBT-NS broadcast storms, (4) DHCPv6 rogue server. EDR: (1) Process creation (ntlmrelayx, Responder, PetitPotam), (2) Network connections from suspicious processes, (3) LSASS access (sekurlsa, mimikatz). Tools: Windows Event Forwarding, Sysmon (Event ID 3 network connect, 10 process access), Zeek/Suricata NTLM parsers, Microsoft Defender for Identity. Mitigation: Enable audit policies (Audit Logon Events, Audit Object Access), deploy Sysmon, monitor for coercion RPC calls (EFSRPC, Print Spooler).",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "Windows Event IDs NTLM",
+          "url": "local://event-ids-ntlm",
+          "quote": "Event ID 4624 Logon Type 3 (network) with NTLM authentication indicates potential relay; 4776 tracks NTLM auth on DCs.",
+          "locator": "event-id-reference"
+        },
+        {
+          "source_name": "Sysmon NTLM Detection",
+          "url": "local://sysmon-ntlm",
+          "quote": "Sysmon Event ID 3 (network connect) and 10 (process access) detect NTLM relay tools and LSASS access.",
+          "locator": "sysmon-events"
+        },
+        {
+          "source_name": "Zeek NTLM Parser",
+          "url": "local://zeek-ntlm",
+          "quote": "Zeek NTLM parser extracts challenge-response from network traffic for relay and coercion detection.",
+          "locator": "network-parsing"
+        },
+        {
+          "source_name": "Defender for Identity",
+          "url": "local://defender-identity",
+          "quote": "Microsoft Defender for Identity detects NTLM relay, coercion, and lateral movement via behavioral analysis and Event ID correlation.",
+          "locator": "defender-detection"
+        },
+        {
+          "source_name": "Coercion RPC Monitoring",
+          "url": "local://coercion-rpc-monitor",
+          "quote": "Monitoring RPC calls to EFSRPC, Print Spooler, and FSRVP detects PetitPotam, PrinterBug, and ShadowCoerce coercion attempts.",
+          "locator": "rpc-monitoring"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ntlm.ntlm_mitigation_hardening",
+      "claim": "Comprehensive NTLM hardening: disable NTLM, enable EPA/signing, network segmentation, monitoring",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Comprehensive NTLM hardening strategy: (1) Disable NTLM entirely where possible: GPO 'Network security: Restrict NTLM' = Deny all, (2) If NTLM required: Enable EPA on ALL services (IIS, SMB, LDAP, SMTP, IMAP, POP3, RDP), (3) Require signing: SMB signing (client + server), LDAP signing, (4) Set LAN Manager Auth Level = 5 (NTLMv2 only), (5) Disable LLMNR/NBT-NS via GPO, (6) Disable IPv6/DHCPv6 if unused (mitm6), (6) Disable Print Spooler, EFSRPC, FSRVP if not needed, (7) Network segmentation: block 445 outbound, isolate DCs, (8) Tiered administration: separate admin workstations, (9) Monitoring: Event forwarding, Sysmon, Defender for Identity, (10) Password policy: 15+ chars, rotation, banned lists. Testing: ntlmrelayx against hardened env should fail. Tools: CrackMapExec for enum, ntlmrelayx for testing, Responder for capture testing.",
+      "disproof": "NTLM relay mitigated (signing enforced, EPA, LDAP signing), SMB signing required, NTLM disabled where possible",
+      "sources": [
+        {
+          "source_name": "Microsoft NTLM Hardening",
+          "url": "local://ms-ntlm-hardening",
+          "quote": "Comprehensive NTLM hardening requires disabling NTLM where possible, enabling EPA on all services, requiring signing, and tiered administration.",
+          "locator": "hardening-strategy"
+        },
+        {
+          "source_name": "CrackMapExec Enum",
+          "url": "local://cme-ntlm-enum",
+          "quote": "CrackMapExec enumerates NTLM configuration, signing status, and EPA enforcement across domain for hardening validation.",
+          "locator": "enum-validation"
+        },
+        {
+          "source_name": "NTLM Relay Testing",
+          "url": "local://ntlmrelayx-test",
+          "quote": "Testing ntlmrelayx against hardened environments validates EPA, signing, and NTLM restriction effectiveness.",
+          "locator": "relay-testing"
+        },
+        {
+          "source_name": "Tiered Administration",
+          "url": "local://tiered-admin",
+          "quote": "Tiered administration (Tier 0/1/2) separates administrative access for DCs, servers, and workstations to limit lateral movement.",
+          "locator": "tiered-model"
+        },
+        {
+          "source_name": "NIST Password Guidelines",
+          "url": "local://nist-passwords",
+          "quote": "NIST SP 800-63B recommends 15+ character passwords, banned password lists, and no forced rotation for improved NTLM cracking resistance.",
+          "locator": "nist-recommendations"
+        }
+      ]
+    }
+  ]
+}

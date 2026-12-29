@@ -40,8 +40,6 @@ class TestD1QualityEngine(unittest.TestCase):
     def setUp(self):
         # Create isolated test database from canonical
         real_db = Path(__file__).resolve().parent.parent / "db" / "v3_wks.db"
-        if not real_db.is_file():
-            real_db = Path(__file__).resolve().parent.parent / "db" / "wks.db"
         self.tmpdir = tempfile.mkdtemp(prefix="d1_quality_")
         self.db_path = os.path.join(self.tmpdir, "v3_wks.db")
         shutil.copy2(real_db, self.db_path)

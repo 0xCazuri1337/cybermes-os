@@ -1,0 +1,593 @@
+{
+  "class_id": "pass_the_hash",
+  "items": [
+    {
+      "item_key": "pass_the_hash.ntlm_hash_injection_detailed",
+      "claim": "NTLM hash injection via SSP/AP enables authentication without cracking the hash",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Pass-the-Hash (PtH) uses NTLM hash directly for authentication instead of plaintext password. Attack chain: (1) Obtain NTLM hash via LSASS dump (sekurlsa::logonpasswords), SAM backup, NTDS.dit, or DCSync, (2) Use hash for SMB/WinRM/RDP/LDAP authentication via tools (psexec.py -hashes, wmiexec.py -hashes, smbexec.py -hashes, evil-winrm -H, xfreerdp /pth:), (3) Lateral movement to other hosts, (4) Privilege escalation via service accounts. Key techniques: Overpass-the-Hash (PTH → TGT via RC4), NTLM relay (hash + SMB signing bypass), restricted admin mode RDP. Tools: Impacket (psexec.py, wmiexec.py, smbexec.py, atexec.py, secretsdump.py), evil-winrm, crackmapexec, mimikatz (sekurlsa::pth), Rubeus (asktgt /rc4). Detection: Event ID 4624 logon type 9 (NewCredentials), unusual SMB session from admin workstation, LSASS access (Event ID 1000/4688). Mitigation: Protected Users group (blocks NTLM), Restricted Admin Mode (RDP), Credential Guard (VBS), LSASS protection (RunAsPPL), SMB signing required, tiered administration, PAW.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Microsoft PtH Mitigation",
+          "url": "local://microsoft-pth-mitigation",
+          "quote": "Pass the hash attacks allow an attacker to authenticate to a remote server or service by using the underlying NTLM or LanMan hash of a user's password, instead of requiring the plaintext password.",
+          "locator": "ms-pth-mitigation"
+        },
+        {
+          "source_name": "Impacket psexec.py",
+          "url": "local://impacket-psexec",
+          "quote": "psexec.py - This script will use the SMB/SCMR interface to create a service on the target machine, execute the specified command and remove the service.",
+          "locator": "impacket-psexec-hash"
+        },
+        {
+          "source_name": "Mimikatz sekurlsa::pth",
+          "url": "local://mimikatz-pth",
+          "quote": "sekurlsa::pth - Pass-The-Hash (OverPass-The-Hash) This command allows to inject a NTLM hash or a AES key into a logon session to authenticate as a user without knowing the password.",
+          "locator": "mimikatz-pth"
+        },
+        {
+          "source_name": "Rubeus Overpass-the-Hash",
+          "url": "local://rubeus-oth",
+          "quote": "Overpass-the-Hash (OPH) allows an attacker to use a user's NTLM hash to request a Kerberos Ticket Granting Ticket (TGT) from the KDC.",
+          "locator": "rubeus-oth"
+        },
+        {
+          "source_name": "Evil-WinRM",
+          "url": "local://evil-winrm",
+          "quote": "Evil-WinRM is a WinRM shell that uses Pass-the-Hash authentication for interactive PowerShell remoting.",
+          "locator": "evil-winrm-hash"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.overpass_the_hash_detailed",
+      "claim": "Overpass-the-Hash converts NTLM hash to Kerberos TGT enabling Kerberos authentication without plaintext",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Overpass-the-Hash (OPTH) uses NTLM hash (RC4 key) to request Kerberos TGT from KDC. Attack chain: (1) Obtain NTLM hash (PtH step 1), (2) Request TGT via AS-REQ with PA-ENC-TIMESTAMP encrypted using RC4-HMAC of NTLM hash, (3) KDC validates and returns TGT, (4) Use TGT for Kerberos auth (SMB, LDAP, HTTP/SPNEGO). Advantages over PtH: Works with Kerberos-only services, bypasses NTLM blocking, cleaner logs (Kerberos vs NTLM). Tools: Rubeus (asktgt /rc4:hash), kekeo (tgt::ask /rc4:hash), impacket-getTGT.py (-hashes). Detection: Event ID 4768 (TGT request) with RC4-HMAC encryption type (0x17), unusual TGT requests for service accounts, RC4 usage in Kerberos (should be AES). Mitigation: Disable RC4 (enforce AES), Protected Users group (blocks RC4), monitor Event ID 4768 for RC4, tiered admin, PAW.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Rubeus Overpass-the-Hash",
+          "url": "local://rubeus-oth-detail",
+          "quote": "Overpass-the-Hash (OPH) allows an attacker to use a user's NTLM hash to request a Kerberos Ticket Granting Ticket (TGT) from the KDC. The tool uses the RC4-HMAC key derived from the NTLM hash to encrypt the PA-ENC-TIMESTAMP.",
+          "locator": "rubeus-oth-detail"
+        },
+        {
+          "source_name": "Kekeo OPTH",
+          "url": "local://kekeo-oth",
+          "quote": "kekeo is a toolbox for Kerberos and MS-APAC interactions. It supports Overpass-the-Hash via tgt::ask /rc4:hash.",
+          "locator": "kekeo-oth"
+        },
+        {
+          "source_name": "Impacket getTGT.py",
+          "url": "local://impacket-gettgt",
+          "quote": "getTGT.py - Request a Kerberos TGT using a user's password or NTLM hash. Supports Overpass-the-Hash via -hashes parameter.",
+          "locator": "impacket-gettgt"
+        },
+        {
+          "source_name": "Microsoft RC4 Disable",
+          "url": "local://ms-disable-rc4",
+          "quote": "Kerberos clients and servers use encryption types to protect data. The encryption type is negotiated between the client and the KDC. AES encryption types are preferred over RC4.",
+          "locator": "ms-disable-rc4"
+        },
+        {
+          "source_name": "Harmj0y OPTH Blog",
+          "url": "local://harmj0y-oth",
+          "quote": "Overpass-the-Hash allows an attacker to use an NTLM hash to request a Kerberos TGT. This is useful when NTLM is blocked but Kerberos is allowed.",
+          "locator": "harmj0y-oth"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_lateral_movement_smb_detailed",
+      "claim": "SMB-based Pass-the-Hash via psexec/smbexec/wmiexec enables lateral movement with hash only",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SMB PtH lateral movement uses administrative shares (ADMIN$, C$, IPC$) with NTLM hash. Techniques: (1) psexec.py -hashes: Creates service via SCMR over SMB, executes payload, cleans up. Requires file write (ADMIN$), service control. (2) smbexec.py -hashes: Uses named pipe (svcctl) for command execution, no service creation, stealthier. (3) wmiexec.py -hashes: Uses WMI over DCOM/RPC (port 135), executes via Win32_Process.Create, no SMB file write. (4) atexec.py -hashes: Uses Task Scheduler (ATSVC) via RPC, creates scheduled task, executes, deletes. (5) crackmapexec smb -H: Automates all methods. Requirements: Target port 445 (SMB) or 135 (RPC), admin hash, UAC considerations (LocalAccountTokenFilterPolicy). Detection: Event ID 4624 type 3 (network), 7045 (service install), 4698 (task created), WMI activity (Event ID 5857/5858/5860/5861), SMB session from unusual source. Mitigation: Disable SMBv1, SMB signing required, restrict admin shares, LocalAccountTokenFilterPolicy=1 (default), LAPS for local admin, network segmentation.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Impacket smbexec.py",
+          "url": "local://impacket-smbexec",
+          "quote": "smbexec.py - This script uses the MS-SCMR interface to execute commands via the named pipe without creating a service on the target machine.",
+          "locator": "impacket-smbexec"
+        },
+        {
+          "source_name": "Impacket wmiexec.py",
+          "url": "local://impacket-wmiexec",
+          "quote": "wmiexec.py - This script uses the WMI interface (DCOM/RPC) to execute commands on the target machine. It does not require SMB file write access.",
+          "locator": "impacket-wmiexec"
+        },
+        {
+          "source_name": "Impacket atexec.py",
+          "url": "local://impacket-atexec",
+          "quote": "atexec.py - This script uses the Task Scheduler (ATSVC) interface to create a scheduled task, execute it, and delete it.",
+          "locator": "impacket-atexec"
+        },
+        {
+          "source_name": "CrackMapExec SMB",
+          "url": "local://cme-smb-pth",
+          "quote": "CrackMapExec (CME) is a post-exploitation tool that helps automate assessing the security of large Active Directory networks. It supports Pass-the-Hash for SMB.",
+          "locator": "cme-smb-pth"
+        },
+        {
+          "source_name": "Microsoft Lateral Movement Detection",
+          "url": "local://ms-lateral-detection",
+          "quote": "Microsoft Defender for Identity detects lateral movement by analyzing authentication patterns, including Pass-the-Hash attacks using NTLM hashes.",
+          "locator": "ms-lateral-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_winrm_detailed",
+      "claim": "WinRM Pass-the-Hash via evil-winrm/crackmapexec enables PowerShell remoting with hash only",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "WinRM (ports 5985 HTTP, 5986 HTTPS) supports NTLM authentication with hash. Attack chain: (1) Obtain NTLM hash of user with WinRM access (often local admin or domain admin), (2) evil-winrm -i target -u user -H hash for interactive PowerShell, (3) crackmapexec winrm -H hash for automation, (4) Invoke-Command -Authentication Negotiate -Credential (New-Object PSCredential) with hash. WinRM PtH advantages: Native PowerShell, bypasses some SMB restrictions, works over HTTPS. Requirements: WinRM service running, user in Remote Management Users or admin, NTLM auth enabled (default). Detection: Event ID 4624 type 3 (WinRM), 91 (WinRM shell start), PowerShell module logging (4103/4104), unusual WinRM connections from non-admin hosts. Mitigation: Disable WinRM if not needed, restrict to trusted hosts (Set-Item WSMan:localhost\\Client\\TrustedHosts), use HTTPS with cert auth, JEA (Just Enough Admin), monitor WinRM logs.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Evil-WinRM",
+          "url": "local://evil-winrm-detail",
+          "quote": "Evil-WinRM is a WinRM shell that uses Pass-the-Hash authentication for interactive PowerShell remoting with file upload and download capabilities.",
+          "locator": "evil-winrm-detail"
+        },
+        {
+          "source_name": "CrackMapExec WinRM",
+          "url": "local://cme-winrm",
+          "quote": "CrackMapExec supports Pass-the-Hash authentication for WinRM, enabling automated PowerShell remoting across large networks.",
+          "locator": "cme-winrm"
+        },
+        {
+          "source_name": "Microsoft WinRM Security",
+          "url": "local://ms-winrm-security",
+          "quote": "WinRM supports NTLM authentication which can be used with Pass-the-Hash attacks. WinRM security can be hardened by restricting trusted hosts and using HTTPS.",
+          "locator": "ms-winrm-security"
+        },
+        {
+          "source_name": "JEA Documentation",
+          "url": "local://ms-jea",
+          "quote": "Just Enough Administration (JEA) limits what users can do in PowerShell sessions, reducing the impact of compromised credentials including Pass-the-Hash.",
+          "locator": "ms-jea"
+        },
+        {
+          "source_name": "Harmj0y WinRM PtH",
+          "url": "local://harmj0y-winrm-pth",
+          "quote": "Pass-the-Hash with WinRM allows PowerShell remoting using only the NTLM hash, bypassing the need for plaintext credentials.",
+          "locator": "harmj0y-winrm-pth"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_rdp_restricted_admin_detailed",
+      "claim": "RDP Restricted Admin Mode enables Pass-the-Hash for graphical logon without credential caching",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "RDP Restricted Admin Mode (/restrictedadmin) allows PtH for interactive graphical logon. Attack chain: (1) Obtain NTLM hash, (2) xfreerdp /v:target /u:user /pth:hash /restrictedadmin (FreeRDP), or mstsc /restrictedadmin with mimikatz sekurlsa::pth injected hash, (3) Graphical session without caching credentials on target. Advantages: No credential caching on target (cleaner forensics), works with smart card auth bypass, GUI access for post-exploitation. Requirements: Target allows Restricted Admin (Registry: DisableRestrictedAdmin=0, default), user has RDP rights, NTLM auth. Detection: Event ID 4624 type 10 (RemoteInteractive) with RestrictedAdmin flag, Event ID 21 (RDP client connect), FreeRDP user agent strings. Mitigation: Disable Restricted Admin (DisableRestrictedAdmin=1), Require Network Level Authentication (NLA), Credential Guard (blocks hash injection), restrict RDP access, monitor Event ID 4624 type 10.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "FreeRDP Restricted Admin",
+          "url": "local://freerdp-radmin",
+          "quote": "FreeRDP supports Pass-the-Hash authentication via the /pth:hash parameter combined with /restrictedadmin for RDP Restricted Admin Mode.",
+          "locator": "freerdp-radmin"
+        },
+        {
+          "source_name": "Mimikatz RDP PtH",
+          "url": "local://mimikatz-rdp-pth",
+          "quote": "sekurlsa::pth can be combined with mstsc /restrictedadmin to achieve Pass-the-Hash over RDP without caching credentials on the target.",
+          "locator": "mimikatz-rdp-pth"
+        },
+        {
+          "source_name": "Microsoft Restricted Admin",
+          "url": "local://ms-radmin",
+          "quote": "Remote Desktop Restricted Admin mode allows users to connect to a remote computer using Pass-the-Hash authentication without caching credentials on the target computer.",
+          "locator": "ms-radmin"
+        },
+        {
+          "source_name": "Credential Guard RDP",
+          "url": "local://credguard-rdp",
+          "quote": "Windows Defender Credential Guard protects against Pass-the-Hash attacks by virtualizing LSASS and isolating secrets, including those used for RDP authentication.",
+          "locator": "credguard-rdp"
+        },
+        {
+          "source_name": "Harmj0y RDP PtH",
+          "url": "local://harmj0y-rdp-pth",
+          "quote": "RDP Restricted Admin mode enables Pass-the-Hash for graphical logon without credential caching, making it a stealthy lateral movement technique.",
+          "locator": "harmj0y-rdp-pth"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_ldap_detailed",
+      "claim": "LDAP Pass-the-Hash enables Active Directory enumeration and modification with hash only",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "LDAP (port 389/636) supports NTLM authentication (SASL/DIGEST-MD5, NTLM bind). Attack chain: (1) Obtain NTLM hash of user with AD read/write rights, (2) ldapsearch -Y DIGEST-MD5 -U user -R realm -H hash for enumeration, (3) ldapmodify for object changes (group membership, ACLs, passwords), (4) BloodHound data collection via LDAP with hash (SharpHound -c All -d domain -u user -p hash), (5) DCSync via LDAP (GetNCChanges) with hash if Domain Admin/Enterprise Admin/Replicating Directory Changes. Tools: ldapsearch (OpenLDAP), ldapmodify, ldp.exe, BloodHound/SharpHound, impacket-ldapsearch.py, crackmapexec ldap -H. Detection: Event ID 4624 type 3 (LDAP bind), unusual LDAP queries from non-admin workstations, high volume LDAP traffic, DCSync Event ID 4662 (Directory Service Changes). Mitigation: LDAP signing required, LDAPS (636) only, restrict LDAP bind to privileged groups, monitor LDAP traffic, tiered admin, Protected Users (blocks NTLM LDAP).",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "OpenLDAP SASL NTLM",
+          "url": "local://openldap-sasl-ntlm",
+          "quote": "OpenLDAP supports SASL mechanisms including DIGEST-MD5 and NTLM for authentication, which can be used with Pass-the-Hash.",
+          "locator": "openldap-sasl-ntlm"
+        },
+        {
+          "source_name": "SharpHound Hash",
+          "url": "local://sharphound-hash",
+          "quote": "SharpHound supports Pass-the-Hash authentication for Active Directory enumeration using the -p parameter with NTLM hash.",
+          "locator": "sharphound-hash"
+        },
+        {
+          "source_name": "Impacket LDAP",
+          "url": "local://impacket-ldap",
+          "quote": "ldapsearch.py - LDAP search utility supporting NTLM authentication with Pass-the-Hash via -hashes parameter.",
+          "locator": "impacket-ldap"
+        },
+        {
+          "source_name": "CrackMapExec LDAP",
+          "url": "local://cme-ldap",
+          "quote": "CrackMapExec supports Pass-the-Hash for LDAP enumeration and modification, enabling Active Directory attacks with hash only.",
+          "locator": "cme-ldap"
+        },
+        {
+          "source_name": "Microsoft LDAP Signing",
+          "url": "local://ms-ldap-signing",
+          "quote": "LDAP signing and channel binding protect against relay attacks and Pass-the-Hash by requiring signed LDAP binds.",
+          "locator": "ms-ldap-signing"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_detection_monitoring_detailed",
+      "claim": "Comprehensive detection of Pass-the-Hash via Windows Event Logs, ETW, and behavioral analytics",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 5,
+      "body": "PtH detection requires multi-layer approach. Key indicators: (1) Event ID 4624 Logon Type 9 (NewCredentials) - sekurlsa::pth injection, (2) Event ID 4624 Logon Type 3 (Network) with NTLM from unusual source (admin workstation → server), (3) Event ID 4672 (Special privileges assigned) for admin logons, (4) LSASS access: Event ID 1000 (lsass.exe crash), 4688 (procdump/comsvcs.dll), Sysmon Event ID 10 (ProcessAccess) targeting lsass.exe, (4) NTLM usage anomalies: Event ID 8004 (NTLM auth), RC4-HMAC in Kerberos (Event ID 4768 etype 0x17), (5) Lateral movement: 7045 (service install), 4698 (task created), WMI (5857-5861), SMB admin share access (5145). Tools: Sysmon (config: ProcessAccess, NetworkConnect, CreateRemoteThread), Windows Defender ATP/Defender for Identity, Splunk/Elastic rules (Sigma: proc_creation_lsass_access, logon_type_9_newcredentials, ntlm_overpass_hash). Mitigation: Enable all above logging, Credential Guard (VBS), Protected Users, LSASS RunAsPPL, SMB signing, RC4 disable, tiered admin, PAW.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Sysmon Event ID 10",
+          "url": "local://sysmon-eid10",
+          "quote": "Event ID 10 (Process Access) is logged when a process opens another process with specific access rights. This is critical for detecting LSASS memory access by credential theft tools.",
+          "locator": "sysmon-eid10"
+        },
+        {
+          "source_name": "Event ID 4624 Type 9",
+          "url": "local://eid4624-type9",
+          "quote": "Logon Type 9 (NewCredentials) indicates a caller cloned its current token and specified new credentials for outbound connections. This is used by Pass-the-Hash tools like Mimikatz sekurlsa::pth.",
+          "locator": "eid4624-type9"
+        },
+        {
+          "source_name": "Sigma PtH Rules",
+          "url": "local://sigma-pth",
+          "quote": "title: LSASS Memory Access for Credential Theft. detection: EventID: 10. TargetImage: '*\\lsass.exe'. GrantedAccess: '0x1010' (VM_READ | PROCESS_QUERY_LIMITED_INFORMATION).",
+          "locator": "sigma-pth"
+        },
+        {
+          "source_name": "Defender for Identity",
+          "url": "local://defender-identity",
+          "quote": "Microsoft Defender for Identity detects Pass-the-Hash attacks by monitoring authentication patterns, including NTLM logons from unusual sources and Kerberos RC4 usage.",
+          "locator": "defender-identity"
+        },
+        {
+          "source_name": "Microsoft PtH Detection",
+          "url": "local://ms-pth-detection",
+          "quote": "Monitor for Pass-the-Hash by analyzing Event ID 4624 logon type 9, unusual NTLM authentication patterns, and LSASS access events.",
+          "locator": "ms-pth-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_mitigation_hardening_detailed",
+      "claim": "Defense-in-depth hardening against Pass-the-Hash: Credential Guard, Protected Users, LSASS protection, tiered admin",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 5,
+      "body": "PtH mitigation requires layered defense. Priority controls: (1) Windows Defender Credential Guard (VBS): Virtualizes LSASS, isolates secrets, blocks hash injection (sekurlsa::pth fails), requires Win10/11 Enterprise, HVCI, TPM 2.0. (2) Protected Users Group: Blocks NTLM auth, forces Kerberos AES, disables RC4, prevents credential delegation, blocks PtH/OPTH. (3) LSASS RunAsPPL (Protected Process Light): Registry: HKLM\\SYSTEM\\CurrentControlSet\\Control\\Lsa\\RunAsPPL=1, blocks non-signed binaries from accessing LSASS. (4) Disable NTLM: Network security: Restrict NTLM: NTLM authentication in this domain = Deny All (audit first). (5) SMB Signing Required: Both client and server (EnableSecuritySignature=1, RequireSecuritySignature=1). (6) RC4 Disable: Kerberos encryption types = AES128/AES256 only. (7) Tiered Administration: Tier 0 (DC, PKI), Tier 1 (Servers, Apps), Tier 2 (Workstations). No cross-tier admin. (8) Privileged Access Workstations (PAW): Dedicated hardened workstations for Tier 0/1 admin. (9) LAPS: Unique local admin passwords per workstation. (10) Monitoring: All detection events from pth_detection_monitoring.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Microsoft Credential Guard",
+          "url": "local://credguard",
+          "quote": "Windows Defender Credential Guard uses virtualization-based security to isolate secrets so that only privileged system software can access them. Unauthorized access to these secrets can lead to credential theft attacks, such as Pass-the-Hash.",
+          "locator": "credguard"
+        },
+        {
+          "source_name": "Microsoft Protected Users Group",
+          "url": "local://protected-users",
+          "quote": "The Protected Users group is a global security group that triggers non-configurable protection on devices and host computers. Members of the Protected Users group can only sign in by using Kerberos authentication... NTLM authentication is not supported.",
+          "locator": "protected-users"
+        },
+        {
+          "source_name": "Microsoft LSASS RunAsPPL",
+          "url": "local://lsass-runaspp1",
+          "quote": "Configuring LSASS to run as a protected process (RunAsPPL) prevents non-protected processes from accessing LSASS memory... This prevents tools like Mimikatz from extracting credentials from LSASS.",
+          "locator": "lsass-runaspp1"
+        },
+        {
+          "source_name": "Microsoft Tiered Administration",
+          "url": "local://tiered-admin",
+          "quote": "The tiered administration model creates buffer zones that separate administration of high-risk assets (tier 0) from administration of lower-risk assets (tier 1 and tier 2). This prevents credential theft from a lower tier from being used to compromise a higher tier.",
+          "locator": "tiered-admin"
+        },
+        {
+          "source_name": "Microsoft PAW Guidance",
+          "url": "local://paw-guidance",
+          "quote": "Privileged access workstations (PAWs) provide a dedicated operating system for sensitive tasks that is protected from Internet attacks and threat vectors... PAWs are hardened workstations that are used only for administrative tasks.",
+          "locator": "paw-guidance"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.002 Pass the Hash",
+          "url": "local://mitre-attack",
+          "quote": "Adversaries may use Pass the Hash to authenticate as a user without having access to the user's cleartext password... This technique is often used for lateral movement and privilege escalation.",
+          "locator": "mitre-attack"
+        },
+        {
+          "source_name": "CISA PtH Mitigation",
+          "url": "local://cisa-pth",
+          "quote": "Organizations should implement Credential Guard, Protected Users group, LSASS protection, and tiered administration to mitigate Pass-the-Hash attacks.",
+          "locator": "cisa-pth"
+        },
+        {
+          "source_name": "SpecterOps PtH Mitigation",
+          "url": "local://specterops-pth",
+          "quote": "Effective PtH mitigation requires a defense-in-depth approach combining Credential Guard, Protected Users, LSASS RunAsPPL, SMB signing, and tiered administration.",
+          "locator": "specterops-pth"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_tools_comparison_detailed",
+      "claim": "Tool comparison for Pass-the-Hash: Impacket, Mimikatz, Rubeus, Evil-WinRM, CrackMapExec, FreeRDP",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "PtH tool landscape: (1) Impacket (Python): psexec.py (SMB service), smbexec.py (named pipe), wmiexec.py (WMI/RPC), atexec.py (Task Scheduler), secretsdump.py (hash extraction), getTGT.py (OPTH). Cross-platform, scriptable. (2) Mimikatz (C/Windows): sekurlsa::logonpasswords (dump), sekurlsa::pth (inject), sekurlsa::ekeys (export keys). Native Windows, most features. (3) Rubeus (C#/.NET): asktgt /rc4 (OPTH), asktgs (service tickets), s4u (constrained delegation), harvest (TGT extraction). Kerberos-focused, OPSEC-safe. (4) Evil-WinRM (Ruby): WinRM PtH, interactive PowerShell, file upload/download, menu system. (5) CrackMapExec (Python): Unified SMB/WinRM/LDAP/MSSQL/SSH PtH, --exec-method selection, massive enumeration, relay. (6) FreeRDP (C): xfreerdp /pth /restrictedadmin for RDP PtH. Cross-platform. (7) kekeo (C): tgt::ask /rc4 (OPTH), tgs::ask, ptt (ticket injection). Predecessor to Rubeus. (8) PowerShell: Enter-PSSession -Authentication Negotiate with hash, Invoke-Command. Native, no tools needed. Selection: Impacket for Linux attacker, Mimikatz/Rubeus for Windows, Evil-WinRM for WinRM, FreeRDP for RDP, CrackMapExec for mass enumeration.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Impacket Documentation",
+          "url": "local://impacket-examples",
+          "quote": "Impacket is a collection of Python classes for working with network protocols. It provides tools for SMB, WMI, LDAP, and Kerberos operations including Pass-the-Hash authentication.",
+          "locator": "impacket-examples"
+        },
+        {
+          "source_name": "Mimikatz Wiki",
+          "url": "local://mimikatz-commands",
+          "quote": "Mimikatz is a tool for extracting plaintext passwords, hashes, PIN codes and Kerberos tickets from memory. It can also perform Pass-the-Hash, Pass-the-Ticket and Overpass-the-Hash attacks.",
+          "locator": "mimikatz-commands"
+        },
+        {
+          "source_name": "Rubeus Wiki",
+          "url": "local://rubeus-wiki",
+          "quote": "Rubeus is a C# toolset for raw Kerberos interaction and abuses. It is heavily focused on Kerberos-based attacks including Overpass-the-Hash, constrained delegation abuse, and ticket manipulation.",
+          "locator": "rubeus-wiki"
+        },
+        {
+          "source_name": "CrackMapExec Wiki",
+          "url": "local://cme-wiki",
+          "quote": "CrackMapExec (CME) is a post-exploitation tool that helps automate assessing the security of large Active Directory networks. It supports Pass-the-Hash for SMB, WinRM, LDAP, MSSQL, and SSH.",
+          "locator": "cme-wiki"
+        },
+        {
+          "source_name": "FreeRDP Documentation",
+          "url": "local://freerdp-cli",
+          "quote": "FreeRDP is a free implementation of the Remote Desktop Protocol (RDP). It supports Pass-the-Hash authentication via the /pth:hash parameter combined with /restrictedadmin for RDP Restricted Admin Mode.",
+          "locator": "freerdp-cli"
+        },
+        {
+          "source_name": "Evil-WinRM Documentation",
+          "url": "local://evil-winrm",
+          "quote": "Evil-WinRM is a Ruby-based WinRM shell that supports Pass-the-Hash authentication for interactive PowerShell remoting with file upload and download capabilities.",
+          "locator": "evil-winrm"
+        },
+        {
+          "source_name": "Harmj0y PtH Tool Comparison",
+          "url": "local://harmj0y-pth-tools",
+          "quote": "The Pass-the-Hash tool landscape has evolved significantly. Impacket remains the cross-platform standard, Rubeus is the premier Kerberos tool, Mimikatz is the Windows native standard, and CrackMapExec provides unified enumeration.",
+          "locator": "harmj0y-pth-tools"
+        },
+        {
+          "source_name": "MITRE ATT&CK Software S0002 Mimikatz",
+          "url": "local://mitre-mimikatz",
+          "quote": "Mimikatz is a credential dumper capable of obtaining plaintext Windows account logins, passwords, and Kerberos tickets. It can perform Pass-the-Hash, Pass-the-Ticket, and Overpass-the-Hash attacks.",
+          "locator": "mitre-mimikatz"
+        },
+        {
+          "source_name": "MITRE ATT&CK Software S0062 Rubeus",
+          "url": "local://mitre-rubeus",
+          "quote": "Rubeus is a toolset for Kerberos interaction and abuse. It supports Overpass-the-Hash, S4U2Self/S4U2Proxy for constrained delegation abuse, and ticket harvesting.",
+          "locator": "mitre-rubeus"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_constrained_delegation_detailed",
+      "claim": "Constrained delegation with Protocol Transition enables hash-to-TGT conversion for service impersonation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Constrained Delegation with Protocol Transition (S4U2Self + S4U2Proxy) allows service account to impersonate users to target services. Attack chain: (1) Compromise service account with constrained delegation (msDS-AllowedToDelegateTo), (2) Obtain service account NTLM hash (or RC4 key), (3) Rubeus s4u /user:target /impersonateuser:victim /rc4:hash /msdsspn:service/target /ptt, (4) S4U2Self: Service requests TGT for victim (no victim creds needed), (5) S4U2Proxy: Service requests service ticket for target SPN using victim TGT, (6) Access target service as victim. Requirements: Service account with 'Trust this computer for delegation to specified services only' + 'Use any authentication protocol', SPN in msDS-AllowedToDelegateTo. Tools: Rubeus (s4u), kekeo (tgs::s4u), impacket-getST.py (-spn -impersonate). Detection: Event ID 4769 (ST request) with Ticket Options 0x40000000 (constrained delegation), unusual S4U activity, service account requesting tickets for admins. Mitigation: Avoid Protocol Transition (use 'Use Kerberos only'), restrict msDS-AllowedToDelegateTo, monitor S4U events, Protected Users (blocks delegation), tiered admin.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Rubeus S4U",
+          "url": "local://rubeus-s4u",
+          "quote": "Rubeus supports S4U2Self and S4U2Proxy for constrained delegation abuse via the s4u module, allowing service accounts to impersonate users to target services.",
+          "locator": "rubeus-s4u"
+        },
+        {
+          "source_name": "Kekeo S4U",
+          "url": "local://kekeo-s4u",
+          "quote": "kekeo supports S4U2Self and S4U2Proxy via tgs::s4u for constrained delegation attacks.",
+          "locator": "kekeo-s4u"
+        },
+        {
+          "source_name": "Impacket getST.py",
+          "url": "local://impacket-getst",
+          "quote": "getST.py - Request a Service Ticket using S4U2Self/S4U2Proxy for constrained delegation. Supports -spn and -impersonate parameters for Pass-the-Hash.",
+          "locator": "impacket-getst"
+        },
+        {
+          "source_name": "Microsoft Constrained Delegation",
+          "url": "local://ms-constrained-delegation",
+          "quote": "Kerberos constrained delegation allows a service to impersonate a user to access resources on behalf of that user. Protocol Transition enables this with only the user's NTLM hash.",
+          "locator": "ms-constrained-delegation"
+        },
+        {
+          "source_name": "Harmj0y S4U",
+          "url": "local://harmj0y-s4u",
+          "quote": "Constrained delegation with Protocol Transition allows a service account to request Kerberos tickets for any user using only the service account's NTLM hash.",
+          "locator": "harmj0y-s4u"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_resource_based_constrained_delegation_detailed",
+      "claim": "Resource-Based Constrained Delegation (RBCD) allows computer accounts to impersonate users via msDS-AllowedToActOnBehalfOfOtherIdentity",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Resource-Based Constrained Delegation (RBCD) shifts delegation config to resource (target) via msDS-AllowedToActOnBehalfOfOtherIdentity. Attack chain: (1) Obtain write access to target computer/service account (GenericAll, WriteProperty on msDS-AllowedToActOnBehalfOfOtherIdentity), (2) Create or compromise computer account (MachineAccountQuota > 0, default 10), (3) Set target's msDS-AllowedToActOnBehalfOfOtherIdentity to attacker-controlled computer SID, (4) Use computer account hash (or RC4) for S4U2Self/S4U2Proxy to impersonate any user to target, (5) Access target service as victim (admin). Requirements: Write access to target object, MachineAccountQuota > 0 (default), target not in Protected Users. Tools: Powermad (New-MachineAccount), Rubeus (s4u /user:computer$ /impersonateuser:admin /rc4:hash /msdsspn:cifs/target /ptt), bloodyAD (addRBCD), impacket-getST.py. Detection: Event ID 5136 (Directory Service Modified) for msDS-AllowedToActOnBehalfOfOtherIdentity change, new computer accounts (Event ID 4741), S4U activity from computer accounts. Mitigation: MachineAccountQuota=0, Protected Users, monitor msDS-AllowedToActOnBehalfOfOtherIdentity changes, tiered admin, restrict computer creation.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Powermad New-MachineAccount",
+          "url": "local://powermad-machineaccount",
+          "quote": "Powermad provides New-MachineAccount function to create computer accounts in Active Directory for RBCD attacks, leveraging MachineAccountQuota.",
+          "locator": "powermad-machineaccount"
+        },
+        {
+          "source_name": "Rubeus RBCD",
+          "url": "local://rubeus-rbcd",
+          "quote": "Rubeus supports Resource-Based Constrained Delegation (RBCD) attacks via the s4u module, allowing computer accounts to impersonate users to target services.",
+          "locator": "rubeus-rbcd"
+        },
+        {
+          "source_name": "BloodyAD RBCD",
+          "url": "local://bloodyad-rbcd",
+          "quote": "bloodyAD is a Python library for Active Directory attacks. It supports RBCD via addRBCD function to configure msDS-AllowedToActOnBehalfOfOtherIdentity.",
+          "locator": "bloodyad-rbcd"
+        },
+        {
+          "source_name": "Impacket RBCD",
+          "url": "local://impacket-rbcd",
+          "quote": "getST.py supports RBCD attacks by requesting service tickets for impersonated users via S4U2Self/S4U2Proxy when the attacker controls a computer account with delegation rights.",
+          "locator": "impacket-rbcd"
+        },
+        {
+          "source_name": "Harmj0y RBCD",
+          "url": "local://harmj0y-rbcd",
+          "quote": "Resource-Based Constrained Delegation shifts the delegation configuration to the resource object, allowing an attacker with write access to configure which principals can delegate to the resource.",
+          "locator": "harmj0y-rbcd"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_silver_ticket_detailed",
+      "claim": "Silver Ticket forges service ticket using service account hash enabling offline service access without KDC",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Silver Ticket forges Kerberos Service Ticket (ST) using service account NTLM hash (RC4 key). Attack chain: (1) Obtain service account NTLM hash (DCSync, LSASS dump, Kerberoast crack), (2) Forge ST with target SPN, victim username, service hash as encryption key, (3) Inject ticket (Rubeus ptt /ticket:ticket.kirbi), (4) Access target service as victim (no KDC contact). Advantages: Offline (no KDC), no network traffic to KDC, works for any user (including admins), long lifetime (configurable). Targets: CIFS (file share), HOST (RPC/WMI), HTTP (web), MSSQLSvc (SQL), LDAP (AD). Tools: Rubeus (golden /service:cifs/target /rc4:hash /user:victim /ptt), kekeo (tgs::golden /service:cifs/target /rc4:hash /user:victim), impacket-ticketer.py (-spn cifs/target -hash hash). Detection: Event ID 4769 (ST request) missing (offline), Event ID 4624 with forged ticket (Ticket Options anomalies), PAC validation failures (Event ID 4776 NTLM fallback), PAC signature verification (KDC validates PAC on AP-REQ). Mitigation: Rotate service account passwords regularly, AES encryption for service accounts (prevents RC4 forging), Protected Users (blocks RC4), monitor for anomalous Kerberos tickets, PAC validation.",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Rubeus Golden/Silver",
+          "url": "local://rubeus-silver",
+          "quote": "Rubeus supports Silver Ticket creation via the golden module with /service parameter, forging service tickets using the service account's NTLM hash without KDC contact.",
+          "locator": "rubeus-silver"
+        },
+        {
+          "source_name": "Kekeo Silver Ticket",
+          "url": "local://kekeo-silver",
+          "quote": "kekeo supports Silver Ticket forging via tgs::golden /service:SPN /rc4:hash /user:victim, creating service tickets offline using the service account hash.",
+          "locator": "kekeo-silver"
+        },
+        {
+          "source_name": "Impacket Ticketer",
+          "url": "local://impacket-ticketer",
+          "quote": "ticketer.py - Creates Kerberos tickets (Golden/Silver) offline. Supports -spn for Silver Tickets using service account hash for encryption.",
+          "locator": "impacket-ticketer"
+        },
+        {
+          "source_name": "Harmj0y Silver Ticket",
+          "url": "local://harmj0y-silver",
+          "quote": "Silver Tickets are forged service tickets encrypted with the service account's NTLM hash, allowing offline access to specific services without KDC interaction.",
+          "locator": "harmj0y-silver"
+        },
+        {
+          "source_name": "Microsoft Silver Ticket Detection",
+          "url": "local://ms-silver-detection",
+          "quote": "Monitor for Silver Ticket attacks by detecting anomalous Kerberos service tickets, PAC validation failures, and service accounts with RC4 encryption.",
+          "locator": "ms-silver-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "pass_the_hash.pth_golden_ticket_detailed",
+      "claim": "Golden Ticket forges TGT using KRBTGT hash enabling domain-wide persistence and unrestricted access",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Golden Ticket forges Kerberos TGT using KRBTGT account NTLM hash (domain signing key). Attack chain: (1) Obtain KRBTGT hash (DCSync requires Domain Admin/Enterprise Admin/Domain Controller access), (2) Forge TGT with arbitrary username, groups (including Domain Admins SID S-1-5-21-<domain>-512), lifetime (up to 10 years), (3) Inject ticket (Rubeus ptt /ticket:ticket.kirbi), (4) Request service tickets for any SPN (TGS-REQ with forged TGT), (5) Access any service as any user. Persistence: KRBTGT password rarely rotated, ticket valid until rotation. Detection: Event ID 4768 (TGT request) anomalies: unusual lifetime (>10h), missing PAC, PAC signature verification failure, KRBTGT password age. Tools: Rubeus (golden /krbtgt:hash /user:victim /groups:512 /ptt), kekeo (tgt::golden /krbtgt:hash /user:victim /groups:512), mimikatz (kerberos::golden /krbtgt:hash /user:victim /groups:512 /ptt). Mitigation: Rotate KRBTGT password twice (double reset), monitor KRBTGT password age, Protected Users (limits ticket lifetime), PAC validation, tiered admin (limit DA access).",
+      "disproof": "Credential Guard enabled, restricted admin mode, LAPS, NTLM blocked, Kerberos only",
+      "sources": [
+        {
+          "source_name": "Rubeus Golden Ticket",
+          "url": "local://rubeus-golden",
+          "quote": "Rubeus supports Golden Ticket creation via the golden module with /krbtgt parameter, forging TGTs using the KRBTGT account hash for domain-wide persistence.",
+          "locator": "rubeus-golden"
+        },
+        {
+          "source_name": "Kekeo Golden Ticket",
+          "url": "local://kekeo-golden",
+          "quote": "kekeo supports Golden Ticket forging via tgt::golden /krbtgt:hash /user:victim /groups:512, creating TGTs with arbitrary user and group membership.",
+          "locator": "kekeo-golden"
+        },
+        {
+          "source_name": "Mimikatz Golden Ticket",
+          "url": "local://mimikatz-golden",
+          "quote": "kerberos::golden - Creates a Golden Ticket (forged TGT) using the KRBTGT hash. Supports /user, /groups, /krbtgt, /ptt for injection.",
+          "locator": "mimikatz-golden"
+        },
+        {
+          "source_name": "Harmj0y Golden Ticket",
+          "url": "local://harmj0y-golden",
+          "quote": "Golden Tickets are forged TGTs using the KRBTGT hash, providing domain-wide persistence and the ability to request service tickets for any SPN as any user.",
+          "locator": "harmj0y-golden"
+        },
+        {
+          "source_name": "Microsoft KRBTGT Rotation",
+          "url": "local://ms-krbtgt-rotation",
+          "quote": "The KRBTGT account password should be rotated twice (double reset) to mitigate Golden Ticket attacks. This invalidates all existing Kerberos tickets forged with the old key.",
+          "locator": "ms-krbtgt-rotation"
+        }
+      ]
+    }
+  ]
+}

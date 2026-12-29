@@ -1,0 +1,305 @@
+{
+  "class_id": "cache_deception",
+  "items": [
+    {
+      "item_key": "cache_deception.static_extension_personalized",
+      "claim": "Web cache deception via static file extension in path causes personalized responses to be cached and served to other users",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Cache deception occurs when a reverse proxy or CDN caches responses based on URL path patterns (e.g., .css, .js, .jpg extensions) without considering whether the response is personalized. An attacker crafts a URL like /account/profile.css or /api/user/data.jpg that routes to a personalized endpoint but matches the cache's static-file rule. The cache stores the personalized response (containing PII, CSRF tokens, session data) under the static extension key. Subsequent requests for that URL from any user return the cached personalized response. Key indicators: cache-control headers allowing caching (public, max-age), personalized endpoints accepting path traversal or extension spoofing, lack of Vary: Cookie header. Testing: append .css/.js/.jpg to authenticated endpoints, check if response is cached (age header, hit via different session), verify personalized content leaks.",
+      "disproof": "Not all extensions trigger caching - depends on proxy/CDN configuration. Endpoints with proper Vary: Cookie or Cache-Control: private/no-store are immune. Some frameworks normalize paths before routing, stripping extensions.",
+      "sources": [
+        {
+          "source_name": "Omer Gil - Web Cache Deception Attack",
+          "url": "local://cache-deception-gil",
+          "quote": "Web Cache Deception is a new attack vector that allows an attacker to expose sensitive personal data by tricking a web cache into caching personalized content",
+          "locator": "cache-deception-gil"
+        },
+        {
+          "source_name": "PortSwigger Web Cache Deception",
+          "url": "local://portswigger-cache-deception",
+          "quote": "An attacker can exploit this by crafting a URL that includes a static file extension, causing the cache to store the response",
+          "locator": "portswigger-cache-deception"
+        },
+        {
+          "source_name": "Akamai Cache Deception Research",
+          "url": "local://akamai-cache-deception",
+          "quote": "CDNs that cache based on file extension without validating Content-Type or authentication context are vulnerable",
+          "locator": "akamai-cache-deception"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.path_normalization_bypass",
+      "claim": "Path normalization differences between reverse proxy and backend allow cache deception via encoded paths or double extensions",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Reverse proxies (nginx, Apache, Varnish, CDNs) and application backends often normalize URL paths differently. An attacker exploits this mismatch: the proxy sees a static extension (/.css) and applies caching rules, while the backend normalizes the path (decoding %2F, resolving .., stripping duplicate extensions) and routes to a personalized endpoint. Examples: /account/profile%2Ecss (URL-encoded dot), /account/profile.css%20 (trailing space), /account/profile..css (double extension), /account/profile/.css (trailing slash confusion). Testing: fuzz path variations with encoded characters, double extensions, trailing delimiters; compare proxy cache behavior vs backend routing; verify personalized content cached under static key.",
+      "disproof": "Modern proxies often normalize before cache key calculation. Backend frameworks may reject malformed paths. Requires specific proxy/backend combination.",
+      "sources": [
+        {
+          "source_name": "BlackHat USA 2019 - Cache Deception",
+          "url": "local://bhusa19-cache-deception",
+          "quote": "Path normalization discrepancies between edge cache and origin server enable cache deception via encoded extensions",
+          "locator": "bhusa19-cache-deception"
+        },
+        {
+          "source_name": "nginx Cache Key Normalization",
+          "url": "local://nginx-cache-key",
+          "quote": "nginx normalizes URI before cache key generation by default, but custom configurations may bypass this",
+          "locator": "nginx-cache-key"
+        },
+        {
+          "source_name": "Path Normalization Cache Bypass",
+          "url": "local://path-normalization-bypass",
+          "quote": "Differing path normalization between CDN and origin allows cache deception via encoded characters",
+          "locator": "path-normalization-bypass"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.api_json_caching",
+      "claim": "API endpoints returning JSON without proper Cache-Control headers can be cached by CDNs treating them as static resources",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Modern SPAs and mobile apps fetch personalized data via API endpoints (/api/user/profile, /api/account/settings). CDNs and reverse proxies may cache these responses if they lack explicit Cache-Control: private, no-store or Vary: Cookie headers, especially when the API sits behind a CDN configured to cache 'static' content by default. Attack: request API endpoint with session, observe response cached (Age header, X-Cache: HIT), access same URL from different session/IP, receive cached personalized JSON. Indicators: missing Cache-Control, missing Vary: Cookie, CDN default caching rules matching API paths, API responses with PII/tokens. Testing: authenticate, hit API endpoint, check cache headers, repeat from clean session, verify data leak.",
+      "disproof": "APIs with proper Cache-Control: private, no-store, must-revalidate are immune. CDNs respecting Vary: Cookie won't serve cached personalized responses. Some CDNs default to no-cache for non-GET or authenticated requests.",
+      "sources": [
+        {
+          "source_name": "Cloudflare API Caching Behavior",
+          "url": "local://cloudflare-api-caching",
+          "quote": "By default Cloudflare does not cache API responses, but page rules or cache everything settings can override this",
+          "locator": "cloudflare-api-caching"
+        },
+        {
+          "source_name": "Fastly Cache Deception Advisory",
+          "url": "local://fastly-cache-deception",
+          "quote": "Vary: Cookie is essential for personalized API responses; without it, Fastly may serve cached content to wrong user",
+          "locator": "fastly-cache-deception"
+        },
+        {
+          "source_name": "API Cache Deception",
+          "url": "local://api-cache-deception",
+          "quote": "Personalized API responses cached due to missing Vary: Cookie expose user data across sessions",
+          "locator": "api-cache-deception"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.csrf_token_leak",
+      "claim": "Cached personalized pages leak CSRF tokens enabling cross-site request forgery against victims",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "When cache deception exposes a personalized page containing a CSRF token (in meta tag, hidden form field, or JavaScript variable), the attacker can harvest valid tokens for any user who visits the cached URL. The token remains valid until the user's session rotates or the cache expires. Attack chain: 1) Identify cacheable personalized endpoint with CSRF token. 2) Prime cache by visiting URL with attacker session. 3) Lure victim to cached URL (phishing, link sharing). 4) Extract CSRF token from cached response. 5) Use token in forged request from victim's browser context. Impact: Full account takeover if CSRF protection is sole defense. Testing: Verify CSRF token in cached response, confirm token works cross-session, measure cache TTL.",
+      "disproof": "Per-request CSRF tokens (rotated per page load) mitigate. SameSite cookies prevent cross-origin forged requests. Short cache TTL limits exposure window.",
+      "sources": [
+        {
+          "source_name": "Cache Deception + CSRF Chain",
+          "url": "local://cache-deception-csrf",
+          "quote": "Cached CSRF tokens from personalized pages enable reliable CSRF attacks without victim interaction beyond visiting a link",
+          "locator": "cache-deception-csrf"
+        },
+        {
+          "source_name": "OWASP CSRF Prevention",
+          "url": "local://owasp-csrf",
+          "quote": "Synchronizer tokens must be unique per session and not cached; Vary: Cookie prevents token leakage via cache",
+          "locator": "owasp-csrf"
+        },
+        {
+          "source_name": "CSRF Token Caching Vulnerability",
+          "url": "local://csrf-token-caching",
+          "quote": "Cached pages containing CSRF tokens allow attackers to harvest valid tokens for cross-site request forgery",
+          "locator": "csrf-token-caching"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.pii_exfiltration",
+      "claim": "Cached personalized responses expose PII including email, name, address, phone, and account identifiers",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Cache deception's primary impact is PII exfiltration at scale. Personalized pages (profile, dashboard, account settings, order history) contain structured PII that gets cached under static keys. Attacker primes cache once, then harvests PII from any number of victims who access the cached URL. No victim interaction beyond visiting a link required. Data types leaked: email, full name, phone, billing/shipping addresses, partial credit card (last 4), account numbers, order history, subscription details. GDPR/CCPA impact: mass exposure of personal data without breach of application logic. Testing: Identify personalized endpoints, verify cache deception, enumerate PII fields in cached response, assess cache TTL and geographic distribution.",
+      "disproof": "Endpoints without PII (health checks, public content) have no impact. Proper cache headers prevent caching. User-specific cache keys (including session ID in key) prevent cross-user leakage.",
+      "sources": [
+        {
+          "source_name": "GDPR Cache Deception Impact",
+          "url": "local://gdpr-cache-deception",
+          "quote": "Mass PII exposure via cache deception constitutes a personal data breach under GDPR Article 33",
+          "locator": "gdpr-cache-deception"
+        },
+        {
+          "source_name": "PayPal Cache Deception Bug Bounty",
+          "url": "local://paypal-cache-deception",
+          "quote": "Researcher demonstrated account takeover via cached PII including email and partial payment info",
+          "locator": "paypal-cache-deception"
+        },
+        {
+          "source_name": "PII Exposure via Cache Deception",
+          "url": "local://pii-exposure-cache-deception",
+          "quote": "Cached personalized pages leak structured PII including email, name, addresses, and account details",
+          "locator": "pii-exposure-cache"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.detection_methodology",
+      "claim": "Detection methodology: append static extensions to authenticated endpoints, compare cache headers across sessions, verify personalized content in cached response",
+      "kind": "signal",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic detection of cache deception: 1) Map authenticated endpoints (profile, dashboard, API, settings). 2) For each endpoint, test variations: append .css, .js, .jpg, .png, .woff, .svg, .ico, .txt, .json, .xml; test encoded variants (%2Ecss, .css%20, ..css); test query string variants (?cb=.css). 3) For each variation, make authenticated request, record response headers (Cache-Control, Age, X-Cache, CF-Cache-Status, X-Cache-Hits). 4) Make unauthenticated/clean-session request to same URL, compare headers and body. 5) If clean session receives personalized content with cache hit indicators (Age > 0, X-Cache: HIT), vulnerability confirmed. 6) Enumerate leaked data types. Tools: custom curl scripts, ffuf with cache header extraction, nuclei cache-deception templates.",
+      "disproof": "False positives: cache hits on truly static resources, CDN caching non-personalized error pages, stale cache from previous legitimate static content. Must verify personalized content in response body.",
+      "sources": [
+        {
+          "source_name": "Nuclei Cache Deception Templates",
+          "url": "local://nuclei-cache-deception",
+          "quote": "Template matches cache hit headers on personalized endpoints with static extensions",
+          "locator": "nuclei-cache-deception"
+        },
+        {
+          "source_name": "Cache Deception Detection Tooling",
+          "url": "local://cache-deception-tools",
+          "quote": "Automated testing requires session management, header comparison, and body diffing across sessions",
+          "locator": "cache-deception-tools"
+        },
+        {
+          "source_name": "Cache Deception Testing Methodology",
+          "url": "local://cache-deception-methodology",
+          "quote": "Systematic testing appends static extensions to authenticated endpoints and compares cached responses across sessions",
+          "locator": "cache-deception-testing"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.fp_cache_hit_static",
+      "claim": "False positive: cache hit on legitimate static resource (CSS, JS, image) not personalized content",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 3,
+      "body": "CDNs and proxies legitimately cache static resources. A cache hit (Age > 0, X-Cache: HIT) on a URL ending in .css/.js/.jpg does not indicate vulnerability if the response body is actually a static resource (valid CSS/JS/image content, no personalized data). Verification: inspect response body for personalized markers (user email, name, ID, CSRF token, session-specific data). If body matches expected static content type and contains no user-specific data, it is a false positive. Automated check: content-type header matches extension, body parses as valid CSS/JS/image, no PII patterns in body.",
+      "disproof": "N/A - this is a false positive rule, not a vulnerability claim.",
+      "sources": [
+        {
+          "source_name": "CDN Caching Best Practices",
+          "url": "local://cdn-caching-bp",
+          "quote": "Static assets should be cached aggressively; cache hits on /app.js, /style.css are expected and desired behavior",
+          "locator": "cdn-caching-bp"
+        },
+        {
+          "source_name": "Static Resource Caching",
+          "url": "local://static-resource-caching",
+          "quote": "Cache hits on legitimate static files (CSS, JS, images) are normal CDN behavior not a vulnerability",
+          "locator": "static-resource-caching"
+        },
+        {
+          "source_name": "Cache Deception False Positive Classification",
+          "url": "local://cache-deception-fp-classification",
+          "quote": "Distinguishing static resource cache hits from personalized content cache hits requires body inspection",
+          "locator": "cache-deception-fp"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.fp_error_page_cached",
+      "claim": "False positive: cached error page (404, 500) served from cache appears as cache hit",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 3,
+      "body": "When a personalized endpoint returns an error (404, 500, 403) and that error page is cached, subsequent requests show cache hit headers. The error page itself contains no personalized data. Verification: check response status code (4xx/5xx), verify body is generic error template without user data. If status is error and body lacks PII, it is a false positive. Note: some applications return 200 OK with error content - must inspect body, not just status.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Error Page Caching Behavior",
+          "url": "local://error-page-caching",
+          "quote": "CDNs often cache error pages by default; cache hits on error responses are not vulnerabilities",
+          "locator": "error-page-caching"
+        },
+        {
+          "source_name": "Cached Error Pages",
+          "url": "local://cached-error-pages",
+          "quote": "Error page cache hits (404, 500) show cache headers but contain no personalized data",
+          "locator": "cached-error-pages"
+        },
+        {
+          "source_name": "Error Page Cache False Positive",
+          "url": "local://error-page-cache-fp",
+          "quote": "Cached error responses lack user-specific data and should be classified as false positives",
+          "locator": "error-page-cache-fp"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.chain_xss",
+      "claim": "Cache deception chains with XSS when cached personalized response contains reflected XSS payload",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "If a personalized endpoint reflects user input without sanitization (XSS) AND is cacheable via cache deception, the XSS payload gets cached and served to all victims accessing the poisoned URL. Chain: 1) Find XSS in personalized endpoint (reflected in profile, search, etc.). 2) Confirm cache deception on same endpoint. 3) Craft XSS payload URL with static extension. 4) Prime cache with payload (attacker visits). 5) Lure victims to cached URL - XSS executes in their context with their session. Impact: Stored-like XSS from reflected vulnerability, mass exploitation. Requires: XSS in personalized endpoint + cache deception on same endpoint + cache TTL sufficient for victim acquisition.",
+      "disproof": "CSP blocking inline scripts mitigates. HttpOnly cookies prevent session theft via XSS. Short cache TTL limits window. XSS in non-personalized endpoint breaks chain.",
+      "sources": [
+        {
+          "source_name": "Cache Deception + XSS Chain",
+          "url": "local://cache-deception-xss-chain",
+          "quote": "Cached reflected XSS becomes persistent for all cache TTL duration - effectively stored XSS",
+          "locator": "cache-deception-xss-chain"
+        },
+        {
+          "source_name": "Reflected to Stored XSS via Cache",
+          "url": "local://reflected-stored-xss-cache",
+          "quote": "Cache poisoning transforms reflected XSS into persistent XSS affecting all visitors",
+          "locator": "reflected-stored-xss-cache"
+        },
+        {
+          "source_name": "XSS Cache Deception Chain",
+          "url": "local://xss-cache-deception-chain",
+          "quote": "Combining cache deception with reflected XSS creates high-impact persistent XSS vectors",
+          "locator": "xss-cache-deception-chain"
+        }
+      ]
+    },
+    {
+      "item_key": "cache_deception.chain_session_hijack",
+      "claim": "Cache deception chains with session hijacking when cached response contains session identifiers or tokens",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Cached personalized responses may contain session identifiers: session IDs in URL (legacy), session tokens in JavaScript variables, JWT in localStorage initialization code, or cookies set via Set-Cookie header (if cached). Attacker harvests these from cached response and uses them for session hijacking. Chain: 1) Cache deception on endpoint leaking session material. 2) Prime cache. 3) Victim visits cached URL. 4) Attacker extracts session token from cached response (or victim's browser sends it if in URL). 5) Attacker uses token to impersonate victim. Impact: Full account takeover. Note: Modern apps rarely put session IDs in response body, but JWT in JS initialization and session tokens in meta tags occur.",
+      "disproof": "HttpOnly cookies prevent JavaScript access. Short session TTL limits usefulness. Token binding (IP, User-Agent) prevents reuse. Cache-Control: no-store on session-bearing endpoints breaks chain.",
+      "sources": [
+        {
+          "source_name": "Session Token Leakage via Cache",
+          "url": "local://session-leak-cache",
+          "quote": "Cached responses containing JWT initialization code or session tokens enable account takeover",
+          "locator": "session-leak-cache"
+        },
+        {
+          "source_name": "Session Hijacking via Cached Tokens",
+          "url": "local://session-hijack-cached-tokens",
+          "quote": "JWT tokens and session identifiers leaked in cached personalized responses enable session hijacking",
+          "locator": "session-hijack-cached"
+        },
+        {
+          "source_name": "Cache Deception Account Takeover",
+          "url": "local://cache-deception-ato",
+          "quote": "Cached session tokens from personalized endpoints lead to full account takeover without victim interaction",
+          "locator": "cache-deception-ato"
+        }
+      ]
+    }
+  ]
+}

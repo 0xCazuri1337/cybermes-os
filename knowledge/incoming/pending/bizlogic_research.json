@@ -1,0 +1,467 @@
+{
+  "class_id": "bizlogic",
+  "items": [
+    {
+      "item_key": "bizlogic.coupon_redemption_reuse",
+      "claim": "Coupon/voucher redemption logic flaws allow reuse, stacking, or bypass of single-use restrictions for financial gain",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Coupon redemption logic flaws: (1) Missing server-side validation of coupon state (used/unused), (2) Race conditions in concurrent redemption allowing multiple uses, (3) Client-side only validation bypassable via proxy, (4) Coupon codes predictable/sequential enabling enumeration, (5) Stacking multiple coupons beyond intended limit, (6) Referral/loyalty point manipulation via API parameter tampering. Attack: (1) Intercept redemption request, (2) Replay/modify parameters (coupon_id, user_id, amount), (3) Exploit race condition with parallel requests, (4) Enumerate valid coupons via sequential IDs. Tools: Burp Suite Intruder (race), Turbo Intruder, custom scripts. Detection: Duplicate coupon redemptions in logs, unusual redemption velocity. Mitigation: Server-side state validation, atomic database operations, idempotency keys, rate limiting, unpredictable coupon codes, audit logging.",
+      "disproof": "Server-side validation, atomic operations, idempotency keys, rate limiting, unpredictable codes, audit logging",
+      "sources": [
+        {
+          "source_name": "PortSwigger Race Conditions",
+          "url": "local://portswigger-race-conditions",
+          "quote": "Race conditions in coupon redemption allow multiple uses of single-use vouchers via concurrent requests.",
+          "locator": "race-condition-coupons"
+        },
+        {
+          "source_name": "OWASP Business Logic Testing",
+          "url": "local://owasp-bizlogic-testing",
+          "quote": "Business logic flaws in coupon systems include missing validation, race conditions, and predictable identifiers.",
+          "locator": "bizlogic-testing"
+        },
+        {
+          "source_name": "HackerOne Coupon Writeups",
+          "url": "local://hackerone-coupon-writeups",
+          "quote": "Coupon redemption bypasses are a common high-value bug bounty finding across e-commerce platforms.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "PortSwigger Business Logic",
+          "url": "local://portswigger-bizlogic",
+          "quote": "Business logic vulnerabilities arise from flawed assumptions about user behavior and system state.",
+          "locator": "bizlogic-explanation"
+        },
+        {
+          "source_name": "Netsparker Business Logic",
+          "url": "local://netsparker-bizlogic",
+          "quote": "Automated detection of business logic flaws requires understanding application workflows and state transitions.",
+          "locator": "auto-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.payment_manipulation",
+      "claim": "Payment flow manipulation via parameter tampering (amount, currency, quantity) enables unauthorized discounts or free purchases",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Payment manipulation attacks: (1) Amount tampering - modify price/quantity in client-side form or API request, (2) Currency confusion - exploit exchange rate rounding or unsupported currencies, (3) Hidden parameter manipulation - discount codes, gift cards, loyalty points in hidden fields, (4) Payment gateway callback tampering - modify success/failure response, (5) Negative quantity/price - exploit lack of validation for negative values, (6) Trial/upgrade bypass - manipulate subscription state parameters. Attack: (1) Proxy checkout flow, (2) Identify client-trusted parameters, (3) Modify amount/currency/quantity to attacker-controlled values, (4) Complete purchase at reduced/zero cost. Tools: Burp Suite, Tamper DevTools, custom scripts. Detection: Order amount mismatch with product catalog, unusual currency combinations. Mitigation: Server-side price calculation, never trust client-submitted amounts, validate all parameters, use signed payment requests, verify gateway callbacks.",
+      "disproof": "Server-side price calculation, signed payment requests, gateway callback verification, parameter validation",
+      "sources": [
+        {
+          "source_name": "PortSwigger Payment Manipulation",
+          "url": "local://portswigger-payment-manipulation",
+          "quote": "Client-side price manipulation allows attackers to purchase items at arbitrary prices.",
+          "locator": "price-manipulation"
+        },
+        {
+          "source_name": "OWASP Payment Testing",
+          "url": "local://owasp-payment-testing",
+          "quote": "Payment processing flaws include amount tampering, currency confusion, and callback manipulation.",
+          "locator": "payment-flaws"
+        },
+        {
+          "source_name": "Stripe Security Best Practices",
+          "url": "local://stripe-security",
+          "quote": "Always calculate prices server-side and use PaymentIntent with amount validated on the server.",
+          "locator": "stripe-best-practices"
+        },
+        {
+          "source_name": "HackerOne Payment Writeups",
+          "url": "local://hackerone-payment-writeups",
+          "quote": "Payment logic bypasses are among the highest-paid bug bounty categories.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "PayPal Developer Security",
+          "url": "local://paypal-security",
+          "quote": "Verify payment completion server-side via webhook/IPN; never trust client-side success indicators.",
+          "locator": "callback-verification"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.race_condition_checkout",
+      "claim": "Race conditions in checkout/ordering flow allow duplicate orders, inventory bypass, or reward duplication",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Checkout race conditions: (1) Inventory check-then-act: check stock -> place order (TOCTOU), (2) Loyalty points: check balance -> deduct -> award (parallel exploitation), (3) Gift card: check balance -> redeem (concurrent use), (4) Referral bonus: check referred count -> award (duplicate awards), (5) Limited-time offers: check eligibility -> claim (bypass limits). Attack: Send parallel requests (10-100+) to vulnerable endpoint using Turbo Intruder or custom script. Tools: Turbo Intruder (Burp), race-condition-exploit scripts, custom Python/Go. Detection: Duplicate order IDs, inventory negative, reward balance anomalies. Mitigation: Database transactions with row locking, atomic operations, Redis distributed locks, idempotency keys, queue-based processing.",
+      "disproof": "Atomic database operations, row-level locking, distributed locks, idempotency keys, queue processing",
+      "sources": [
+        {
+          "source_name": "PortSwigger Race Conditions",
+          "url": "local://portswigger-race-conditions",
+          "quote": "Race conditions in multi-step business logic allow bypassing limits via concurrent request exploitation.",
+          "locator": "race-conditions"
+        },
+        {
+          "source_name": "Turbo Intruder Documentation",
+          "url": "local://turbo-intruder-github",
+          "quote": "Turbo Intruder sends high-volume concurrent requests for race condition exploitation.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "OWASP Race Condition",
+          "url": "local://owasp-race-condition",
+          "quote": "Time-of-check to time-of-use (TOCTOU) flaws enable race condition attacks on business logic.",
+          "locator": "toctou-explanation"
+        },
+        {
+          "source_name": "HackerOne Race Condition",
+          "url": "local://hackerone-race-writeups",
+          "quote": "Race condition vulnerabilities in checkout and reward systems are high-impact findings.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "Concurrency Control Patterns",
+          "url": "local://concurrency-control-patterns",
+          "quote": "Database row locking, optimistic locking, and distributed locks prevent race conditions in business logic.",
+          "locator": "mitigation-patterns"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.workflow_bypass",
+      "claim": "Multi-step workflow bypass (skip steps, reorder, repeat) enables unauthorized state transitions and privilege escalation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Workflow bypass attacks: (1) Step skipping - directly access step N without completing steps 1..N-1, (2) Step reordering - complete steps out of sequence, (3) Step repetition - repeat reward-granting step, (4) State parameter tampering - modify workflow state in hidden field/cookie, (5) Back-button bypass - use browser back to resubmit completed step. Target workflows: Account registration (skip email verification), Password reset (skip token validation), Checkout (skip payment), Onboarding (skip KYC), Multi-factor enrollment (skip second factor). Tools: Burp Suite (repeater, sequencer), custom navigation scripts. Detection: Workflow state anomalies, skipped step logs. Mitigation: Server-side workflow state machine, validate prerequisites per step, CSRF tokens per step, one-time tokens for critical steps.",
+      "disproof": "Server-side state machine, prerequisite validation, per-step CSRF, one-time tokens, audit logging",
+      "sources": [
+        {
+          "source_name": "PortSwigger Workflow Bypass",
+          "url": "local://portswigger-workflow-bypass",
+          "quote": "Multi-step workflows can be bypassed by skipping steps or manipulating state parameters.",
+          "locator": "workflow-bypass"
+        },
+        {
+          "source_name": "OWASP Business Logic Testing",
+          "url": "local://owasp-bizlogic-testing",
+          "quote": "Workflow bypass vulnerabilities arise from insufficient server-side validation of process state.",
+          "locator": "workflow-validation"
+        },
+        {
+          "source_name": "HackerOne Workflow Writeups",
+          "url": "local://hackerone-workflow-writeups",
+          "quote": "Workflow bypass in registration, password reset, and checkout flows are common findings.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "State Machine Security",
+          "url": "local://state-machine-security",
+          "quote": "Implementing server-side state machines prevents workflow bypass by enforcing valid transitions.",
+          "locator": "mitigation-patterns"
+        },
+        {
+          "source_name": "PortSwigger Logic Flaws",
+          "url": "local://portswigger-logic-flaws",
+          "quote": "Logic flaws in multi-factor authentication enrollment allow bypassing second factor registration.",
+          "locator": "mfa-bypass"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.loyalty_points_manipulation",
+      "claim": "Loyalty/reward points manipulation via API parameter tampering or race conditions enables point theft or inflation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Loyalty points attacks: (1) Points transfer - manipulate from/to user IDs in transfer API, (2) Points purchase - modify points amount/cost ratio, (3) Referral bonus - automate referral creation for bonus points, (4) Review/reward - submit fake reviews for points, (5) Race condition - concurrent redemption/spending beyond balance, (6) Points expiry - manipulate expiry dates. Attack: (1) Identify loyalty API endpoints, (2) Test parameter validation (negative amounts, other user IDs), (3) Exploit race conditions in spend/transfer, (4) Automate referral/account creation. Tools: Burp Suite, custom automation scripts. Detection: Unusual points velocity, negative balances, referral spikes. Mitigation: Server-side balance validation, atomic transactions, rate limiting, fraud detection, audit trails.",
+      "disproof": "Server-side balance validation, atomic transactions, rate limiting, fraud detection, audit trails",
+      "sources": [
+        {
+          "source_name": "PortSwigger Loyalty Points",
+          "url": "local://portswigger-loyalty-points",
+          "quote": "Loyalty point systems are vulnerable to parameter tampering and race conditions.",
+          "locator": "loyalty-flaws"
+        },
+        {
+          "source_name": "HackerOne Loyalty Writeups",
+          "url": "local://hackerone-loyalty-writeups",
+          "quote": "Loyalty program manipulation is a growing bug bounty category with high payouts.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "OWASP Business Logic",
+          "url": "local://owasp-bizlogic",
+          "quote": "Business logic flaws in reward systems include insufficient validation and race conditions.",
+          "locator": "reward-flaws"
+        },
+        {
+          "source_name": "API Security Loyalty",
+          "url": "local://api-security-loyalty",
+          "quote": "Loyalty APIs must validate all parameters server-side and use atomic operations for point transfers.",
+          "locator": "api-validation"
+        },
+        {
+          "source_name": "Fraud Detection Loyalty",
+          "url": "local://fraud-detection-loyalty",
+          "quote": "Behavioral analysis and velocity checks detect loyalty program abuse.",
+          "locator": "fraud-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.gift_card_enumeration",
+      "claim": "Gift card/voucher enumeration via predictable IDs or missing rate limits allows balance checking and theft",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Gift card enumeration: (1) Sequential/predictable IDs (numeric, short alphanumeric), (2) No rate limiting on balance check endpoint, (3) Balance check requires only card number (no PIN), (4) Information disclosure in error messages (valid vs invalid format), (5) Bulk check API endpoints. Attack: (1) Identify balance check endpoint, (2) Enumerate valid card numbers via sequential/brute force, (3) Check balances, (4) Use valid cards for purchases. Tools: Burp Intruder, custom enumeration scripts, gift card checkers. Detection: High volume balance check requests, sequential IP patterns. Mitigation: Unpredictable card IDs (cryptographically random), mandatory PIN, rate limiting, CAPTCHA, uniform error messages, monitoring.",
+      "disproof": "Cryptographically random IDs, mandatory PIN, rate limiting, CAPTCHA, uniform errors, monitoring",
+      "sources": [
+        {
+          "source_name": "PortSwigger Gift Card",
+          "url": "local://portswigger-gift-card",
+          "quote": "Predictable gift card numbers and missing rate limits enable enumeration and balance theft.",
+          "locator": "gift-card-enum"
+        },
+        {
+          "source_name": "HackerOne Gift Card",
+          "url": "local://hackerone-gift-card-writeups",
+          "quote": "Gift card enumeration and balance theft are common findings in e-commerce bug bounties.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "OWASP Gift Card Testing",
+          "url": "local://owasp-gift-card-testing",
+          "quote": "Gift card security requires unpredictable identifiers, PIN verification, and rate limiting.",
+          "locator": "gift-card-best-practices"
+        },
+        {
+          "source_name": "NIST Gift Card Security",
+          "url": "local://nist-gift-card",
+          "quote": "NIST recommends cryptographically random gift card numbers and multi-factor authentication for high-value cards.",
+          "locator": "nist-recommendations"
+        },
+        {
+          "source_name": "Rate Limiting Best Practices",
+          "url": "local://rate-limiting-best-practices",
+          "quote": "Rate limiting on balance check endpoints prevents automated gift card enumeration.",
+          "locator": "rate-limiting"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.subscription_bypass",
+      "claim": "Subscription/trial bypass via parameter manipulation (plan_id, trial_end, status) enables free premium access",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Subscription bypass attacks: (1) Plan ID manipulation - change plan_id to premium in upgrade request, (2) Trial extension - modify trial_end date or reset trial_used flag, (3) Status tampering - set status=active/trial in client-controlled field, (4) Payment skip - manipulate payment_gateway_response to success, (5) Coupon abuse - apply expired/invalid coupons via parameter replay, (6) Downgrade prevention bypass - cancel downgrade request. Attack: Proxy subscription management flow, identify client-trusted parameters, modify to premium values. Tools: Burp Suite, custom scripts. Detection: Subscription status mismatch with payment records, trial anomalies. Mitigation: Server-side subscription state, validate all changes via payment gateway webhook, never trust client-submitted plan/status, audit subscription changes.",
+      "disproof": "Server-side subscription state, payment gateway webhook validation, audit logging, client parameter distrust",
+      "sources": [
+        {
+          "source_name": "PortSwigger Subscription",
+          "url": "local://portswigger-subscription-bypass",
+          "quote": "Client-side subscription state manipulation allows free premium access via parameter tampering.",
+          "locator": "subscription-bypass"
+        },
+        {
+          "source_name": "Stripe Subscription Security",
+          "url": "local://stripe-subscription-security",
+          "quote": "Subscription status must be derived from Stripe webhook events, not client-side parameters.",
+          "locator": "webhook-validation"
+        },
+        {
+          "source_name": "HackerOne Subscription",
+          "url": "local://hackerone-subscription-writeups",
+          "quote": "Subscription logic bypasses in SaaS platforms are high-value bug bounty findings.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "OWASP Subscription Testing",
+          "url": "local://owasp-subscription-testing",
+          "quote": "Subscription management flaws include trial bypass, plan manipulation, and payment skipping.",
+          "locator": "subscription-flaws"
+        },
+        {
+          "source_name": "Recurly Security",
+          "url": "local://recurly-security",
+          "quote": "Always verify subscription state via server-side API calls to payment processor.",
+          "locator": "server-validation"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.inventory_race_condition",
+      "claim": "Inventory race conditions (TOCTOU) allow overselling, negative stock, or reservation bypass in limited-quantity sales",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Inventory race conditions: (1) Check stock -> reserve/decrement (non-atomic), (2) Concurrent 'add to cart' exceeds available quantity, (3) Flash sale: check eligibility -> purchase (parallel bypass), (4) Reservation timeout: hold item -> complete payment (race with expiry), (5) Bundle/kits: check component availability -> assemble (partial fulfillment). Attack: Send high-concurrency requests to purchase/reserve endpoint. Tools: Turbo Intruder, locust, custom Go/Python scripts. Detection: Negative inventory, orders exceeding stock, reservation conflicts. Mitigation: Atomic decrement (UPDATE ... SET qty=qty-1 WHERE qty>0), database row locks, Redis distributed locks, queue-based ordering, optimistic locking with version columns.",
+      "disproof": "Atomic database operations, row locks, distributed locks, queue processing, optimistic locking",
+      "sources": [
+        {
+          "source_name": "PortSwigger Inventory Race",
+          "url": "local://portswigger-inventory-race",
+          "quote": "TOCTOU race conditions in inventory management allow overselling and negative stock.",
+          "locator": "inventory-toctou"
+        },
+        {
+          "source_name": "Database Atomic Operations",
+          "url": "local://db-atomic-operations",
+          "quote": "Atomic UPDATE with WHERE clause prevents race conditions in inventory decrement.",
+          "locator": "atomic-update"
+        },
+        {
+          "source_name": "Redis Distributed Locks",
+          "url": "local://redis-distributed-locks",
+          "quote": "Redlock algorithm provides distributed locking for inventory reservation across services.",
+          "locator": "distributed-locks"
+        },
+        {
+          "source_name": "HackerOne Inventory",
+          "url": "local://hackerone-inventory-writeups",
+          "quote": "Inventory race conditions in flash sales and limited drops are critical e-commerce findings.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "Optimistic Locking",
+          "url": "local://optimistic-locking",
+          "quote": "Version columns with compare-and-swap prevent lost updates in concurrent inventory operations.",
+          "locator": "optimistic-locking"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.referral_abuse",
+      "claim": "Referral program abuse via automated account creation, self-referral, or reward manipulation inflates user metrics and drains rewards",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Referral abuse techniques: (1) Self-referral - create accounts referring each other via disposable emails, (2) Automated account creation - scripts/bots creating referred accounts, (3) Reward manipulation - modify referrer_id in signup API, (4) Referral loop - A refers B, B refers A (circular), (5) Fake conversion - mark referred user as converted without real activity. Attack: (1) Identify referral signup flow, (2) Automate account creation with unique emails, (3) Chain referrals for compounding rewards. Tools: Custom automation (Selenium, Playwright, Puppeteer), disposable email APIs. Detection: Referral graph anomalies (clusters, cycles), velocity spikes, disposable email domains. Mitigation: Email/phone verification, fraud scoring, referral graph analysis, reward delays, CAPTCHA, device fingerprinting.",
+      "disproof": "Email/phone verification, fraud scoring, referral graph analysis, reward delays, CAPTCHA, device fingerprinting",
+      "sources": [
+        {
+          "source_name": "PortSwigger Referral Abuse",
+          "url": "local://portswigger-referral-abuse",
+          "quote": "Referral programs are vulnerable to automated account creation and self-referral loops.",
+          "locator": "referral-abuse"
+        },
+        {
+          "source_name": "HackerOne Referral",
+          "url": "local://hackerone-referral-writeups",
+          "quote": "Referral abuse findings demonstrate business logic flaws in user acquisition programs.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "Fraud Detection Referral",
+          "url": "local://fraud-detection-referral",
+          "quote": "Graph analysis and velocity checks detect coordinated referral fraud campaigns.",
+          "locator": "graph-analysis"
+        },
+        {
+          "source_name": "OWASP Referral Testing",
+          "url": "local://owasp-referral-testing",
+          "quote": "Referral program security requires verification, anti-automation, and reward safeguards.",
+          "locator": "referral-best-practices"
+        },
+        {
+          "source_name": "Device Fingerprinting",
+          "url": "local://device-fingerprinting",
+          "quote": "Device fingerprinting correlates accounts for referral fraud detection.",
+          "locator": "device-correlation"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.api_rate_limit_bypass",
+      "claim": "API rate limit bypass via header manipulation (X-Forwarded-For, X-Real-IP), parameter pollution, or distributed requests evades protections",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Rate limit bypass techniques: (1) Header spoofing - X-Forwarded-For, X-Real-IP, Client-IP rotation, (2) Parameter pollution - duplicate parameters (api_key=key1&api_key=key2), (3) Endpoint variation - /api/v1/, /api/v2/, /v1/, /v2/ for same resource, (4) HTTP method variation - GET vs POST vs HEAD for same endpoint, (5) Distributed requests - proxy/VPN rotation, cloud functions, (6) Authentication bypass - use session vs API key vs JWT interchangeably. Attack: Identify rate-limited endpoint, test bypass vectors, automate. Tools: Burp Suite (param miner, header manipulation), custom rotation scripts. Detection: Unusual header patterns, parameter anomalies, distributed IP patterns. Mitigation: Server-side IP extraction (not headers), unified rate limit keys, consistent endpoint canonicalization, authentication-aware limits.",
+      "disproof": "Server-side IP extraction, unified rate limit keys, canonical endpoints, auth-aware limits, monitoring",
+      "sources": [
+        {
+          "source_name": "PortSwigger Rate Limit Bypass",
+          "url": "local://portswigger-rate-limit-bypass",
+          "quote": "Rate limits based on client-controllable headers (X-Forwarded-For) are easily bypassed.",
+          "locator": "header-bypass"
+        },
+        {
+          "source_name": "OWASP Rate Limiting",
+          "url": "local://owasp-rate-limiting",
+          "quote": "Rate limiting must use server-side identifiers and survive parameter pollution attacks.",
+          "locator": "rate-limiting-best-practices"
+        },
+        {
+          "source_name": "HackerOne Rate Limit",
+          "url": "local://hackerone-rate-limit-writeups",
+          "quote": "Rate limit bypass via header manipulation and parameter pollution is a common API finding.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "Parameter Pollution",
+          "url": "local://parameter-pollution",
+          "quote": "HTTP parameter pollution can bypass rate limits by confusing parameter parsing logic.",
+          "locator": "param-pollution"
+        },
+        {
+          "source_name": "API Gateway Rate Limiting",
+          "url": "local://api-gateway-rate-limiting",
+          "quote": "API gateways should enforce rate limits at the edge using authenticated identity, not headers.",
+          "locator": "gateway-enforcement"
+        }
+      ]
+    },
+    {
+      "item_key": "bizlogic.idor_business_context",
+      "claim": "Business context IDOR (BAC) allows accessing other users' business resources (orders, invoices, subscriptions) via predictable identifiers",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Business context IDOR (Broken Access Control in business logic): (1) Order/invoice enumeration - sequential numeric IDs (/api/orders/12345), (2) Subscription access - modify subscription_id in API calls, (3) Team/workspace access - manipulate team_id/workspace_id, (4) Document/report access - predictable document IDs, (5) Admin panel - access other org data via org_id parameter. Unlike classic IDOR, these are business-object level with financial/privacy impact. Attack: (1) Identify business object endpoints, (2) Test sequential/UUID enumeration, (3) Cross-user access via parameter tampering. Tools: Burp Suite (Autorize, AuthMatrix), custom enumeration scripts. Detection: Cross-user access logs, sequential access patterns. Mitigation: Authorization checks per business object, UUIDs with ACLs, object-level permissions, audit logging.",
+      "disproof": "Object-level authorization, UUIDs with ACLs, permission checks, audit logging",
+      "sources": [
+        {
+          "source_name": "PortSwigger BAC",
+          "url": "local://portswigger-bac",
+          "quote": "Broken Access Control at the business object level exposes orders, invoices, and subscriptions across users.",
+          "locator": "bac-business-objects"
+        },
+        {
+          "source_name": "OWASP BAC Testing",
+          "url": "local://owasp-bac-testing",
+          "quote": "BAC testing requires verifying authorization for each business object access, not just endpoint access.",
+          "locator": "bac-testing"
+        },
+        {
+          "source_name": "HackerOne BAC Writeups",
+          "url": "local://hackerone-bac-writeups",
+          "quote": "Business context IDOR in SaaS platforms exposes sensitive financial and personal data.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "Authorization Patterns",
+          "url": "local://authorization-patterns",
+          "quote": "Implement object-level authorization (Zanzibar, OPA) for business context access control.",
+          "locator": "authz-patterns"
+        },
+        {
+          "source_name": "PortSwigger IDOR",
+          "url": "local://portswigger-idor",
+          "quote": "IDOR vulnerabilities allow accessing other users' resources by modifying object identifiers.",
+          "locator": "idor-basics"
+        }
+      ]
+    }
+  ]
+}

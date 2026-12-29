@@ -1,0 +1,71 @@
+# Mission Contract Template — RECONNAISSANCE
+# Copy this file, fill in your program details, and run:
+# PYTHONPATH=. python -m orch.omh_cli run missions/your_mission.yaml
+
+mission_id: "recon-{{program_slug}}-{{timestamp}}"
+objective: "Full reconnaissance for {{program_name}} bug bounty program"
+
+# SCOPE — MANDATORY: Every mission must define scope
+# This is enforced at EVERY phase — no tool runs against out-of-scope targets
+scope:
+  # Root domains (wildcards allowed: *.example.com)
+  domains:
+    - "example.com"
+    - "*.example.com"
+
+  # Specific hosts to include (exact matches)
+  # hosts:
+  #   - "api.example.com"
+  #   - "staging.example.com"
+
+  # Explicit exclusions (even if they match domains above)
+  exclusions:
+    - "api.example.com/v2/admin"
+    # - "staging.example.com/internal"
+
+  # Program reference (for audit trail)
+  program_url: "https://bugcrowd.com/example"
+  # program_url: "https://hackerone.com/example"
+
+# PHASES — Each phase validates targets against scope before execution
+phases:
+  - name: "recon"
+    type: "reconnaissance"
+    config:
+      # Subdomain enumeration
+      subfinder_recursive: true
+
+      # HTTP probing
+      httpx_ports: "80,443,8080,8443,8000,8888,3000,4000,5000,8001,8081,8444"
+
+      # URL collection
+      url_collection_tool: "katana"  # or "gau"
+
+      # Nuclei scanning
+      nuclei_templates: "/mnt/e/bugbounty/_templates/"
+      nuclei_severity: "critical,high,medium"
+      nuclei_rate_limit: 150
+
+      # Local model triage (WKS knowledge base)
+      wks_triage: true
+      min_quality_score: 0.65
+
+  - name: "triage"
+    type: "analysis"
+    config:
+      # Map nuclei findings to WKS bug classes
+      wks_search: true
+      # Only use PROMOTED items (quality score >= 0.65)
+      min_quality_score: 0.65
+
+# ARTIFACTS — All output goes here (Windows path)
+artifacts_dir: "E:/bugbounty/{{program_slug}}/recon/"
+
+# CREDENTIALS — Reference only, never store in mission file
+credentials_ref: "E:/bugbounty/_shared/creds.txt"
+
+# SUCCESS CRITERIA — For automated validation
+success_criteria:
+  min_subdomains: 10
+  min_live_hosts: 5
+  max_critical_findings: 0  # Alert if exceeded

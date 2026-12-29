@@ -1,0 +1,215 @@
+{
+  "class_id": "service_enumeration",
+  "items": [
+    {
+      "item_key": "service_enumeration.banner_grabbing",
+      "claim": "Banner Grabbing: retrieve service version and configuration information from open ports via protocol-specific handshakes",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Banner grabbing collects identifying information from network services to fingerprint versions and configurations. Techniques: (1) HTTP: GET / HTTP/1.0 with Host header, analyze Server header, X-Powered-By, Via; (2) SSH: connect and read banner before key exchange (SSH-2.0-OpenSSH_8.9); (3) FTP: connect, read 220 banner with version (vsftpd 3.0.3); (4) SMTP: EHLO/HELO, read 220/250 banner (Postfix, Exim, Exchange); (5) POP3/IMAP: connect, read CAPABILITY banner; (6) MySQL: initial handshake packet reveals version; (7) PostgreSQL: startup message reveals version; (8) RDP: negotiate security protocol, read certificate; (9) SMB: negotiate dialect, read OS/version; (10) SNMP: GET request with community string. Tools: nmap -sV, netcat, telnet, banner-grab scripts, amap. Bypass: banner obfuscation (ServerTokens Prod, ServerSignature Off), custom banners, honeypots. Detection: monitor for rapid sequential connections to multiple ports, unusual User-Agent strings.",
+      "disproof": "Banner obfuscation (ServerTokens Prod, ServerSignature Off), custom banners, honeypots, connection rate limiting",
+      "sources": [
+        {
+          "source_name": "Nmap Service Detection",
+          "url": "local://nmap-service-detection",
+          "quote": "Nmap service version detection (-sV) interrogates open ports to determine service name and version.",
+          "locator": "nmap-sv"
+        },
+        {
+          "source_name": "OWASP Fingerprinting",
+          "url": "local://owasp-fingerprinting",
+          "quote": "Banner grabbing is a fundamental reconnaissance technique for identifying service versions and potential vulnerabilities.",
+          "locator": "owasp-fingerprint"
+        },
+        {
+          "source_name": "RFC 4251 SSH",
+          "url": "local://rfc4251-ssh",
+          "quote": "SSH protocol exchanges identification strings during connection establishment before key exchange.",
+          "locator": "ssh-banner"
+        },
+        {
+          "source_name": "HTTP Server Header",
+          "url": "local://http-server-header",
+          "quote": "The Server header field contains information about the software used by the origin server.",
+          "locator": "server-header"
+        },
+        {
+          "source_name": "SMB Fingerprinting",
+          "url": "local://smb-fingerprinting",
+          "quote": "SMB dialect negotiation reveals Windows version and configuration details.",
+          "locator": "smb-fingerprint"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.protocol_fingerprinting",
+      "claim": "Protocol Fingerprinting: identify service implementations by analyzing protocol behavior anomalies and response patterns",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Protocol fingerprinting goes beyond banners to identify services by behavioral characteristics. Techniques: (1) TCP/IP stack fingerprinting: nmap -O analyzes RST/FIN/ACK responses, window sizes, options ordering; (2) HTTP fingerprinting: request ordering, header case sensitivity, error page content, cookie handling; (3) TLS fingerprinting: JA3/JA3S client/server hello analysis (cipher suites, extensions, curves); (4) DNS fingerprinting: response format, recursion behavior, EDNS0 support, wildcard handling; (5) SMB fingerprinting: dialect negotiation, capability bits, transaction responses; (6) RDP fingerprinting: security protocol selection, channel setup, certificate properties. Tools: nmap -O, p0f, JA3, httprint, tlssled, dnsrecon. Bypass: traffic normalization, protocol compliance hardening, randomized responses. Detection: monitor for non-standard protocol sequences, repeated malformed requests.",
+      "disproof": "Traffic normalization, protocol compliance hardening, randomized responses, WAF/IPS with protocol validation",
+      "sources": [
+        {
+          "source_name": "Nmap OS Detection",
+          "url": "local://nmap-os-detection",
+          "quote": "Nmap OS detection (-O) uses TCP/IP stack fingerprinting to identify operating system and version.",
+          "locator": "nmap-os"
+        },
+        {
+          "source_name": "JA3 TLS Fingerprinting",
+          "url": "local://ja3-tls",
+          "quote": "JA3 creates SSL/TLS client fingerprints from Client Hello packet for identification and threat detection.",
+          "locator": "ja3"
+        },
+        {
+          "source_name": "p0f Passive Fingerprinting",
+          "url": "local://p0f-passive",
+          "quote": "p0f performs purely passive OS and application fingerprinting by analyzing SYN packets.",
+          "locator": "p0f"
+        },
+        {
+          "source_name": "HTTP Fingerprinting",
+          "url": "local://http-fingerprinting",
+          "quote": "httprint identifies web servers by analyzing differences in HTTP protocol implementation.",
+          "locator": "http-fingerprint"
+        },
+        {
+          "source_name": "DNS Fingerprinting",
+          "url": "local://dns-fingerprinting",
+          "quote": "DNS server fingerprinting analyzes response characteristics to identify implementation and version.",
+          "locator": "dns-fingerprint"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.auth_enumeration",
+      "claim": "Authentication Enumeration: identify authentication mechanisms, user accounts, and credential policies via service-specific protocols",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Authentication enumeration discovers auth mechanisms and valid accounts. Techniques: (1) SMB: null sessions (IPC$), enum4linux, rpcclient for user/group enumeration; (2) LDAP: anonymous bind, search for users/groups, password policy attributes (lockoutDuration, maxPwdAge); (3) Kerberos: AS-REQ roasting (GetNPUsers.py), kerberoasting (GetUserSPNs.py), AS-REP roasting; (4) SNMP: community string brute force, walk OID 1.3.6.1.4.1.77.1.2.25 for user accounts; (5) FTP: anonymous login, USER enumeration via response timing; (6) SSH: username enumeration via auth timing (CVE-2018-15473), keyboard-interactive prompts; (7) HTTP: login form analysis, password reset enumeration, API auth endpoints; (8) RDP: NLA vs standard auth, credential validation timing; (9) MSSQL: xp_logininfo, SUSER_SNAME enumeration; (10) Oracle: DEFAULT_PROFILE, DBA_USERS via SQL injection. Tools: enum4linux-ng, kerbrute, GetNPUsers.py, GetUserSPNs.py, snmpwalk, nmap scripts (smb-enum-users, ldap-search). Mitigation: disable null sessions, restrict LDAP anonymous bind, enable Kerberos pre-auth, strong SNMP community strings, disable user enumeration in SSH/Http.",
+      "disproof": "Disable null sessions, restrict LDAP anonymous bind, enable Kerberos pre-auth, strong SNMP community strings, disable user enumeration",
+      "sources": [
+        {
+          "source_name": "SMB Null Sessions",
+          "url": "local://smb-null-sessions",
+          "quote": "Null sessions allow anonymous access to IPC$ share for user and share enumeration on Windows.",
+          "locator": "smb-null"
+        },
+        {
+          "source_name": "Kerberoasting",
+          "url": "local://kerberoasting",
+          "quote": "Kerberoasting requests service tickets for SPNs and cracks them offline to recover service account passwords.",
+          "locator": "kerberoast"
+        },
+        {
+          "source_name": "AS-REP Roasting",
+          "url": "local://asrep-roasting",
+          "quote": "AS-REP roasting targets accounts without Kerberos pre-authentication to retrieve crackable hashes.",
+          "locator": "asrep"
+        },
+        {
+          "source_name": "LDAP Anonymous Bind",
+          "url": "local://ldap-anon-bind",
+          "quote": "Anonymous LDAP bind can reveal directory structure, users, groups, and password policies.",
+          "locator": "ldap-anon"
+        },
+        {
+          "source_name": "SSH User Enumeration",
+          "url": "local://ssh-user-enum",
+          "quote": "CVE-2018-15473 allows username enumeration in OpenSSH via malformed authentication requests.",
+          "locator": "ssh-cve-2018-15473"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.vulnerability_scanning",
+      "claim": "Service Vulnerability Scanning: automated detection of known vulnerabilities in discovered services using signature-based and behavioral checks",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Vulnerability scanning correlates service versions with known CVEs and tests for exploitable conditions. Techniques: (1) Version-based: match service version against CVE databases (NVD, Vulners); (2) Credentialed scanning: authenticate to services for deeper checks (local checks, patch level); (3) Configuration auditing: check against benchmarks (CIS, STIG); (4) Web application scanning: crawl + attack (SQLi, XSS, path traversal); (5) Protocol-specific: SMB (MS17-010, SMBGhost), RDP (BlueKeep), SSH (weak kex/ciphers), TLS (Heartbleed, POODLE); (6) Database: default creds, excessive privileges, weak encryption; (7) Cloud metadata: IMDSv1/v2, metadata exposure. Tools: nmap --script vuln, Nessus, OpenVAS, Nuclei, Nikto, SQLMap, custom scripts. Bypass: WAF/IPS evasion, rate limiting, credential rotation, patch management. Detection: monitor for high-volume scanning, known scanner User-Agents, sequential port/service probes.",
+      "disproof": "WAF/IPS with evasion detection, rate limiting, credential rotation, patch management, network segmentation",
+      "sources": [
+        {
+          "source_name": "Nmap NSE Vuln Scripts",
+          "url": "local://nmap-nse-vuln",
+          "quote": "Nmap NSE vulnerability scripts detect specific CVEs and misconfigurations across hundreds of services.",
+          "locator": "nmap-nse"
+        },
+        {
+          "source_name": "Nuclei Templates",
+          "url": "local://nuclei-templates",
+          "quote": "Nuclei uses YAML templates for fast, template-based vulnerability scanning across protocols.",
+          "locator": "nuclei"
+        },
+        {
+          "source_name": "CIS Benchmarks",
+          "url": "local://cis-benchmarks",
+          "quote": "CIS Benchmarks provide configuration baselines for secure service deployment.",
+          "locator": "cis"
+        },
+        {
+          "source_name": "BlueKeep Detection",
+          "url": "local://bluekeep-detection",
+          "quote": "CVE-2019-0708 (BlueKeep) RDP vulnerability detectable via specific channel setup sequence.",
+          "locator": "bluekeep"
+        },
+        {
+          "source_name": "SMBGhost Detection",
+          "url": "local://smbghost-detection",
+          "quote": "CVE-2020-0796 (SMBGhost) SMBv3 compression vulnerability detectable via negotiated capabilities.",
+          "locator": "smbghost"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.post_exploitation_enum",
+      "claim": "Post-Exploitation Service Enumeration: enumerate services, sessions, and privileges after initial access for lateral movement",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Post-exploitation enumeration expands access from initial foothold. Techniques: (1) Process enumeration: ps, tasklist, Get-Process for running services; (2) Service enumeration: sc query, Get-Service, systemctl for installed services and permissions; (3) Scheduled tasks: schtasks, Get-ScheduledTask for persistence mechanisms; (4) Registry: HKLM\\SYSTEM\\CurrentControlSet\\Services for service config; (5) Network connections: netstat, ss, Get-NetTCPConnection for active sessions; (6) Token enumeration: whoami /priv, Get-TokenInformation for impersonation tokens; (7) Lateral movement paths: SMB sessions (net session), RDP sessions (qwinsta), WinRM listeners; (8) Credential hunting: LSASS dumping (sekurlsa::logonpasswords), SAM/NTDS extraction, cached credentials; (9) Kerberos delegation: unconstrained/constrained delegation enumeration (Find-Delegation); (10) Cloud metadata: IMDS, instance profiles, managed identities. Tools: PowerView, BloodHound, Seatbelt, SharpHound, Rubeus, Mimikatz, CrackMapExec. Mitigation: credential guard, LSA protection, restricted admin mode, tiered administration, monitoring for enumeration tools.",
+      "disproof": "Credential Guard, LSA Protection, Restricted Admin Mode, tiered administration, monitoring for enumeration tools",
+      "sources": [
+        {
+          "source_name": "BloodHound",
+          "url": "local://bloodhound",
+          "quote": "BloodHound uses graph theory to reveal hidden attack paths in Active Directory environments.",
+          "locator": "bloodhound"
+        },
+        {
+          "source_name": "PowerView",
+          "url": "local://powerview",
+          "quote": "PowerView provides PowerShell functions for AD enumeration and exploitation.",
+          "locator": "powerview"
+        },
+        {
+          "source_name": "Seatbelt",
+          "url": "local://seatbelt",
+          "quote": "Seatbelt performs host-based enumeration for post-exploitation situational awareness.",
+          "locator": "seatbelt"
+        },
+        {
+          "source_name": "Rubeus",
+          "url": "local://rubeus",
+          "quote": "Rubeus is a toolset for Kerberos interaction and abuse including delegation enumeration.",
+          "locator": "rubeus"
+        },
+        {
+          "source_name": "Mimikatz",
+          "url": "local://mimikatz",
+          "quote": "Mimikatz extracts credentials from LSASS memory for lateral movement.",
+          "locator": "mimikatz"
+        }
+      ]
+    }
+  ]
+}

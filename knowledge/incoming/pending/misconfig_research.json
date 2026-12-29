@@ -1,0 +1,509 @@
+{
+  "class_id": "misconfig",
+  "items": [
+    {
+      "item_key": "misconfig.s3_bucket_public",
+      "claim": "AWS S3 buckets with public read/write permissions expose sensitive data and allow malware hosting",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "S3 bucket misconfigurations are a top cause of data breaches. Public buckets allow: (1) Anonymous read access to all objects (customer data, source code, credentials), (2) Anonymous write access for malware hosting, defacement, supply chain injection, (3) Bucket listing reveals object metadata and structure. Detection: AWS CLI 'aws s3 ls s3://bucket --no-sign-request', tools like S3Scanner, BucketStream, GrayhatWarfare. CloudSploit, Prowler for automated scanning. CVE references: Not a CVE but a configuration issue. Mitigation: Block public access (S3 Block Public Access settings), enable bucket policies denying non-SSL, use IAM policies for least privilege, enable access logging, use Macie for data discovery.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "AWS S3 Block Public Access",
+          "url": "local://aws-s3-block-public-access",
+          "quote": "S3 Block Public Access provides settings to block public access to buckets and objects at the account level.",
+          "locator": "block-public-access"
+        },
+        {
+          "source_name": "GrayhatWarfare S3 Search",
+          "url": "local://grayhatwarfare-s3",
+          "quote": "GrayhatWarfare searches exposed S3 buckets and provides statistics on public bucket exposure.",
+          "locator": "exposure-stats"
+        },
+        {
+          "source_name": "Capital One S3 Breach",
+          "url": "local://capitalone-s3-breach",
+          "quote": "The Capital One breach exposed 100 million customer records via a misconfigured S3 bucket.",
+          "locator": "breach-case-study"
+        },
+        {
+          "source_name": "CISA Cloud Security",
+          "url": "local://cisa-cloud-security",
+          "quote": "CISA guidance identifies misconfigured cloud storage as a top attack vector for data breaches.",
+          "locator": "cisa-finding"
+        },
+        {
+          "source_name": "S3Scanner Tool",
+          "url": "local://s3scanner-github",
+          "quote": "S3Scanner finds open S3 buckets and lists their contents for security assessment.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.azure_blob_public",
+      "claim": "Azure Blob Storage containers with anonymous access expose sensitive data and allow unauthenticated uploads",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Azure Blob Storage anonymous access misconfiguration: (1) Container access level set to 'Blob' or 'Container' allows anonymous read, (2) Storage account 'Allow blob public access' enabled, (3) SAS tokens with excessive permissions/long expiry. Attackers: (1) Enumerate containers via 'https://account.blob.core.windows.net/container', (2) Download all blobs, (3) Upload malicious content if write allowed, (4) Use for phishing hosting, supply chain. Detection: Azure CLI 'az storage blob list --account-name X --container-name Y --auth-mode login', tools like MicroBurst, Stormspotter. Mitigation: Disable 'Allow blob public access' at storage account level, set container access to 'Private', use SAS with stored access policies, enable storage analytics logging.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "Azure Anonymous Access",
+          "url": "local://azure-anonymous-access",
+          "quote": "Anonymous read access for containers and blobs can be configured at the container level.",
+          "locator": "anonymous-access"
+        },
+        {
+          "source_name": "MicroBurst Azure Toolkit",
+          "url": "local://microburst-github",
+          "quote": "MicroBurst provides PowerShell scripts for Azure security assessment including blob enumeration.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA Azure Security",
+          "url": "local://cisa-azure-security",
+          "quote": "CISA Azure security guidance highlights public blob storage as a critical misconfiguration.",
+          "locator": "cisa-finding"
+        },
+        {
+          "source_name": "Stormspotter Azure Recon",
+          "url": "local://stormspotter-github",
+          "quote": "Stormspotter collects Azure AD and Azure resource information for attack path analysis.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Azure SAS Token Best Practices",
+          "url": "local://azure-sas-best-practices",
+          "quote": "SAS tokens should use stored access policies, short expiry, and least privilege permissions.",
+          "locator": "sas-best-practices"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.gcp_storage_public",
+      "claim": "Google Cloud Storage buckets with allUsers/allAuthenticatedUsers permissions expose data globally",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "GCS bucket misconfigurations: (1) IAM bindings granting 'roles/storage.objectViewer' to 'allUsers' (public read) or 'allAuthenticatedUsers' (any Google account), (2) Uniform bucket-level access disabled allowing ACL-based public access, (3) Public access prevention not enforced. Attackers: (1) 'gsutil ls -r gs://bucket' without auth, (2) Download all objects, (3) Use for hosting malicious content. Detection: 'gcloud storage buckets list --filter=iamConfiguration.uniformBucketLevelAccess.enabled:false', Forseti, Cloud Custodian, ScoutSuite. Mitigation: Enable uniform bucket-level access, enable 'Public access prevention', remove allUsers/allAuthenticatedUsers bindings, use IAM conditions for time-bound access.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "GCS Public Access Prevention",
+          "url": "local://gcs-public-access-prevention",
+          "quote": "Public access prevention enforces that no bucket or object can be made public.",
+          "locator": "public-access-prevention"
+        },
+        {
+          "source_name": "GCS Uniform Bucket Access",
+          "url": "local://gcs-uniform-bucket-access",
+          "quote": "Uniform bucket-level access simplifies permissions by using IAM exclusively.",
+          "locator": "uniform-access"
+        },
+        {
+          "source_name": "ScoutSuite GCP",
+          "url": "local://scoutsuite-github",
+          "quote": "ScoutSuite audits GCP configurations including GCS bucket permissions.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA GCP Security",
+          "url": "local://cisa-gcp-security",
+          "quote": "CISA GCP hardening guide identifies public storage buckets as a high-risk misconfiguration.",
+          "locator": "cisa-finding"
+        },
+        {
+          "source_name": "Cloud Custodian GCS",
+          "url": "local://cloud-custodian-gcs",
+          "quote": "Cloud Custodian provides policy enforcement for GCS bucket permissions and public access.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.kubernetes_rbac_weak",
+      "claim": "Kubernetes RBAC misconfigurations (cluster-admin to default SA, wildcard permissions) allow privilege escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Kubernetes RBAC misconfigurations are a primary path to cluster compromise: (1) Default service account granted cluster-admin via ClusterRoleBinding, (2) RoleBindings with wildcard verbs (*) or resources (*), (3) Ingress controllers with excessive permissions, (4) Helm/Tiller (v2) with cluster-admin, (5) Overprivileged CI/CD service accounts. Attackers with pod access: (1) Extract default SA token from /var/run/secrets/kubernetes.io/serviceaccount/token, (2) Use token to access API server, (3) Enumerate secrets, create privileged pods, (4) Escalate to cluster-admin. Detection: 'kubectl auth can-i --list --as=system:serviceaccount:default:default', tools like kube-hunter, kubeaudit, rbac-tool, Popeye. Mitigation: Principle of least privilege, remove default SA bindings, use PodSecurityPolicies/PSA, enable audit logging, regular RBAC reviews.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "Kubernetes RBAC Best Practices",
+          "url": "local://k8s-rbac-best-practices",
+          "quote": "RBAC should follow least privilege; avoid cluster-admin bindings for default service accounts.",
+          "locator": "rbac-best-practices"
+        },
+        {
+          "source_name": "kube-hunter Tool",
+          "url": "local://kube-hunter-github",
+          "quote": "kube-hunter performs Kubernetes penetration testing to identify security weaknesses.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Microsoft Kubernetes Threat Matrix",
+          "url": "local://ms-k8s-threat-matrix",
+          "quote": "Microsoft threat matrix maps Kubernetes attack vectors including RBAC escalation.",
+          "locator": "threat-matrix"
+        },
+        {
+          "source_name": "rbac-tool Visualization",
+          "url": "local://rbac-tool-github",
+          "quote": "rbac-tool visualizes Kubernetes RBAC permissions for security analysis.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA Kubernetes Hardening",
+          "url": "local://cisa-k8s-hardening",
+          "quote": "CISA Kubernetes hardening guidance recommends least-privilege RBAC and audit logging.",
+          "locator": "hardening-guidance"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.docker_daemon_no_auth",
+      "claim": "Docker daemon exposed on TCP port 2375/2376 without TLS authentication allows full host compromise",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Docker daemon misconfiguration: (1) Docker daemon configured with -H tcp://0.0.0.0:2375 (no TLS), (2) Docker daemon with TLS but no client certificate verification, (3) Docker socket (/var/run/docker.sock) mounted into containers. Attackers: (1) Connect to daemon API, (2) Create privileged containers with host filesystem/namespace access, (3) Escape to host via chroot or namespace manipulation, (4) Access all container data and secrets. Detection: 'curl http://host:2375/version', 'docker -H tcp://host:2375 ps', Shodan for port 2375, tools like docker-bench-security. CVE-2019-5736 (runc escape) exploitable via exposed daemon. Mitigation: Never expose Docker daemon TCP port, use TLS with client cert auth (--tlsverify), don't mount docker.sock, use rootless mode, enable user namespaces.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "Docker Daemon Security",
+          "url": "local://docker-daemon-security",
+          "quote": "The Docker daemon API should never be exposed without TLS authentication.",
+          "locator": "daemon-api-security"
+        },
+        {
+          "source_name": "docker-bench-security",
+          "url": "local://docker-bench-security-github",
+          "quote": "docker-bench-security automates CIS Docker benchmark checks including daemon exposure.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CVE-2019-5736",
+          "url": "local://cve-2019-5736",
+          "quote": "runc container escape vulnerability allows host filesystem access via malicious container image.",
+          "locator": "vulnerability-details"
+        },
+        {
+          "source_name": "Shodan Docker Exposure",
+          "url": "local://shodan-docker-exposure",
+          "quote": "Shodan search for port 2375 reveals thousands of exposed Docker daemons.",
+          "locator": "exposure-stats"
+        },
+        {
+          "source_name": "CISA Container Security",
+          "url": "local://cisa-container-security",
+          "quote": "CISA container security guide recommends disabling Docker daemon TCP port exposure.",
+          "locator": "cisa-guidance"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.ci_cd_secrets_exposed",
+      "claim": "CI/CD pipelines (GitHub Actions, GitLab CI, Jenkins, CircleCI) with secrets in logs, env vars, or artifacts leak credentials",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CI/CD secret exposure vectors: (1) Secrets printed in build logs (echo $SECRET, printenv), (2) Secrets in environment variables accessible to all steps, (3) Artifacts containing .env files, config files, SSH keys, (4) Fork pull requests accessing secrets in GitHub Actions, (5) Self-hosted runners with excessive permissions. Attackers: (1) Trigger builds via PRs to extract secrets from logs, (2) Access artifacts from public repos, (3) Compromise self-hosted runners for network access. Detection: GitHub Secret Scanning, GitLab Secret Detection, TruffleHog, Gitleaks in pipelines. Mitigation: Use secret stores (Vault, AWS Secrets Manager), masked variables, restrict secrets to protected branches/environments, disable fork PR secret access, ephemeral runners.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "GitHub Actions Security",
+          "url": "local://github-actions-security",
+          "quote": "GitHub Actions security hardening recommends restricting secrets to protected branches and environments.",
+          "locator": "fork-pr-secrets"
+        },
+        {
+          "source_name": "TruffleHog CI/CD",
+          "url": "local://trufflehog-github",
+          "quote": "TruffleHog scans CI/CD pipelines for secrets in logs, artifacts, and environment variables.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CircleCI Security",
+          "url": "local://circleci-security",
+          "quote": "CircleCI security documentation covers secret masking and context restrictions.",
+          "locator": "circleci-secrets"
+        },
+        {
+          "source_name": "CISA CI/CD Security",
+          "url": "local://cisa-cicd-security",
+          "quote": "CISA CI/CD security guidance identifies secret exposure in pipelines as a critical risk.",
+          "locator": "cisa-guidance"
+        },
+        {
+          "source_name": "GitLab Secret Detection",
+          "url": "local://gitlab-secret-detection",
+          "quote": "GitLab Secret Detection scans pipelines for exposed credentials and tokens.",
+          "locator": "gitlab-secret-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.iam_overprivileged",
+      "claim": "Cloud IAM policies with excessive permissions (admin roles, wildcard actions, overly broad resources) enable lateral movement and privilege escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Cloud IAM misconfigurations across AWS/Azure/GCP: (1) AWS: AdministratorAccess attached to users/roles, wildcard (*) in resource ARNs, PassRole allowing role assumption, (2) Azure: Owner/Contributor at subscription level, custom roles with wildcards, (3) GCP: Project Owner/Editor, primitive roles instead of predefined, service accounts with excessive roles. Attackers: (1) Compromise low-privilege identity, (2) Enumerate permissions via IAM APIs, (3) Escalate via PassRole, AssumeRole, role chaining, (4) Access sensitive resources (S3, Key Vault, Secret Manager). Detection: AWS IAM Access Analyzer, Azure PIM, GCP Policy Analyzer, tools like CloudSploit, Prowler, ScoutSuite, Parliament. Mitigation: Least privilege, condition keys, permission boundaries, regular access reviews, CIEM tools.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "AWS IAM Access Analyzer",
+          "url": "local://aws-iam-access-analyzer",
+          "quote": "IAM Access Analyzer identifies resources shared with external principals and unused permissions.",
+          "locator": "access-analyzer"
+        },
+        {
+          "source_name": "Parliament AWS IAM Linter",
+          "url": "local://parliament-github",
+          "quote": "Parliament lints AWS IAM policies for security issues including wildcard actions and resources.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "GCP Policy Analyzer",
+          "url": "local://gcp-policy-analyzer",
+          "quote": "GCP Policy Analyzer evaluates IAM policies for overprivileged access.",
+          "locator": "policy-analyzer"
+        },
+        {
+          "source_name": "CISA Cloud IAM",
+          "url": "local://cisa-cloud-iam",
+          "quote": "CISA cloud IAM guidance recommends least privilege and regular access reviews.",
+          "locator": "cisa-guidance"
+        },
+        {
+          "source_name": "Prowler Cloud Security",
+          "url": "local://prowler-github",
+          "quote": "Prowler audits cloud IAM configurations across AWS, Azure, and GCP.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.cors_misconfig",
+      "claim": "CORS misconfiguration (Access-Control-Allow-Origin: * with credentials, reflecting arbitrary origins) allows cross-origin data theft",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CORS misconfigurations: (1) ACAO: * with ACAC: true (credentials allowed) — invalid per spec but implemented, (2) ACAO reflects Origin header without validation, (3) ACAO includes null origin, (4) Wildcard subdomain matching (e.g., *.example.com matches evil.com), (5) Preflight cache too long. Attackers: (1) Host malicious page, (2) Make credentialed requests to victim API, (3) Read response via JavaScript, (4) Steal user data, perform actions as user. Detection: Burp Suite, OWASP ZAP, custom scripts testing Origin reflection. Mitigation: Explicit allowlist of origins, never use * with credentials, validate Origin against allowlist, don't reflect Origin, use Vary: Origin header.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "MDN CORS Security",
+          "url": "local://mdn-cors-security",
+          "quote": "A wildcard origin (*) cannot be used with credentials; this combination is invalid per the CORS specification.",
+          "locator": "wildcard-credentials"
+        },
+        {
+          "source_name": "PortSwigger CORS",
+          "url": "local://portswigger-cors",
+          "quote": "Origin reflection without validation allows attackers to steal data via credentialed cross-origin requests.",
+          "locator": "origin-reflection"
+        },
+        {
+          "source_name": "OWASP CORS Testing",
+          "url": "local://owasp-cors-testing",
+          "quote": "OWASP testing guide covers CORS misconfiguration detection including origin reflection and wildcard abuse.",
+          "locator": "testing-guide"
+        },
+        {
+          "source_name": "CORS Misconfig Scanner",
+          "url": "local://corscanner-github",
+          "quote": "CORScanner automates CORS misconfiguration detection across target domains.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Bug Bounty CORS Writeups",
+          "url": "local://hackerone-cors-writeups",
+          "quote": "HackerOne hacktivity shows CORS misconfigurations as a common bug bounty finding.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.security_headers_missing",
+      "claim": "Missing security headers (CSP, HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy) increase client-side attack surface",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Missing security headers expose applications to: (1) No CSP: XSS impact amplified, inline scripts execute, (2) No HSTS: SSL stripping, MITM, (3) No X-Frame-Options: Clickjacking, (4) No Referrer-Policy: Sensitive URLs leaked in Referer, (5) No Permissions-Policy: Unrestricted browser features (camera, mic, geolocation), (6) No X-Content-Type-Options: MIME sniffing. Attackers: (1) Inject scripts bypassing weak/no CSP, (2) Frame target for clickjacking, (3) Strip TLS via HSTS absence, (4) Leak PII via Referer. Detection: securityheaders.com, observatory.mozilla.org, Burp Suite, custom header checks. Mitigation: Implement CSP with nonces/hashes, HSTS with preload, X-Frame-Options: DENY/SAMEORIGIN, Referrer-Policy: strict-origin-when-cross-origin, Permissions-Policy for needed features only.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "SecurityHeaders.com",
+          "url": "local://securityheaders-com",
+          "quote": "SecurityHeaders.com scans HTTP response headers for security best practices.",
+          "locator": "scanner"
+        },
+        {
+          "source_name": "Mozilla Observatory",
+          "url": "local://mozilla-observatory",
+          "quote": "Mozilla Observatory grades websites on security header implementation.",
+          "locator": "scanner"
+        },
+        {
+          "source_name": "OWASP Secure Headers",
+          "url": "local://owasp-secure-headers",
+          "quote": "OWASP Secure Headers project documents best practices for HTTP security headers.",
+          "locator": "best-practices"
+        },
+        {
+          "source_name": "CSP Bypass Techniques",
+          "url": "local://csp-bypass-github",
+          "quote": "CSP-Bypass documents techniques to bypass weak Content Security Policies.",
+          "locator": "bypass-techniques"
+        },
+        {
+          "source_name": "Bug Bounty Header Findings",
+          "url": "local://hackerone-header-findings",
+          "quote": "HackerOne hacktivity shows missing security headers as a frequent bug bounty finding.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.debug_endpoints_exposed",
+      "claim": "Debug endpoints (/actuator, /debug, /trace, /health, /metrics, .git/, .env, swagger-ui) exposed in production leak sensitive information",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Exposed debug endpoints in production: (1) Spring Boot Actuator (/actuator/*) — env, beans, mappings, heapdump, (2) Django Debug Toolbar, Flask Debug, (3) /debug, /trace, /health with detailed info, (4) /metrics exposing internal metrics, (5) Swagger/OpenAPI UI (/swagger-ui, /api-docs), (6) .git/ directory exposure, (7) .env files with secrets, (8) Backup files (.bak, .swp, ~). Attackers: (1) Enumerate endpoints via dirb, ffuf, (2) Extract env vars (AWS keys, DB passwords, API tokens), (3) Download heapdump for memory analysis, (4) Reconstruct source from .git/, (5) Use Swagger to explore API. Detection: Nuclei templates (springboot-actuator, git-exposure, env-exposure), dirsearch, feroxbuster. Mitigation: Disable debug endpoints in production, restrict to internal networks, remove .git/.env from deployment, use .dockerignore, .gitignore.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "Spring Boot Actuator Security",
+          "url": "local://springboot-actuator-security",
+          "quote": "Spring Boot Actuator endpoints should be secured or disabled in production environments.",
+          "locator": "actuator-security"
+        },
+        {
+          "source_name": "Nuclei Debug Templates",
+          "url": "local://nuclei-debug-templates",
+          "quote": "Nuclei templates detect exposed debug endpoints including Spring Boot Actuator, Git, and env files.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Git Exposure",
+          "url": "local://portswigger-git-exposure",
+          "quote": "Exposed .git directories allow source code reconstruction and secret extraction.",
+          "locator": "git-exposure"
+        },
+        {
+          "source_name": "Env File Exposure",
+          "url": "local://env-exposure-github",
+          "quote": "Exposed .env files leak database credentials, API keys, and application secrets.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA Web App Security",
+          "url": "local://cisa-webapp-security",
+          "quote": "CISA web application security guide identifies exposed debug endpoints as a risk.",
+          "locator": "cisa-guidance"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.default_credentials",
+      "claim": "Default/weak credentials on network devices, applications, databases, and IoT devices provide initial access",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Default credential exposure: (1) Network devices (Cisco, Juniper, Fortinet) with admin/admin, admin/password, (2) Databases (MySQL root/empty, PostgreSQL postgres/postgres, MongoDB no auth), (3) Applications (Jenkins admin/admin, Grafana admin/admin, Elasticsearch no auth), (4) IoT/OT devices (cameras, PLCs, RTUs) with vendor defaults, (5) Cloud instances (AWS EC2 default users, Azure VM default passwords). Attackers: (1) Shodan/Censys/ZoomEye for device identification, (2) Default credential lists (SecLists, defaultcred.net), (3) Automated spraying (hydra, medusa, ncrack), (4) IoT botnets (Mirai-style). Detection: Vulnerability scanners (Nessus, OpenVAS), Nuclei default-creds templates, custom credential spraying. Mitigation: Change defaults on first login, enforce strong passwords, disable default accounts, use key-based auth, network segmentation, credential rotation.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "DefaultCred.net",
+          "url": "local://defaultcred-net",
+          "quote": "DefaultCred.net maintains a database of default credentials for network devices and applications.",
+          "locator": "cred-database"
+        },
+        {
+          "source_name": "SecLists Default Creds",
+          "url": "local://seclists-default-creds",
+          "quote": "SecLists provides comprehensive default credential wordlists for credential spraying.",
+          "locator": "wordlist"
+        },
+        {
+          "source_name": "Nuclei Default Creds",
+          "url": "local://nuclei-default-creds",
+          "quote": "Nuclei default-logins templates automate default credential testing across services.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Mirai Botnet",
+          "url": "local://mirai-botnet",
+          "quote": "Mirai botnet exploited default credentials on IoT devices for massive DDoS attacks.",
+          "locator": "mirai-case-study"
+        },
+        {
+          "source_name": "CISA Default Passwords",
+          "url": "local://cisa-default-passwords",
+          "quote": "CISA guidance recommends changing default passwords on all network devices and applications.",
+          "locator": "cisa-guidance"
+        }
+      ]
+    },
+    {
+      "item_key": "misconfig.unencrypted_services",
+      "claim": "Unencrypted services (HTTP, FTP, Telnet, LDAP, SNMP v1/v2c, Redis, MongoDB, Elasticsearch) allow credential sniffing and MITM",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Unencrypted service exposure: (1) HTTP instead of HTTPS — credentials, session tokens in cleartext, (2) FTP — credentials and file content unencrypted, (3) Telnet — full session including passwords visible, (4) LDAP — bind credentials, directory data unencrypted, (5) SNMP v1/v2c — community strings (passwords) in cleartext, (6) Redis/MongoDB/Elasticsearch without TLS — data and auth in cleartext. Attackers: (1) Network sniffing (tcpdump, Wireshark, ettercap), (2) MITM attacks (ARP spoofing, DNS spoofing), (3) Credential harvesting for lateral movement. Detection: Network scans (nmap --script ssl-enum-ciphers), vulnerability scanners, Zeek/Bro network monitoring. Mitigation: Enforce TLS 1.2+ everywhere, use SFTP/SCP instead of FTP, SSH instead of Telnet, LDAPS/StartTLS for LDAP, SNMPv3, TLS for databases.",
+      "disproof": "Configuration hardened per CIS benchmarks, default credentials changed, unnecessary services disabled, security headers implemented",
+      "sources": [
+        {
+          "source_name": "Nmap SSL Enum",
+          "url": "local://nmap-ssl-enum",
+          "quote": "Nmap ssl-enum-ciphers script enumerates supported SSL/TLS ciphers and protocols.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Zeek Network Monitoring",
+          "url": "local://zeek-network-monitoring",
+          "quote": "Zeek provides network traffic analysis for detecting unencrypted protocols.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA Encryption",
+          "url": "local://cisa-encryption",
+          "quote": "CISA encryption guidance recommends TLS 1.2+ for all network services.",
+          "locator": "cisa-guidance"
+        },
+        {
+          "source_name": "SNMPv3 Security",
+          "url": "local://snmpv3-rfc",
+          "quote": "SNMPv3 provides authentication and encryption unlike v1/v2c community strings.",
+          "locator": "snmpv3"
+        },
+        {
+          "source_name": "Redis TLS",
+          "url": "local://redis-tls",
+          "quote": "Redis supports TLS encryption for client connections to prevent credential sniffing.",
+          "locator": "redis-tls"
+        }
+      ]
+    }
+  ]
+}

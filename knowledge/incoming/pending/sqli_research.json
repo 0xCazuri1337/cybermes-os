@@ -1,0 +1,257 @@
+{
+  "class_id": "sqli",
+  "items": [
+    {
+      "item_key": "sqli.union_based",
+      "claim": "UNION-based SQL Injection: extract data by appending UNION SELECT with matching column count and types",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "UNION-based SQLi combines attacker-controlled SELECT with original query to return arbitrary data. Prerequisites: (1) Injection point in SELECT query; (2) Known column count (ORDER BY, UNION SELECT NULL); (3) Compatible data types per column; (4) Visible output in response. Attack flow: determine column count → identify injectable columns → extract schema (information_schema, sys.tables) → extract data. Payloads: ' UNION SELECT NULL,NULL,NULL--, ' UNION SELECT 1,version(),database()--, ' UNION SELECT table_name,column_name,null FROM information_schema.columns--. Bypass: comments (--, #, /*), encoding, case variation, whitespace manipulation, stacked queries. Tools: SQLMap, NoSQLMap, custom scripts. Detection: WAF logs, error monitoring, input validation testing. Mitigation: parameterized queries (prepared statements), ORM, least privilege DB accounts, WAF, input validation.",
+      "disproof": "Parameterized queries, ORM, least privilege DB accounts, WAF, input validation",
+      "sources": [
+        {
+          "source_name": "OWASP SQL Injection",
+          "url": "local://owasp-sqli",
+          "quote": "SQL injection occurs when untrusted input is concatenated into SQL queries without proper parameterization.",
+          "locator": "sqli"
+        },
+        {
+          "source_name": "PortSwigger UNION SQLi",
+          "url": "local://portswigger-union-sqli",
+          "quote": "UNION attacks allow retrieving data from other tables by appending a second SELECT statement to the original query.",
+          "locator": "portswigger-union"
+        },
+        {
+          "source_name": "SQLMap",
+          "url": "local://sqlmap",
+          "quote": "SQLMap automates detection and exploitation of SQL injection flaws including UNION-based techniques.",
+          "locator": "sqlmap"
+        },
+        {
+          "source_name": "CWE-89",
+          "url": "local://cwe-89",
+          "quote": "Improper neutralization of special elements used in an SQL command leads to SQL injection.",
+          "locator": "cwe-89"
+        },
+        {
+          "source_name": "Parameterized Queries",
+          "url": "local://parameterized-queries",
+          "quote": "Prepared statements with parameterized queries are the primary defense against SQL injection.",
+          "locator": "param-queries"
+        }
+      ]
+    },
+    {
+      "item_key": "sqli.error_based",
+      "claim": "Error-based SQL Injection: extract data via deliberately induced database error messages",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Error-based SQLi leverages database error messages to exfiltrate data. Techniques: (1) Type conversion: CAST((SELECT version()) AS INT); (2) ExtractValue/UpdateXML (MySQL): ExtractValue(1, CONCAT(0x3a, (SELECT version()))); (3) Polygon/Geometry (PostGIS): ST_GeomFromText('POINT('||version()||')'); (4) Division by zero: 1/(SELECT 1 FROM dual WHERE version() LIKE '%%'); (5) Subquery errors: AND (SELECT 1 FROM (SELECT COUNT(*),CONCAT(version(),FLOOR(RAND(0)*2))x FROM information_schema.tables GROUP BY x)a). Payloads work when errors are displayed to user. Bypass: error suppression, custom error pages. Tools: SQLMap (--technique=E), custom payloads. Mitigation: disable detailed error messages in production, parameterized queries, WAF.",
+      "disproof": "Disable detailed error messages, parameterized queries, WAF, custom error pages",
+      "sources": [
+        {
+          "source_name": "OWASP Error-based SQLi",
+          "url": "local://owasp-error-sqli",
+          "quote": "Error-based SQL injection extracts data by causing the database to generate error messages containing the desired data.",
+          "locator": "error-sqli"
+        },
+        {
+          "source_name": "MySQL ExtractValue",
+          "url": "local://mysql-extractvalue",
+          "quote": "ExtractValue and UpdateXML functions in MySQL can be abused for error-based data exfiltration.",
+          "locator": "extractvalue"
+        },
+        {
+          "source_name": "PostgreSQL Error-based",
+          "url": "local://postgres-error-sqli",
+          "quote": "PostgreSQL cast errors and function errors can leak data in error messages.",
+          "locator": "postgres-error"
+        },
+        {
+          "source_name": "SQLMap Error Technique",
+          "url": "local://sqlmap-error",
+          "quote": "SQLMap supports error-based exploitation via --technique=E flag.",
+          "locator": "sqlmap-error"
+        },
+        {
+          "source_name": "CWE-209",
+          "url": "local://cwe-209",
+          "quote": "Generation of error messages containing sensitive information aids SQL injection exploitation.",
+          "locator": "cwe-209"
+        }
+      ]
+    },
+    {
+      "item_key": "sqli.blind_boolean",
+      "claim": "Boolean-based Blind SQL Injection: infer data via true/false application behavior differences",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Boolean-based blind SQLi extracts data bit-by-bit by observing application behavior changes. Technique: inject conditional payloads that change page content based on boolean result. Payloads: ' AND (SELECT SUBSTRING(version(),1,1))='5'-- (true: normal page), ' AND (SELECT SUBSTRING(version(),1,1))='6'-- (false: different page). Binary search per character: ASCII range 32-126. Optimizations: time-based for faster extraction, concurrent requests. Tools: SQLMap (--technique=B), custom binary search scripts. Detection: monitor for high-volume similar requests with slight variations, response length analysis. Mitigation: parameterized queries, WAF, rate limiting, generic error pages.",
+      "disproof": "Parameterized queries, WAF, rate limiting, generic error pages",
+      "sources": [
+        {
+          "source_name": "OWASP Blind SQLi",
+          "url": "local://owasp-blind-sqli",
+          "quote": "Blind SQL injection infers data by asking the database true/false questions and observing application behavior.",
+          "locator": "blind-sqli"
+        },
+        {
+          "source_name": "PortSwigger Boolean Blind",
+          "url": "local://portswigger-boolean-blind",
+          "quote": "Boolean-based blind SQLi uses conditional responses to extract data one bit at a time.",
+          "locator": "portswigger-boolean"
+        },
+        {
+          "source_name": "SQLMap Boolean Technique",
+          "url": "local://sqlmap-boolean",
+          "quote": "SQLMap automates boolean-based blind exploitation with --technique=B.",
+          "locator": "sqlmap-boolean"
+        },
+        {
+          "source_name": "Binary Search Extraction",
+          "url": "local://binary-search-extraction",
+          "quote": "Binary search reduces blind SQLi requests from linear to logarithmic per character.",
+          "locator": "binary-search"
+        },
+        {
+          "source_name": "CWE-89 Blind",
+          "url": "local://cwe-89-blind",
+          "quote": "Blind SQL injection variants are classified under CWE-89 with specific detection challenges.",
+          "locator": "cwe-89-blind"
+        }
+      ]
+    },
+    {
+      "item_key": "sqli.blind_time",
+      "claim": "Time-based Blind SQL Injection: infer data via measurable response time delays",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Time-based blind SQLi uses database sleep functions to create measurable delays. Payloads: MySQL: ' AND (SELECT SLEEP(5) FROM dual WHERE SUBSTRING(version(),1,1)='5')--; PostgreSQL: ' AND (SELECT pg_sleep(5) WHERE SUBSTRING(version(),1,1)='5')--; SQL Server: ' AND (SELECT CASE WHEN SUBSTRING(@@version,1,1)='5' THEN WAITFOR DELAY '0:0:5' END)--; Oracle: ' AND (SELECT CASE WHEN SUBSTR((SELECT banner FROM v$version),1,1)='5' THEN DBMS_PIPE.RECEIVE_MESSAGE('a',5) END FROM dual)--. Threshold: typically 3-5 second delay indicates true. Network jitter considerations: multiple samples, statistical analysis. Tools: SQLMap (--technique=T), custom timing scripts. Detection: monitor for requests with consistent delays, high response time variance. Mitigation: parameterized queries, WAF, query timeout limits, rate limiting.",
+      "disproof": "Parameterized queries, WAF, query timeout limits, rate limiting",
+      "sources": [
+        {
+          "source_name": "OWASP Time-based SQLi",
+          "url": "local://owasp-time-sqli",
+          "quote": "Time-based blind SQL injection uses database delay functions to infer data through response timing.",
+          "locator": "time-sqli"
+        },
+        {
+          "source_name": "PortSwigger Time Blind",
+          "url": "local://portswigger-time-blind",
+          "quote": "Time-based blind SQLi triggers conditional time delays to extract data when no other channel exists.",
+          "locator": "portswigger-time"
+        },
+        {
+          "source_name": "SQLMap Time Technique",
+          "url": "local://sqlmap-time",
+          "quote": "SQLMap supports time-based exploitation via --technique=T with configurable thresholds.",
+          "locator": "sqlmap-time"
+        },
+        {
+          "source_name": "Database Sleep Functions",
+          "url": "local://db-sleep-functions",
+          "quote": "MySQL SLEEP, PostgreSQL pg_sleep, SQL Server WAITFOR, Oracle DBMS_PIPE.RECEIVE_MESSAGE enable time-based SQLi.",
+          "locator": "sleep-functions"
+        },
+        {
+          "source_name": "Network Jitter Mitigation",
+          "url": "local://network-jitter",
+          "quote": "Statistical analysis of multiple requests mitigates network jitter in time-based SQLi.",
+          "locator": "jitter"
+        }
+      ]
+    },
+    {
+      "item_key": "sqli.second_order",
+      "claim": "Second-order SQL Injection: malicious input stored and later used in unsafe query context",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Second-order SQLi stores payload that executes in a different function/context. Flow: (1) Attacker submits payload in stored field (username, profile, address); (2) Application stores payload safely (parameterized); (3) Later function retrieves stored value and uses it unsafely in dynamic query. Example: registration stores 'admin'--' as username; password reset builds query: \"SELECT * FROM users WHERE username='\" + stored_username + \"'\". Payload executes in reset function. Detection: test all stored inputs in all downstream functions, trace data flow. Tools: custom multi-step testing, taint analysis. Mitigation: parameterized queries everywhere, never trust stored data, treat all data as untrusted.",
+      "disproof": "Parameterized queries everywhere, never trust stored data, treat all data as untrusted",
+      "sources": [
+        {
+          "source_name": "OWASP Second-order SQLi",
+          "url": "local://owasp-second-order",
+          "quote": "Second-order SQL injection occurs when input is stored and later executed in a vulnerable context.",
+          "locator": "second-order"
+        },
+        {
+          "source_name": "PortSwigger Second-order",
+          "url": "local://portswigger-second-order",
+          "quote": "Second-order SQLi is particularly dangerous as the injection and execution occur in different functions.",
+          "locator": "portswigger-second"
+        },
+        {
+          "source_name": "Data Flow Analysis",
+          "url": "local://data-flow-analysis",
+          "quote": "Taint tracking from storage to sink reveals second-order SQLi vulnerabilities.",
+          "locator": "data-flow"
+        },
+        {
+          "source_name": "CWE-89 Stored",
+          "url": "local://cwe-89-stored",
+          "quote": "Stored SQL injection variants require data flow analysis for detection.",
+          "locator": "cwe-89-stored"
+        },
+        {
+          "source_name": "Parameterization Everywhere",
+          "url": "local://param-everywhere",
+          "quote": "Consistent parameterized queries in all database interactions prevent second-order SQLi.",
+          "locator": "param-everywhere"
+        }
+      ]
+    },
+    {
+      "item_key": "sqli.nosql_injection",
+      "claim": "NoSQL Injection: operator injection in MongoDB and other document databases via query operators",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "NoSQL injection exploits flexible query structures in document databases. MongoDB operators: $ne, $gt, $lt, $regex, $where, $exists, $nin. Attack vectors: (1) Operator injection: {\"username\": {\"$ne\": null}, \"password\": {\"$ne\": null}} bypasses auth; (2) $where JavaScript: {\"$where\": \"this.credits == this.debits\"}; (3) $regex: {\"username\": {\"$regex\": \"^adm\"}}; (4) Query injection via JSON: {\"username\": \"admin\", \"password\": {\"$gt\": \"\"}}; (5) PHP: $_GET['user'] passed directly to find(). Tools: NoSQLMap, custom scripts. Detection: monitor for operator keys in input, $where usage. Mitigation: validate input types, use Mongoose/schema validation, disable $where, use parameterized queries (MongoDB driver), sanitize keys.",
+      "disproof": "Validate input types, use Mongoose/schema validation, disable $where, use parameterized queries, sanitize keys",
+      "sources": [
+        {
+          "source_name": "OWASP NoSQL Injection",
+          "url": "local://owasp-nosql",
+          "quote": "NoSQL injection exploits the dynamic query structure of document databases like MongoDB.",
+          "locator": "nosql"
+        },
+        {
+          "source_name": "MongoDB Operator Injection",
+          "url": "local://mongodb-operator-injection",
+          "quote": "MongoDB query operators ($ne, $gt, $regex) enable authentication bypass and data exfiltration.",
+          "locator": "mongo-operators"
+        },
+        {
+          "source_name": "NoSQLMap",
+          "url": "local://nosqlmap",
+          "quote": "NoSQLMap automates NoSQL injection detection and exploitation for MongoDB and CouchDB.",
+          "locator": "nosqlmap"
+        },
+        {
+          "source_name": "CWE-943",
+          "url": "local://cwe-943",
+          "quote": "Improper neutralization of special elements used in a NoSQL query leads to injection.",
+          "locator": "cwe-943"
+        },
+        {
+          "source_name": "Mongoose Validation",
+          "url": "local://mongoose-validation",
+          "quote": "Mongoose schema validation prevents operator injection by enforcing strict types.",
+          "locator": "mongoose"
+        }
+      ]
+    }
+  ]
+}

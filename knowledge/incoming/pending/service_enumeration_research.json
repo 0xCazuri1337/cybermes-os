@@ -1,0 +1,425 @@
+{
+  "class_id": "service_enumeration",
+  "items": [
+    {
+      "item_key": "service_enumeration.port_scanning",
+      "claim": "Port Scanning: discover open ports and services via TCP SYN, connect, UDP, and stealth scans to map attack surface",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Port scanning identifies open ports and running services on target hosts. Techniques: (1) TCP SYN scan (-sS): half-open, stealthy, default nmap; (2) TCP Connect scan (-sT): full three-way handshake, no raw sockets needed; (3) UDP scan (-sU): discovers UDP services (DNS, SNMP, DHCP); (4) FIN/NULL/Xmas scans (-sF/-sN/-sX): stealthy, bypass some stateless firewalls; (5) ACK scan (-sA): maps firewall rulesets; (6) Idle/Zombie scan (-sI): spoofed source via idle host; (7) Service version detection (-sV): banner grabbing + probes; (8) OS detection (-O): TCP/IP stack fingerprinting. Optimization: timing templates (-T0 to -T5), host discovery (-sn, -PS/-PA/-PU), port specification (-p-, -p1-1000). Tools: nmap, masscan, zmap, rustscan, naabu. Evasion: fragmentation (-f), decoys (-D), source port (--source-port), data length (--data-length), TTL (--ttl). Detection: IDS/IPS alerts, connection rate anomalies, SYN flood detection. Mitigation: host firewalls, port knocking, rate limiting, network segmentation, honeypots.",
+      "disproof": "Host firewalls, port knocking, rate limiting, network segmentation, honeypots",
+      "sources": [
+        {
+          "source_name": "Nmap Port Scanning",
+          "url": "local://nmap-port-scanning",
+          "quote": "Nmap provides comprehensive port scanning techniques including SYN, connect, UDP, and stealth scans for network discovery.",
+          "locator": "nmap-scans"
+        },
+        {
+          "source_name": "Masscan",
+          "url": "local://masscan",
+          "quote": "Masscan is a fast Internet-scale port scanner capable of scanning the entire Internet in under 6 minutes.",
+          "locator": "masscan"
+        },
+        {
+          "source_name": "RustScan",
+          "url": "local://rustscan",
+          "quote": "RustScan is a modern port scanner with automatic nmap integration for faster scanning.",
+          "locator": "rustscan"
+        },
+        {
+          "source_name": "TCP SYN Scan",
+          "url": "local://tcp-syn-scan",
+          "quote": "SYN scan is the default and most popular scan type; it is fast, stealthy, and works against any compliant TCP stack.",
+          "locator": "syn-scan"
+        },
+        {
+          "source_name": "UDP Scanning Challenges",
+          "url": "local://udp-scanning",
+          "quote": "UDP scanning is slower and less reliable due to lack of handshake, but critical for discovering DNS, SNMP, and other UDP services.",
+          "locator": "udp-scan"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.service_version_detection",
+      "claim": "Service Version Detection: identify exact service versions and configurations via banner grabbing and protocol-specific probes",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Service version detection determines exact software versions for vulnerability correlation. Techniques: (1) Banner grabbing: read initial service response (SSH-2.0-OpenSSH_8.9, 220 vsftpd 3.0.3); (2) Protocol probes: send protocol-specific requests (HTTP GET, SMTP EHLO, SNMP GET); (3) SSL/TLS certificates: extract version from certificate fields; (4) RPC endpoint mapper: query RPC services for version info; (5) SMB dialect negotiation: reveals Windows version; (6) NTP monlist: reveals NTP version and peers; (7) DNS version.bind: CHAOS TXT query for BIND version. Tools: nmap -sV, amap, banner-grab scripts, custom probes. Intensity levels: --version-intensity 0-9 (probe count). Bypass: banner obfuscation (ServerTokens Prod), custom banners, honeypots with fake versions. Detection: monitor for sequential probes to same port, unusual protocol sequences, version probe signatures. Mitigation: minimize banner info, custom banners, ServerTokens Off, honeypots, connection rate limiting.",
+      "disproof": "Minimize banner info, custom banners, ServerTokens Off, honeypots, connection rate limiting",
+      "sources": [
+        {
+          "source_name": "Nmap Service Detection",
+          "url": "local://nmap-service-detection",
+          "quote": "Nmap service version detection (-sV) interrogates open ports to determine service name and version using over 1000 probes.",
+          "locator": "nmap-sv"
+        },
+        {
+          "source_name": "Amap",
+          "url": "local://amap",
+          "quote": "Amap identifies applications on open ports by sending trigger packets and analyzing responses.",
+          "locator": "amap"
+        },
+        {
+          "source_name": "Banner Grabbing",
+          "url": "local://banner-grabbing",
+          "quote": "Banner grabbing collects identifying information from network services to fingerprint versions and configurations.",
+          "locator": "banner-grab"
+        },
+        {
+          "source_name": "SMB Fingerprinting",
+          "url": "local://smb-fingerprinting",
+          "quote": "SMB dialect negotiation reveals Windows version and configuration details.",
+          "locator": "smb-fingerprint"
+        },
+        {
+          "source_name": "SSL/TLS Certificate Analysis",
+          "url": "local://ssl-cert-analysis",
+          "quote": "SSL/TLS certificates often reveal server software versions in the Subject or Issuer fields.",
+          "locator": "ssl-cert"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.vulnerability_scanning",
+      "claim": "Service Vulnerability Scanning: automated detection of known vulnerabilities in discovered services using signature-based and behavioral checks",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Vulnerability scanning correlates service versions with known CVEs and tests for exploitable conditions. Techniques: (1) Version-based: match service version against CVE databases (NVD, Vulners, CVE-Search); (2) Credentialed scanning: authenticate to services for deeper checks (local checks, patch level, registry); (3) Configuration auditing: check against benchmarks (CIS, STIG, DISA); (4) Web application scanning: crawl + attack (SQLi, XSS, path traversal, SSRF); (5) Protocol-specific: SMB (MS17-010 EternalBlue, SMBGhost CVE-2020-0796), RDP (BlueKeep CVE-2019-0708), SSH (weak kex/ciphers, user enum CVE-2018-15473), TLS (Heartbleed CVE-2014-0160, POODLE); (6) Database: default creds, excessive privileges, weak encryption, public exposure; (7) Cloud metadata: IMDSv1/v2 exposure, instance profile enumeration. Tools: nmap --script vuln, Nessus, OpenVAS, Nuclei, Nikto, SQLMap, custom scripts. Nuclei templates: 5000+ YAML templates for CVEs, misconfigs, exposures. Evasion: WAF/IPS evasion, rate limiting, credential rotation, fragmentation. Detection: monitor for high-volume scanning, known scanner signatures, sequential CVE probes. Mitigation: patch management, WAF/IPS, network segmentation, credential rotation, disable unused services, honeypots.",
+      "disproof": "Patch management, WAF/IPS, network segmentation, credential rotation, disable unused services, honeypots",
+      "sources": [
+        {
+          "source_name": "Nmap NSE Vuln Scripts",
+          "url": "local://nmap-nse-vuln",
+          "quote": "Nmap NSE vulnerability scripts detect specific CVEs and misconfigurations across hundreds of services.",
+          "locator": "nmap-nse"
+        },
+        {
+          "source_name": "Nuclei Templates",
+          "url": "local://nuclei-templates",
+          "quote": "Nuclei uses YAML templates for fast, template-based vulnerability scanning across protocols with 5000+ community templates.",
+          "locator": "nuclei"
+        },
+        {
+          "source_name": "CIS Benchmarks",
+          "url": "local://cis-benchmarks",
+          "quote": "CIS Benchmarks provide configuration baselines for secure service deployment across operating systems and applications.",
+          "locator": "cis"
+        },
+        {
+          "source_name": "EternalBlue Detection",
+          "url": "local://eternalblue-detection",
+          "quote": "MS17-010 (EternalBlue) SMBv1 vulnerability detectable via transaction response analysis.",
+          "locator": "eternalblue"
+        },
+        {
+          "source_name": "BlueKeep Detection",
+          "url": "local://bluekeep-detection",
+          "quote": "CVE-2019-0708 (BlueKeep) RDP vulnerability detectable via specific channel setup sequence.",
+          "locator": "bluekeep"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.auth_enumeration",
+      "claim": "Authentication Enumeration: identify authentication mechanisms, user accounts, and credential policies via service-specific protocols",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Authentication enumeration discovers auth mechanisms and valid accounts across services. Techniques: (1) SMB: null sessions (IPC$), enum4linux-ng, rpcclient for user/group enumeration, share permissions; (2) LDAP: anonymous bind, search for users/groups, password policy attributes (lockoutDuration, maxPwdAge, pwdHistoryLength); (3) Kerberos: AS-REQ roasting (GetNPUsers.py -no-pass), kerberoasting (GetUserSPNs.py), AS-REP roasting (accounts without pre-auth); (4) SNMP: community string brute force (public, private, cisco), walk OID 1.3.6.1.4.1.77.1.2.25 for user accounts; (5) FTP: anonymous login, USER enumeration via response timing differences; (6) SSH: username enumeration via auth timing (CVE-2018-15473), keyboard-interactive prompts; (7) HTTP: login form analysis, password reset enumeration, API auth endpoints, OAuth/OIDC discovery; (8) RDP: NLA vs standard auth, credential validation timing; (9) MSSQL: xp_logininfo, SUSER_SNAME enumeration, linked servers; (10) Oracle: DEFAULT_PROFILE, DBA_USERS via SQL injection or TNSCMD. Tools: enum4linux-ng, kerbrute, GetNPUsers.py, GetUserSPNs.py, snmpwalk, nmap scripts (smb-enum-users, ldap-search, snmp-brute). Mitigation: disable null sessions, restrict LDAP anonymous bind, enable Kerberos pre-auth, strong SNMP community strings (v3), disable user enumeration in SSH/Http, account lockout policies.",
+      "disproof": "Disable null sessions, restrict LDAP anonymous bind, enable Kerberos pre-auth, strong SNMP v3, disable user enumeration, account lockout",
+      "sources": [
+        {
+          "source_name": "SMB Null Sessions",
+          "url": "local://smb-null-sessions",
+          "quote": "Null sessions allow anonymous access to IPC$ share for user and share enumeration on Windows systems.",
+          "locator": "smb-null"
+        },
+        {
+          "source_name": "Kerberoasting",
+          "url": "local://kerberoasting",
+          "quote": "Kerberoasting requests service tickets for SPNs and cracks them offline to recover service account passwords.",
+          "locator": "kerberoast"
+        },
+        {
+          "source_name": "AS-REP Roasting",
+          "url": "local://asrep-roasting",
+          "quote": "AS-REP roasting targets accounts without Kerberos pre-authentication to retrieve crackable hashes.",
+          "locator": "asrep"
+        },
+        {
+          "source_name": "LDAP Anonymous Bind",
+          "url": "local://ldap-anon-bind",
+          "quote": "Anonymous LDAP bind can reveal directory structure, users, groups, and password policies.",
+          "locator": "ldap-anon"
+        },
+        {
+          "source_name": "SSH User Enumeration",
+          "url": "local://ssh-user-enum",
+          "quote": "CVE-2018-15473 allows username enumeration in OpenSSH via malformed authentication requests.",
+          "locator": "ssh-cve-2018-15473"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.post_exploit_enum",
+      "claim": "Post-Exploitation Service Enumeration: enumerate services, sessions, and privileges after initial access for lateral movement and privilege escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Post-exploitation enumeration expands access from initial foothold. Techniques: (1) Process enumeration: ps, tasklist, Get-Process, ps aux for running services and owners; (2) Service enumeration: sc query, Get-Service, systemctl list-units for installed services, permissions, binary paths; (3) Scheduled tasks: schtasks /query, Get-ScheduledTask, crontab -l for persistence mechanisms; (4) Registry: HKLM\\SYSTEM\\CurrentControlSet\\Services for service config, ImagePath, FailureActions; (5) Network connections: netstat -ano, ss -tulpn, Get-NetTCPConnection for active sessions and listeners; (6) Token enumeration: whoami /priv, Get-TokenInformation for impersonation tokens, SeImpersonatePrivilege; (7) Lateral movement paths: SMB sessions (net session, Get-SmbSession), RDP sessions (qwinsta, query session), WinRM listeners (Get-PSSessionConfiguration); (8) Credential hunting: LSASS dumping (sekurlsa::logonpasswords), SAM/NTDS extraction (secretsdump.py), cached credentials, DPAPI keys; (9) Kerberos delegation: unconstrained/constrained delegation enumeration (Find-Delegation, Get-ADComputer); (10) Cloud metadata: IMDS (curl 169.254.169.254), instance profiles, managed identities, GCP metadata, Azure IMDS. Tools: PowerView, BloodHound, Seatbelt, SharpHound, Rubeus, Mimikatz, CrackMapExec, NetExec, LaZagne, SharpDPAPI. Mitigation: Credential Guard, LSA Protection (RunAsPPL), Restricted Admin Mode, tiered administration, monitoring for enumeration tools (EDR), network segmentation, least privilege, regular credential rotation.",
+      "disproof": "Credential Guard, LSA Protection, Restricted Admin Mode, tiered administration, EDR monitoring, network segmentation, least privilege",
+      "sources": [
+        {
+          "source_name": "BloodHound",
+          "url": "local://bloodhound",
+          "quote": "BloodHound uses graph theory to reveal hidden attack paths in Active Directory environments.",
+          "locator": "bloodhound"
+        },
+        {
+          "source_name": "PowerView",
+          "url": "local://powerview",
+          "quote": "PowerView provides PowerShell functions for AD enumeration and exploitation.",
+          "locator": "powerview"
+        },
+        {
+          "source_name": "Seatbelt",
+          "url": "local://seatbelt",
+          "quote": "Seatbelt performs host-based enumeration for post-exploitation situational awareness.",
+          "locator": "seatbelt"
+        },
+        {
+          "source_name": "Rubeus",
+          "url": "local://rubeus",
+          "quote": "Rubeus is a toolset for Kerberos interaction and abuse including delegation enumeration.",
+          "locator": "rubeus"
+        },
+        {
+          "source_name": "Mimikatz",
+          "url": "local://mimikatz",
+          "quote": "Mimikatz extracts credentials from LSASS memory for lateral movement and privilege escalation.",
+          "locator": "mimikatz"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.cloud_metadata",
+      "claim": "Cloud Metadata Service Enumeration: query instance metadata services (IMDS) for credentials, roles, and network configuration",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Cloud metadata services expose instance identity, credentials, and configuration. Attack vectors: (1) AWS IMDSv1: curl http://169.254.169.254/latest/meta-data/iam/security-credentials/ for IAM role credentials; (2) AWS IMDSv2: requires PUT token then GET, but still accessible from instance; (3) Azure IMDS: curl -H Metadata:true http://169.254.169.254/metadata/instance?api-version=2021-02-01 for managed identity tokens; (4) GCP Metadata: curl -H \"Metadata-Flavor: Google\" http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token; (5) DigitalOcean: curl http://169.254.169.254/metadata/v1.json; (6) Vultr: curl http://169.254.169.254/v1/instanceid; (7) Kubernetes: service account tokens at /var/run/secrets/kubernetes.io/serviceaccount/token. Exploitation: SSRF to metadata endpoints, container escape to host metadata, instance profile assumption. Tools: cloud-enum, Pacu, ScoutSuite, Prowler, custom SSRF payloads. Mitigation: enforce IMDSv2 (AWS), disable metadata service if unused, restrict IMDS with IAM policies, network policies for pods, metadata proxy, WAF rules for SSRF.",
+      "disproof": "Enforce IMDSv2, disable metadata service, restrict with IAM policies, network policies, metadata proxy, WAF SSRF rules",
+      "sources": [
+        {
+          "source_name": "AWS IMDSv2",
+          "url": "local://aws-imdsv2",
+          "quote": "AWS Instance Metadata Service v2 requires session-oriented requests with PUT token to prevent SSRF.",
+          "locator": "imdsv2"
+        },
+        {
+          "source_name": "Azure IMDS",
+          "url": "local://azure-imds",
+          "quote": "Azure Instance Metadata Service provides managed identity tokens and instance configuration.",
+          "locator": "azure-imds"
+        },
+        {
+          "source_name": "GCP Metadata",
+          "url": "local://gcp-metadata",
+          "quote": "Google Cloud Metadata Server provides service account tokens and instance metadata.",
+          "locator": "gcp-metadata"
+        },
+        {
+          "source_name": "SSRF to Metadata",
+          "url": "local://ssrf-metadata",
+          "quote": "Server-Side Request Forgery to cloud metadata endpoints is a critical attack vector for credential theft.",
+          "locator": "ssrf-metadata"
+        },
+        {
+          "source_name": "Kubernetes Service Account",
+          "url": "local://k8s-service-account",
+          "quote": "Kubernetes service account tokens mounted in pods enable cluster access if compromised.",
+          "locator": "k8s-sa"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.snmp_enum",
+      "claim": "SNMP Enumeration: extract system information, user accounts, network interfaces, and configuration via SNMP community strings",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "SNMP enumeration leverages SNMP protocol for detailed system reconnaissance. Techniques: (1) Community string brute force: public, private, cisco, admin, snmp, community; (2) SNMPv1/v2c: snmpwalk, snmpbulkwalk for full MIB tree; (3) System info: sysDescr (1.3.6.1.2.1.1.1), sysObjectID, sysUpTime, sysContact, sysName, sysLocation; (4) Network interfaces: ifTable (1.3.6.1.2.1.2.2) for IP/MAC/speed; (5) IP routing: ipRouteTable (1.3.6.1.2.1.4.21) for routing table; (6) TCP/UDP endpoints: tcpConnTable, udpTable for listening ports; (7) User accounts: HOST-RESOURCES-MIB hrSWRunTable, Windows OID 1.3.6.1.4.1.77.1.2.25; (8) Process list: hrSWRunTable for running processes; (9) Storage: hrStorageTable for disk info; (10) SNMPv3: username enumeration via auth failure messages. Tools: snmpwalk, snmpbulkwalk, onesixtyone, snmp-check, nmap snmp scripts, braa. Mitigation: SNMPv3 only (authPriv), strong community strings, restrict SNMP access via ACL/VACM, disable if unused, change default community strings.",
+      "disproof": "SNMPv3 authPriv only, strong community strings, restrict via ACL/VACM, disable if unused",
+      "sources": [
+        {
+          "source_name": "SNMP Enumeration",
+          "url": "local://snmp-enum",
+          "quote": "SNMP provides extensive system information including users, processes, network config, and storage via standard MIBs.",
+          "locator": "snmp-enum"
+        },
+        {
+          "source_name": "Onesixtyone",
+          "url": "local://onesixtyone",
+          "quote": "Onesixtyone is a fast SNMP community string scanner for discovering valid community strings.",
+          "locator": "onesixtyone"
+        },
+        {
+          "source_name": "SNMPv3 Security",
+          "url": "local://snmpv3-security",
+          "quote": "SNMPv3 provides authentication and encryption (authPriv) replacing vulnerable community strings.",
+          "locator": "snmpv3"
+        },
+        {
+          "source_name": "Windows SNMP OIDs",
+          "url": "local://windows-snmp-oids",
+          "quote": "Windows SNMP exposes user accounts via OID 1.3.6.1.4.1.77.1.2.25 and processes via HOST-RESOURCES-MIB.",
+          "locator": "windows-snmp"
+        },
+        {
+          "source_name": "VACM Access Control",
+          "url": "local://vacm-access-control",
+          "quote": "View-based Access Control Model (VACM) restricts SNMP access to specific MIB subtrees per community/user.",
+          "locator": "vacm"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.smb_enum",
+      "claim": "SMB Enumeration: enumerate shares, users, groups, policies, and domain information via SMB/RPC",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "SMB enumeration reveals Windows domain and host information. Techniques: (1) Share enumeration: net view, smbclient -L, enum4linux-ng, nmap smb-enum-shares; (2) Null session: anonymous IPC$ connection for user/group enumeration (pre-Windows 2000, disabled by default); (3) User enumeration: rpcclient enumdomusers, enum4linux-ng -U, samrdump.py; (4) Group enumeration: rpcclient enumdomgroups, group membership; (5) Password policy: rpcclient getdompwinfo for min age, max age, lockout threshold; (6) Domain info: rpcclient querydominfo, lsaenumsid; (7) LSA secrets: lsaenumprivs, lsaretrievprivatedata; (8) Registry: remote registry access via winreg pipe; (9) Service enumeration: svcctl pipe for service list; (10) Printer enumeration: spoolss for print spooler info. Tools: enum4linux-ng, rpcclient, smbclient, crackmapexec, nmap smb scripts, smbmap. Mitigation: disable null sessions (RestrictAnonymous=1/2), restrict RPC via firewall, enable SMB signing, disable SMBv1, strong passwords, account lockout, monitor Event ID 4624/4625.",
+      "disproof": "RestrictAnonymous=2, restrict RPC, SMB signing, disable SMBv1, strong passwords, account lockout, monitor auth events",
+      "sources": [
+        {
+          "source_name": "Enum4linux-ng",
+          "url": "local://enum4linux-ng",
+          "quote": "Enum4linux-ng is a modern tool for enumerating SMB shares, users, groups, and domain information.",
+          "locator": "enum4linux-ng"
+        },
+        {
+          "source_name": "RPC Client",
+          "url": "local://rpcclient",
+          "quote": "Rpcclient provides low-level access to MS-RPC services for detailed Windows enumeration.",
+          "locator": "rpcclient"
+        },
+        {
+          "source_name": "Null Session Restriction",
+          "url": "local://null-session-restrict",
+          "quote": "RestrictAnonymous registry values (1 or 2) limit anonymous access to IPC$ and registry.",
+          "locator": "restrictanonymous"
+        },
+        {
+          "source_name": "SMB Signing",
+          "url": "local://smb-signing",
+          "quote": "SMB signing prevents man-in-the-middle and relay attacks on SMB traffic.",
+          "locator": "smb-signing"
+        },
+        {
+          "source_name": "CrackMapExec",
+          "url": "local://crackmapexec",
+          "quote": "CrackMapExec automates SMB enumeration and credential testing across networks.",
+          "locator": "crackmapexec"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.ldap_enum",
+      "claim": "LDAP Enumeration: query directory services for users, groups, computers, trusts, and password policies",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "LDAP enumeration extracts Active Directory and directory service information. Techniques: (1) Anonymous bind: ldapsearch -x -H ldap://target -b \"dc=domain,dc=com\" for naming contexts; (2) Naming contexts: rootDSE attributes (defaultNamingContext, configurationNamingContext, schemaNamingContext); (3) User enumeration: filter (objectClass=user) with attributes (sAMAccountName, userPrincipalName, mail, lastLogon, pwdLastSet, userAccountControl); (4) Group enumeration: (objectClass=group) with member, memberOf; (5) Computer enumeration: (objectClass=computer) for OS version, lastLogon; (6) Trust enumeration: (objectClass=trustedDomain) for domain trusts; (7) Password policy: (objectClass=domainDNS) with maxPwdAge, minPwdAge, lockoutDuration, lockoutThreshold; (8) GPO enumeration: (objectClass=groupPolicyContainer); (9) SPN enumeration: (servicePrincipalName=*) for kerberoasting targets; (10) ACL enumeration: nTSecurityDescriptor for permissions. Tools: ldapsearch, ldapdomaindump, adfind, windapsearch, BloodHound (SharpHound), enum4linux-ng. Mitigation: disable anonymous bind, restrict LDAP access via firewall, enable LDAP signing, LDAP channel binding, monitor for anomalous LDAP queries.",
+      "disproof": "Disable anonymous bind, restrict LDAP access, LDAP signing, channel binding, monitor anomalous queries",
+      "sources": [
+        {
+          "source_name": "LDAP Anonymous Bind",
+          "url": "local://ldap-anon-bind",
+          "quote": "Anonymous LDAP bind can reveal directory structure, users, groups, and password policies.",
+          "locator": "ldap-anon"
+        },
+        {
+          "source_name": "Ldapdomaindump",
+          "url": "local://ldapdomaindump",
+          "quote": "Ldapdomaindump extracts all domain information via LDAP and outputs in HTML/JSON/Greppable formats.",
+          "locator": "ldapdomaindump"
+        },
+        {
+          "source_name": "Windapsearch",
+          "url": "local://windapsearch",
+          "quote": "Windapsearch automates LDAP enumeration for Active Directory reconnaissance.",
+          "locator": "windapsearch"
+        },
+        {
+          "source_name": "BloodHound LDAP",
+          "url": "local://bloodhound-ldap",
+          "quote": "BloodHound uses LDAP to collect AD data for attack path analysis.",
+          "locator": "bloodhound-ldap"
+        },
+        {
+          "source_name": "LDAP Signing",
+          "url": "local://ldap-signing",
+          "quote": "LDAP signing and channel binding prevent tampering and relay attacks on LDAP traffic.",
+          "locator": "ldap-signing"
+        }
+      ]
+    },
+    {
+      "item_key": "service_enumeration.rdp_enum",
+      "claim": "RDP Enumeration: identify RDP configuration, security settings, and exposed credentials via RDP protocol",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "RDP enumeration discovers Remote Desktop configuration and vulnerabilities. Techniques: (1) Service detection: nmap -p 3389 -sV for RDP version, security protocol; (2) NLA detection: check for CredSSP support (Network Level Authentication); (3) Certificate extraction: TLS certificate from RDP for hostname, CA, validity; (4) BlueKeep check: CVE-2019-0708 via specific channel negotiation; (5) DejaBlue check: CVE-2019-1181/1182 via dynamic virtual channels; (6) Username enumeration: RDP login screen timing (patched in newer versions); (7) Brute force: hydra, crowbar, nmap rdp-brute for credential testing; (8) Session enumeration: qwinsta /server:target for active/disconnected sessions; (9) RDP gateway: check for RD Gateway role on 443; (10) Drive redirection: check for client drive mapping exposure. Tools: nmap (rdp-ntlm-info, rdp-enum-encryption, rdp-vuln-ms12-020), xfreerdp, rdesktop, hydra, crowbar. Mitigation: enable NLA, restrict RDP via firewall/VPN, disable if unused, strong passwords, account lockout, MFA, RD Gateway with MFA, patch BlueKeep/DejaBlue, monitor Event ID 4624/4625 logon type 10.",
+      "disproof": "Enable NLA, restrict RDP via firewall/VPN, disable if unused, strong passwords, MFA, RD Gateway, patch vulnerabilities",
+      "sources": [
+        {
+          "source_name": "Nmap RDP Scripts",
+          "url": "local://nmap-rdp-scripts",
+          "quote": "Nmap RDP scripts detect encryption level, NLA support, and vulnerabilities like BlueKeep.",
+          "locator": "nmap-rdp"
+        },
+        {
+          "source_name": "BlueKeep Detection",
+          "url": "local://bluekeep-detection",
+          "quote": "CVE-2019-0708 (BlueKeep) RDP vulnerability detectable via specific channel setup sequence.",
+          "locator": "bluekeep"
+        },
+        {
+          "source_name": "DejaBlue Vulnerabilities",
+          "url": "local://dejablue",
+          "quote": "CVE-2019-1181/1182 (DejaBlue) RDP vulnerabilities in dynamic virtual channels.",
+          "locator": "dejablue"
+        },
+        {
+          "source_name": "Network Level Authentication",
+          "url": "local://rdp-nla",
+          "quote": "Network Level Authentication (NLA) requires authentication before RDP session establishment, preventing unauthenticated access.",
+          "locator": "rdp-nla"
+        },
+        {
+          "source_name": "RD Gateway",
+          "url": "local://rd-gateway",
+          "quote": "Remote Desktop Gateway encapsulates RDP in HTTPS for secure remote access with MFA support.",
+          "locator": "rd-gateway"
+        }
+      ]
+    }
+  ]
+}

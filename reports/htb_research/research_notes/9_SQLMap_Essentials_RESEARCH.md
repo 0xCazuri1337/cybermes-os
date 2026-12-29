@@ -1,0 +1,153 @@
+# HTB Academy Module: 9 SQLMap Essentials
+
+**Source:** 9_SQLMap_Essentials.txt
+**Size:** 89843 chars
+
+## Techniques
+- Target connection Injection Fingerprinting
+- Enumeration Optimization Protection detection and bypass using
+- "tamper" scripts
+- Techniques:
+- --technique=TECH.. SQL injection techniques to use (default "BEUSTQ")
+- The technique characters BEUSTQ refers to the following:
+- whether the SQL query returned TRUE or FALSE. This ranges from fuzzy comparisons of
+- --method=METHOD Force usage of given HTTP method (e.g. PUT)
+- value tampering, as the resulting errors are easily recognized:
+- technique tests as there is at least one other (potential) technique found
+- [22:26:56] [INFO] 'ORDER BY' technique appears to be usable. This should
+- technique test
+- the usage of advanced internal mechanisms, such as dynamicity/reflection removal or fuzzy
+- Extending UNION query injection technique tests
+- "automatically extending ranges for UNION query injection technique tests as there is
+- at least one other (potential) technique found"
+- vulnerable, especially as one other (potential) SQLi technique is found, SQLMap extends the
+- Technique appears to be usable
+- "ORDER BY' technique appears to be usable. This should reduce the time needed to
+- UNION query injection technique test"
+- sent, a technique known as ORDER BY is checked for usability. In case that it is usable,
+- conducting the binary-search approach.
+- parameter finding (e.g. --crawl, --forms or -g).
+- Also, if we wanted to specify an alternative HTTP method, other than GET and POST (e.g.,
+- PUT), we can utilize the option --method, as follows:
+- sqlmap -u www.target.com --data='id=1' --method PUT
+- Techniques
+- technique can specify the SQLi technique to be used.
+- these techniques with --technique=BEU.
+- more advanced techniques to enumerate data of interest further in this section.
+
+## Tools
+- SQLMap Overview
+- SQLMap is a free and open-source penetration testing tool written in Python that automates
+- the process of detecting and exploiting SQL injection (SQLi) flaws. SQLMap has been
+- python sqlmap.py -u 'http://inlanefreight.htb/page.php?id=5'
+- |_|V... |_| http://sqlmap.org
+- [!] legal disclaimer: Usage of sqlmap for attacking targets without prior
+- SQLMap comes with a powerful detection engine, numerous features, and a broad range of
+- SQLMap Installation
+- SQLMap is pre-installed on your Pwnbox, and the majority of security-focused operating
+- systems. SQLMap is also found on many Linux Distributions' libraries. For example, on
+- sudo apt install sqlmap
+- git clone --depth 1 https://github.com/sqlmapproject/sqlmap.git sqlmap-dev
+- After that, SQLMap can be run with:
+- python sqlmap.py
+- SQLMap has the largest support for DBMSes of any other SQL exploitation tool. SQLMap
+- The SQLMap team also works to add and support new DBMSes periodically.
+- SQLMap is the only penetration testing tool that can properly detect and exploit all known
+- SQLi types. We see the types of SQL injections supported by SQLMap with the sqlmap -hh
+- sqlmap -hh
+- SQLMap exploits Boolean-based blind SQL Injection vulnerabilities through the
+- current DBMS are used, targeting the functions that cause known misbehaviors. SQLMap
+- SQLMap can use such vulnerabilities to run non-query statements executed in advanced
+- uncommon, as it needs the vulnerable web app to be written in a certain way. Still, SQLMap
+- based blind SQLi). SQLMap supports out-of-band SQLi through "DNS exfiltration," where
+- By running the SQLMap on the DNS server for the domain under control (e.g.
+- .attacker.com), SQLMap can perform the attack by forcing the server to request non-
+- want to receive. SQLMap can then collect these erroring DNS requests and collect the foo
+- Getting Started with SQLMap
+- Upon starting using SQLMap, the first stop for new users is usually the program's help
+- sqlmap -h
+
+## Payloads
+- the process of detecting and exploiting SQL injection (SQLi) flaws. SQLMap has been
+- [12:56:00] [INFO] testing for SQL injection on GET parameter 'id'
+- Target connection Injection Fingerprinting
+- Enumeration Optimization Protection detection and bypass using
+- SQLMap has the largest support for DBMSes of any other SQL exploitation tool. SQLMap
+- Supported SQL Injection Types
+- SQLMap is the only penetration testing tool that can properly detect and exploit all known
+- SQLi types. We see the types of SQL injections supported by SQLMap with the sqlmap -hh
+- --technique=TECH.. SQL injection techniques to use (default "BEUSTQ")
+- Boolean-based blind SQL Injection
+- Example of Boolean-based blind SQL Injection:
+- SQLMap exploits Boolean-based blind SQL Injection vulnerabilities through the
+- Boolean-based blind SQL Injection is considered as the most common SQLi type
+- Error-based SQL Injection
+- Example of Error-based SQL Injection:
+- used to carry the results for requested queries. In such cases, specialized payloads for the
+- has the most comprehensive list of such related payloads and covers Error-based SQL
+- Injection for the following DBMSes:
+- Example of UNION query-based SQL Injection:
+- within the page response itself. This type of SQL injection is considered the fastest, as, in the
+- Time-based blind SQL Injection
+- Example of Time-based blind SQL Injection:
+- The principle of Time-based blind SQL Injection is similar to the Boolean-based blind
+- SQL Injection, but here the response time is used as the source for the differentiation
+- Time-based blind SQL Injection is considerably slower than the boolean-based blind
+- used in cases where Boolean-based blind SQL Injection is not applicable. For example,
+- Injection would not really work in this case.
+- This type of injection embedded a query within the original query. Such SQL injection is
+- Out-of-band SQL Injection
+- Example of Out-of-band SQL Injection:
+
+## Methodology
+- the process of detecting and exploiting SQL injection (SQLi) flaws. SQLMap has been
+- process, time-based SQLi is used out of the necessity, as Boolean-based blind SQL
+- -g GOOGLEDORK Process Google dork results as target URLs
+- Such cases ease the process of SQLi detection, especially in case of manual parameter
+- injection process. This shows us exactly what kind of vulnerabilities SQLMap is exploiting,
+- indicator that the value of the tested parameter is not processed by the target, at least in the
+- JSON data found in HTTP body. Do you want to process it? [Y/n/q]
+- Finally, we can utilize the --proxy option to redirect the whole traffic through a (MiTM)
+- process considerably slower. Nevertheless, in special cases of SQLi vulnerabilities, where
+- identified earlier and directly start the DBMS enumeration process.
+- processing with other tools [y/N] N
+- [14:31:41] [INFO] starting 8 processes
+- Hash cracking attacks are performed in a multi-processing manner, based on the number of
+- ease the whole process, SQLMap has a special switch --passwords designed especially
+- [14:25:20] [INFO] starting 8 processes
+- whole enumeration process on the target itself, and provide the entire enumeration details.
+- Finally, one of the most popular mechanisms implemented in SQLMap for bypassing
+- can use the --file-write and --file-dest options. First, let's prepare a basic PHP web
+
+## Mitigations
+- data, will prevent the correct detection and exploitation of the potential SQLi vulnerability.
+- Upgrade-Insecure-Requests: 1
+- db), or password hashes ( --passwords). SQLMap will skip SQLi detection if it has been
+- [14:31:41] [INFO] recognized possible password hashes in column 'password'
+- do you want to store hashes to a temporary file for eventual further
+- [14:31:41] [INFO] using hash method 'sha1_generic_passwd'
+- [14:31:41] [INFO] cracked password '05adrian' for hash
+- [14:31:41] [INFO] cracked password '1201Hunt' for hash
+- [14:31:47] [INFO] cracked password 'Zc1uowqg6' for hash
+- We can see in the previous example that SQLMap has automatic password hashes cracking
+- capabilities. Upon retrieving any value that resembles a known hash format, SQLMap
+- prompts us to perform a dictionary-based attack on the found hashes.
+- Hash cracking attacks are performed in a multi-processing manner, based on the number of
+- cracking 31 different types of hash algorithms, with an included dictionary containing 1.4
+- available password leaks). Thus, if a password hash is not randomly chosen, there is a good
+- [14:25:20] [INFO] fetching database users password hashes
+- password hashes? [Y/n/q] Y
+- [14:25:20] [INFO] using hash method 'mysql_passwd'
+- database management system users password hashes:
+- password hash: *6B2C58EABD91C1776DA223B088B601604F898847
+- password hash: *00E247AC5F9AF26AE0194B41E1E769DEE1429A29
+- preventing automatic exploitation. Otherwise, we can expect problems when running an
+- was the prevention of scenarios with malicious links, where just opening these links would
+- easily prevent CSRF attempts while at the same time averting some of the automation tools.
+- id=1&h=c4ca4238a0b923820dcc509a6f75849b" --eval="import hashlib;
+- h=hashlib.md5(id).hexdigest()" --batch -v 5 | grep URI
+- If we wanted to be sure that Tor is properly being used, to prevent unwanted behavior, we
+- WAF Bypass
+- the existence of a WAF (Web Application Firewall). There will be a substantial change in the
+- For example, if one of the most popular WAF solutions (ModSecurity) is implemented, there
+

@@ -1,0 +1,395 @@
+{
+  "class_id": "windows_privesc_token",
+  "items": [
+    {
+      "item_key": "windows_privesc_token.token_impersonation_seimpersonate",
+      "claim": "SeImpersonatePrivilege allows a process to impersonate any token it can obtain a handle to, enabling privilege escalation via token theft from privileged services",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SeImpersonatePrivilege is a powerful Windows privilege that allows a process to impersonate any security token it can acquire a handle to. This is the core enabler for 'potato' family exploits (JuicyPotato, RoguePotato, SweetPotato, etc.). Attack flow: 1) Attacker has code execution in context of service account with SeImpersonatePrivilege (e.g., IIS APPPOOL, MSSQLSERVER). 2) Attacker triggers privileged service (SYSTEM) to connect back via RPC/NTLM relay. 3) Attacker obtains handle to SYSTEM token via AcceptSecurityContext/RpcImpersonateClient. 4) Attacker uses DuplicateTokenEx + ImpersonateLoggedOnUser or CreateProcessWithTokenW to spawn SYSTEM process. Key APIs: OpenThreadToken, DuplicateTokenEx, ImpersonateLoggedOnUser, SetThreadToken, CreateProcessWithTokenW, CreateProcessAsUserW. Detection: Event ID 4672 (special privileges assigned) for SeImpersonatePrivilege, Event ID 4624 logon type 9 (NewCredentials) or type 3 (Network) with elevated token, Sysmon Event ID 1 (process creation) with parent not matching expected service.",
+      "disproof": "SeImpersonatePrivilege removed from service accounts (hardening). Run services as virtual accounts / gMSA without SeImpersonate. Protected Users group blocks NTLM delegation. Authentication Policies silos. Monitor for token manipulation API chains.",
+      "sources": [
+        {
+          "source_name": "MITRE ATT&CK T1134.001",
+          "url": "local://mitre-t1134-001",
+          "quote": "Adversaries may create a new access token to operate under a different user or system security context",
+          "locator": "mitre-t1134-001"
+        },
+        {
+          "source_name": "SeImpersonatePrivilege Microsoft Docs",
+          "url": "local://seimpersonate-privilege",
+          "quote": "SeImpersonatePrivilege allows a process to impersonate a client, enabling the process to act as the client on the local system",
+          "locator": "seimpersonate-priv"
+        },
+        {
+          "source_name": "Potato Exploits Overview",
+          "url": "local://potato-exploits",
+          "quote": "JuicyPotato, RoguePotato, SweetPotato, and other variants abuse SeImpersonatePrivilege via COM/RPC to escalate to SYSTEM",
+          "locator": "potato-exploits"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.token_theft_duplicate_token_ex",
+      "claim": "DuplicateTokenEx duplicates an existing access token and ImpersonateLoggedOnUser lets the calling thread impersonate that logged-on user's security context",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Token duplication via DuplicateTokenEx: 1) Attacker obtains handle to privileged process token (OpenProcessToken with TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_IMPERSONATE). 2) DuplicateTokenEx with SecurityImpersonation or SecurityDelegation level creates impersonation token. 3) ImpersonateLoggedOnUser or SetThreadToken applies token to current thread. 4) CreateProcessWithTokenW / CreateProcessAsUserW spawns new process with stolen token. Requirements: SeImpersonatePrivilege (for impersonation level >= SecurityImpersonation) OR SeAssignPrimaryTokenPrivilege (for CreateProcessAsUserW). Target processes: lsass.exe (SYSTEM), services.exe, privileged service processes. Detection: Sysmon Event ID 10 (process access) targeting lsass.exe or service processes with GrantedAccess including TOKEN_DUPLICATE (0x0002), Event ID 4624 logon type 3/9 with elevated token.",
+      "disproof": "Protected Process Light (PPL) for LSASS blocks OpenProcessToken. Credential Guard isolates tokens in VTL1. Remove SeImpersonate/SeAssignPrimaryToken from service accounts. Monitor for OpenProcessToken with duplicate/impersonate access.",
+      "sources": [
+        {
+          "source_name": "DuplicateTokenEx Microsoft Docs",
+          "url": "local://duplicatetokenex",
+          "quote": "DuplicateTokenEx creates a new access token that duplicates an existing token with specified impersonation level",
+          "locator": "duplicatetokenex"
+        },
+        {
+          "source_name": "Token Theft Windows",
+          "url": "local://token-theft-windows",
+          "quote": "OpenProcessToken with TOKEN_DUPLICATE followed by DuplicateTokenEx and ImpersonateLoggedOnUser enables token theft",
+          "locator": "token-theft"
+        },
+        {
+          "source_name": "Windows Token Impersonation Levels",
+          "url": "local://token-impersonation-levels",
+          "quote": "SecurityImpersonation and SecurityDelegation levels permit impersonation; SecurityIdentification does not",
+          "locator": "impersonation-levels"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.create_token_privilege_secreatetoken",
+      "claim": "SeCreateTokenPrivilege allows building a brand-new primary token with arbitrary group SIDs (including BUILTIN\\Administrators) for instant privilege escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SeCreateTokenPrivilege is the most powerful token privilege - it allows creating arbitrary tokens from scratch via NtCreateToken / LsaLogonUser. Unlike SeImpersonate/SeAssignPrimaryToken which require an existing token to duplicate, SeCreateTokenPrivilege builds a new primary token with attacker-chosen SIDs. Attack: 1) Process with SeCreateTokenPrivilege (rare - typically only SYSTEM, Local Service, Network Service). 2) Call NtCreateToken or LsaLogonUser with custom SID array including S-1-5-32-544 (BUILTIN\\Administrators). 3) Resulting token has full admin rights without ever opening SYSTEM token handle. This bypasses all token theft mitigations (PPL, Credential Guard). Extremely rare in practice - only default holders are SYSTEM-level accounts. Detection: Event ID 4672 for SeCreateTokenPrivilege assignment (should never appear for non-SYSTEM), Event ID 4624 logon type 2 (Interactive) or 3 with token containing Administrators SID from non-standard source.",
+      "disproof": "SeCreateTokenPrivilege never granted to user accounts. Only SYSTEM, Local Service, Network Service hold it by default. Any non-SYSTEM process with this privilege is immediate compromise indicator.",
+      "sources": [
+        {
+          "source_name": "SeCreateTokenPrivilege Microsoft Docs",
+          "url": "local://secreatetoken-privilege",
+          "quote": "SeCreateTokenPrivilege allows a process to create an access token with arbitrary privileges and groups",
+          "locator": "secreatetoken-priv"
+        },
+        {
+          "source_name": "NtCreateToken Windows Internals",
+          "url": "local://ntcreatetoken",
+          "quote": "NtCreateToken with SeCreateTokenPrivilege builds primary token with attacker-controlled SIDs including BUILTIN\\Administrators",
+          "locator": "ntcreatetoken"
+        },
+        {
+          "source_name": "Token Privileges Comparison",
+          "url": "local://token-privileges-comparison",
+          "quote": "SeCreateTokenPrivilege is distinct from SeImpersonatePrivilege and SeAssignPrimaryTokenPrivilege - it creates new tokens rather than duplicating existing ones",
+          "locator": "token-priv-comparison"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.adjust_token_privileges_enables_existing",
+      "claim": "AdjustTokenPrivileges can only enable/disable privileges already present in a token, never add new ones - a token without SeDebugPrivilege cannot gain it by adjustment alone",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "AdjustTokenPrivileges is commonly misunderstood. It modifies the enabled/disabled state of privileges ALREADY PRESENT in the token's privilege array. It cannot add privileges not in the token. Attack relevance: 1) Process has token with SeDebugPrivilege but disabled. 2) AdjustTokenPrivileges enables it -> can now OpenProcess PROCESS_ALL_ACCESS on lsass.exe. 3) Process has SeImpersonatePrivilege disabled -> enable -> token theft. 4) Process has SeAssignPrimaryTokenPrivilege disabled -> enable -> CreateProcessAsUserW. Detection: Monitor AdjustTokenPrivileges calls (API monitoring, ETW), correlate with subsequent privileged actions (OpenProcess lsass, token duplication). Event ID 4672 shows privileges at logon; changes via AdjustTokenPrivileges not logged but cause behavioral changes.",
+      "disproof": "Token privileges fixed at creation (logon). AdjustTokenPrivileges only toggles existing. If privilege not in token at logon, cannot be added later (except via SeCreateTokenPrivilege).",
+      "sources": [
+        {
+          "source_name": "AdjustTokenPrivileges Microsoft Docs",
+          "url": "local://adjusttokenprivileges",
+          "quote": "AdjustTokenPrivileges enables or disables privileges in the specified access token, but cannot add privileges not already present",
+          "locator": "adjusttokenprivileges"
+        },
+        {
+          "source_name": "Windows Token Privilege Model",
+          "url": "local://windows-token-privilege-model",
+          "quote": "Privileges are assigned at token creation (logon); AdjustTokenPrivileges only modifies enabled/disabled state",
+          "locator": "token-priv-model"
+        },
+        {
+          "source_name": "SeDebugPrivilege Token",
+          "url": "local://sedebugprivilege-token",
+          "quote": "SeDebugPrivilege must be present in token at creation; enabling via AdjustTokenPrivileges requires it to already exist disabled",
+          "locator": "sedebugprivilege"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.runas_netonly_new_credentials",
+      "claim": "runas /netonly creates a LOGON32_LOGON_NEW_CREDENTIALS token that keeps local identity while authenticating remotely with alternate credentials",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "runas /netonly is a lateral movement technique: 1) Attacker has valid domain credentials (user:pass). 2) runas /netonly /user:domain\\user cmd.exe creates new process. 3) Locally: whoami shows original user, token has original SIDs. 4) Remotely: outbound SMB/WinRM/LDAP/Kerberos/NTLM uses alternate credentials. 5) This enables accessing remote resources as different user without local privilege escalation. Logon type: LOGON32_LOGON_NEW_CREDENTIALS (9). Detection: Event ID 4624 logon type 9 (NewCredentials) - shows both 'Account For Which Logon Was Requested' (alternate creds) and 'Account That Requested Logon' (original user). Mismatch between the two fields indicates runas /netonly usage. Process created has original user token locally but alternate creds for network.",
+      "disproof": "Logon type 9 is legitimate for cross-forest authentication. Correlate with unusual process (cmd.exe, powershell.exe) from non-admin user making outbound connections to sensitive servers.",
+      "sources": [
+        {
+          "source_name": "RunAs NetOnly Microsoft Docs",
+          "url": "local://runas-netonly",
+          "quote": "runas /netonly uses LOGON32_LOGON_NEW_CREDENTIALS keeping local identity while using alternate credentials for network authentication",
+          "locator": "runas-netonly"
+        },
+        {
+          "source_name": "Event ID 4624 Type 9",
+          "url": "local://event-4624-type9",
+          "quote": "Logon type 9 (NewCredentials) records both the requesting account and the account whose credentials were used",
+          "locator": "event-4624-type9"
+        },
+        {
+          "source_name": "Lateral Movement RunAs NetOnly",
+          "url": "local://lateral-runas-netonly",
+          "quote": "runas /netonly enables lateral movement using stolen credentials without local privilege escalation",
+          "locator": "lateral-runas-netonly"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.lsa_logon_session_token_creation",
+      "claim": "LSA creates a logon session and access token only after successful authentication - token creation is proof of completed authentication",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "LSA (Local Security Authority) token creation flow: 1) Credentials received (interactive, network, service, batch). 2) Authentication package (MSV1_0, Kerberos, Negotiate) validates credentials. 3) On success: LSA creates logon session (LUID) and access token with user SID, groups, privileges. 4) Token attached to initial process. Key insight: token exists ONLY after successful auth. No token = no successful auth. Detection: Event ID 4624 (successful logon) always precedes process creation with new token. Event ID 4672 (special logon) for admin privileges. Correlation: 4624 -> 4672 (if admin) -> 4688 (process creation with new token). LsaLogonUser API is the internal entry point for all logon types.",
+      "disproof": "Failed logons (4625) do not create tokens. Anonymous logons create minimal token. Service logons create token with service SID.",
+      "sources": [
+        {
+          "source_name": "LSA Logon Process",
+          "url": "local://lsa-logon-process",
+          "quote": "LSA creates logon session and access token only after successful authentication via authentication package",
+          "locator": "lsa-logon"
+        },
+        {
+          "source_name": "LsaLogonUser Microsoft Docs",
+          "url": "local://lsalogonuser",
+          "quote": "LsaLogonUser is the internal API that authenticates credentials and creates the access token and logon session",
+          "locator": "lsalogonuser"
+        },
+        {
+          "source_name": "Windows Logon Session Token",
+          "url": "local://logon-session-token",
+          "quote": "Access token is created by LSA after successful authentication and attached to the initial process of the logon session",
+          "locator": "logon-session-token"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.restricted_token_lua_variant",
+      "claim": "LUA restricted token variant runs process with most privileges disabled - filtered token governs child instead of full admin token",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "LUA (Local User Account) restricted token: When admin user logs in interactively, LSA creates TWO linked tokens: 1) Full admin token (elevated). 2) Filtered/restricted token (medium integrity) with admin privileges REMOVED or DISABLED. Standard (non-elevated) processes get filtered token. CreateRestrictedToken API can create custom restricted tokens: disable specific privileges, remove groups, set integrity level. UAC uses this for 'Run as administrator' vs standard launch. Detection: Process with medium integrity but admin user SID - check token privileges/groups vs full admin token. Event ID 4624 + 4672 for elevated, 4624 without 4672 for filtered. CreateRestrictedToken calls via API monitoring.",
+      "disproof": "UAC enabled (default) creates filtered token for non-elevated processes. Disabling UAC removes split token (security risk). Standard users never get elevated token.",
+      "sources": [
+        {
+          "source_name": "LUA Restricted Token",
+          "url": "local://lua-restricted-token",
+          "quote": "Interactive admin logon creates split tokens: full admin and filtered (medium integrity) with privileges removed",
+          "locator": "lua-restricted"
+        },
+        {
+          "source_name": "CreateRestrictedToken Microsoft Docs",
+          "url": "local://createrestrictedtoken",
+          "quote": "CreateRestrictedToken creates a new restricted token with disabled privileges, removed SIDs, and lower integrity level",
+          "locator": "createrestrictedtoken"
+        },
+        {
+          "source_name": "UAC Token Filtering",
+          "url": "local://uac-token-filtering",
+          "quote": "UAC uses CreateRestrictedToken to filter admin privileges for non-elevated processes",
+          "locator": "uac-token-filter"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.token_impersonation_vs_primary",
+      "claim": "Impersonation token lets server thread act as client; primary token defines process - confusing the two misdirects escalation attempts",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Token type distinction critical for escalation: 1) Primary token: attached to process (ProcessToken), defines process security context, used for CreateProcessAsUserW. 2) Impersonation token: attached to thread (ThreadToken), lets server thread act as client, used for SetThreadToken / ImpersonateLoggedOnUser. Conversion: DuplicateTokenEx(Primary) -> Impersonation token (SecurityImpersonation level). DuplicateTokenEx(Impersonation) -> Primary token (with SeAssignPrimaryTokenPrivilege). Escalation paths: Primary token theft -> CreateProcessAsUserW (needs SeAssignPrimaryTokenPrivilege). Impersonation token theft -> SetThreadToken + CreateProcessWithTokenW (needs SeImpersonatePrivilege). Detection: Check token type via GetTokenInformation(TokenType). Primary=1, Impersonation=2. Thread vs process token assignment.",
+      "disproof": "Primary token cannot be directly assigned to thread. Impersonation token cannot create process without SeAssignPrimaryTokenPrivilege. Token type determines valid escalation APIs.",
+      "sources": [
+        {
+          "source_name": "Primary vs Impersonation Token",
+          "url": "local://primary-vs-impersonation",
+          "quote": "Primary token defines process security context; impersonation token lets thread act as different user",
+          "locator": "primary-vs-impersonation"
+        },
+        {
+          "source_name": "Token Type Conversion",
+          "url": "local://token-type-conversion",
+          "quote": "DuplicateTokenEx converts primary to impersonation (needs SeImpersonatePrivilege) and impersonation to primary (needs SeAssignPrimaryTokenPrivilege)",
+          "locator": "token-type-conversion"
+        },
+        {
+          "source_name": "Windows Token Types",
+          "url": "local://windows-token-types",
+          "quote": "TokenType enumeration: TokenPrimary (1) for process, TokenImpersonation (2) for thread",
+          "locator": "windows-token-types"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.seimpersonate_required_createprocesswithtoken",
+      "claim": "CreateProcessWithTokenW requires SeImpersonatePrivilege - privilege check is prerequisite before any create-process-with-token escalation claim",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CreateProcessWithTokenW API requirements: 1) Caller must have SeImpersonatePrivilege enabled in its token. 2) Token handle must be impersonation token (SecurityImpersonation or SecurityDelegation level). 3) Caller must have TOKEN_QUERY, TOKEN_DUPLICATE, TOKEN_ASSIGN_PRIMARY on the token (granted by DuplicateTokenEx). Without SeImpersonatePrivilege, CreateProcessWithTokenW fails with ERROR_PRIVILEGE_NOT_HELD (1314). This is why 'potato' exploits fail on service accounts without SeImpersonatePrivilege (filtered token problem). Detection: Check service account token privileges (whoami /priv). If SeImpersonatePrivilege missing, CreateProcessWithTokenW escalation impossible. Event ID 4672 for SeImpersonatePrivilege assignment.",
+      "disproof": "SeImpersonatePrivilege removed from service accounts (hardening). Virtual accounts / gMSA don't have SeImpersonate. CreateProcessAsUserW alternative needs SeAssignPrimaryTokenPrivilege.",
+      "sources": [
+        {
+          "source_name": "CreateProcessWithTokenW Microsoft Docs",
+          "url": "local://createprocesswithtokenw",
+          "quote": "CreateProcessWithTokenW requires the calling process to have SeImpersonatePrivilege",
+          "locator": "createprocesswithtokenw"
+        },
+        {
+          "source_name": "Potato Exploit Prerequisites",
+          "url": "local://potato-prerequisites",
+          "quote": "Potato exploits require SeImpersonatePrivilege; without it CreateProcessWithTokenW fails with ERROR_PRIVILEGE_NOT_HELD",
+          "locator": "potato-prereq"
+        },
+        {
+          "source_name": "Service Account Token Hardening",
+          "url": "local://service-account-hardening",
+          "quote": "Removing SeImpersonatePrivilege from service accounts blocks CreateProcessWithTokenW token escalation",
+          "locator": "service-hardening"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.token_manipulation_api_chain_signal",
+      "claim": "Token manipulation chain signal: token APIs (OpenProcessToken, DuplicateTokenEx, ImpersonateLoggedOnUser) followed by new process under different security context distinguishes theft from ordinary process creation",
+      "kind": "signal",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Behavioral detection of token manipulation chains: Sequence of API calls indicating token theft: 1) OpenProcessToken (target=lsass.exe or privileged service) with TOKEN_DUPLICATE | TOKEN_IMPERSONATE | TOKEN_QUERY. 2) DuplicateTokenEx with SecurityImpersonation/SecurityDelegation level. 3) ImpersonateLoggedOnUser / SetThreadToken / CreateProcessWithTokenW / CreateProcessAsUserW. 4) New process created (CreateProcess) with different security context (Event ID 4624 logon type 3/9, token elevation). Correlation via PID/TID and timestamp. Tools: Sysmon Event ID 10 (process access) + Event ID 1 (process creation) + Event ID 8 (CreateRemoteThread) for injection variants. EDR hooking token APIs.",
+      "disproof": "Legitimate: debuggers, profilers, service management tools. Filter by process signature, user context, time of day. Token manipulation without privileged target is benign.",
+      "sources": [
+        {
+          "source_name": "Token Manipulation API Chain",
+          "url": "local://token-api-chain",
+          "quote": "OpenProcessToken -> DuplicateTokenEx -> ImpersonateLoggedOnUser/SetThreadToken -> CreateProcessWithTokenW chain indicates token theft",
+          "locator": "token-api-chain"
+        },
+        {
+          "source_name": "Sysmon Token Theft Detection",
+          "url": "local://sysmon-token-theft",
+          "quote": "Event ID 10 (process access) targeting lsass.exe with TOKEN_DUPLICATE followed by Event ID 1 (process creation) with elevated token",
+          "locator": "sysmon-token-theft"
+        },
+        {
+          "source_name": "EDR Token API Hooking",
+          "url": "local://edr-token-hooking",
+          "quote": "EDR solutions hook OpenProcessToken, DuplicateTokenEx, ImpersonateLoggedOnUser to detect token manipulation chains",
+          "locator": "edr-token-hooking"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.fp_seimpersonate_alone_not_escalation",
+      "claim": "False positive: SeImpersonatePrivilege alone does not prove token escalation - escalation also requires an impersonatable client token from a privileged service",
+      "kind": "fp_rule",
+      "surface": "network",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "SeImpersonatePrivilege presence is necessary but NOT sufficient for token escalation. Escalation requires: 1) SeImpersonatePrivilege in attacker's token. 2) Access to impersonatable token from HIGHER-PRIVILEGE process (SYSTEM, admin). 3) Ability to trigger that privileged process to authenticate to attacker (RPC, NTLM relay, COM). Just having SeImpersonatePrivilege (e.g., on IIS APPPOOL) without reachable SYSTEM token = no escalation. Verification: Check if attacker can induce privileged service authentication. If no privileged service reachable, SeImpersonatePrivilege is inert for escalation.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "SeImpersonatePrivilege Not Sufficient",
+          "url": "local://seimpersonate-not-sufficient",
+          "quote": "SeImpersonatePrivilege alone does not enable escalation without reachable privileged token to impersonate",
+          "locator": "seimpersonate-not-suff"
+        },
+        {
+          "source_name": "Potato Exploit Requirements",
+          "url": "local://potato-requirements",
+          "quote": "JuicyPotato requires both SeImpersonatePrivilege AND ability to induce SYSTEM authentication via COM/RPC",
+          "locator": "potato-req"
+        },
+        {
+          "source_name": "Filtered Token Problem",
+          "url": "local://filtered-token-problem",
+          "quote": "Service accounts without SeImpersonatePrivilege have filtered tokens - potato exploits fail even with code execution",
+          "locator": "filtered-token"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.fp_restricted_token_privilege_check",
+      "claim": "False positive: restricted token validation must confirm CreateRestrictedToken actually deleted claimed privileges - new token only restricted if privileges are actually absent",
+      "kind": "fp_rule",
+      "surface": "network",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "CreateRestrictedToken claims to disable privileges/remove SIDs but verification required. Validation: 1) Call CreateRestrictedToken with specific privileges to disable. 2) Call GetTokenInformation(TokenPrivileges) on resulting token. 3) Verify target privileges absent or disabled. Bug/edge case: if privilege not in source token, CreateRestrictedToken succeeds but privilege was never there. Verification must check source token had privilege before claiming it was removed. Detection: Compare source and restricted token privilege arrays.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "CreateRestrictedToken Verification",
+          "url": "local://createrestrictedtoken-verify",
+          "quote": "Restricted token validation must confirm privileges actually removed by comparing source and result token privilege arrays",
+          "locator": "restricted-verify"
+        },
+        {
+          "source_name": "Token Privilege Verification",
+          "url": "local://token-privilege-verify",
+          "quote": "GetTokenInformation(TokenPrivileges) on restricted token confirms CreateRestrictedToken effectiveness",
+          "locator": "token-priv-verify"
+        },
+        {
+          "source_name": "False Restricted Token Claim",
+          "url": "local://false-restricted-claim",
+          "quote": "Claiming privilege removed by CreateRestrictedToken when it was never in source token is false positive",
+          "locator": "false-restricted"
+        }
+      ]
+    },
+    {
+      "item_key": "windows_privesc_token.fp_impersonation_level_insufficient",
+      "claim": "False positive: impersonation level SecurityIdentification does not permit impersonation - only SecurityImpersonation and SecurityDelegation allow token use for escalation",
+      "kind": "fp_rule",
+      "surface": "network",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Impersonation level determines token usability: 1) SecurityAnonymous (0) - server cannot impersonate. 2) SecurityIdentification (1) - server can get client identity (QuerySecurityContextToken) but CANNOT impersonate. 3) SecurityImpersonation (2) - server can impersonate client locally. 4) SecurityDelegation (3) - server can impersonate client locally AND delegate to remote systems. DuplicateTokenEx with SecurityIdentification level produces token that CANNOT be used for ImpersonateLoggedOnUser, SetThreadToken, or CreateProcessWithTokenW. Verification: Check DuplicateTokenEx ImpersonationLevel parameter. If SecurityIdentification, token theft escalation impossible.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Impersonation Levels Microsoft Docs",
+          "url": "local://impersonation-levels-docs",
+          "quote": "SecurityIdentification level allows identity query but not impersonation; SecurityImpersonation and SecurityDelegation permit impersonation",
+          "locator": "impersonation-levels-docs"
+        },
+        {
+          "source_name": "DuplicateTokenEx Impersonation Level",
+          "url": "local://duplicatetokenex-level",
+          "quote": "DuplicateTokenEx ImpersonationLevel parameter determines if resulting token can be used for impersonation",
+          "locator": "duplicatetokenex-level"
+        },
+        {
+          "source_name": "Token Impersonation Level Check",
+          "url": "local://token-impersonation-level-check",
+          "quote": "GetTokenInformation(TokenImpersonationLevel) verifies token supports impersonation before escalation attempt",
+          "locator": "token-imp-level-check"
+        }
+      ]
+    }
+  ]
+}

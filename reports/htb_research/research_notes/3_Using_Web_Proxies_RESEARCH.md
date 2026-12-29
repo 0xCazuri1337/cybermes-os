@@ -1,0 +1,165 @@
+# HTB Academy Module: 3 Using Web Proxies
+
+**Source:** 3_Using_Web_Proxies.txt
+**Size:** 79280 chars
+
+## Techniques
+- the requests and traffic passing between applications and back-end servers and manipulate
+- Web fuzzing
+- Web crawling
+- Now that we have set up our proxy, we can use it to intercept and manipulate various HTTP
+- Manipulating Intercepted Requests
+- We can examine the request, manipulate it to make any changes we want, and then send it
+- manipulating web requests.
+- Content-Type: application/x-www-form-urlencoded
+- with the power of intercepting and manipulating HTTP requests, we can try using other
+- characters to "break" the application ("breaking" the request/response flow by manipulating
+- not verify and validate the HTTP requests on the back-end, we may be able to manipulate it
+- output to the ls output, meaning that we successfully manipulated the request to inject our
+- This demonstrates a basic example of how request interception and manipulation can help
+- input any value we want. We may use the same technique to persistently enable any
+- In the previous sections, we successfully bypassed the input validation to use a non-numeric
+- enumerate a system, as each command would require 5-6 steps to get executed. However,
+- Tip: We can also right-click on the request and select Change Request Method to change
+- the HTTP method between POST/GET without having to rewrite the entire request.
+- We can also see the Method drop-down menu, allowing us to quickly switch the request
+- method to any other HTTP method.
+- Finally, we can see in our previous POST request that the data is URL-encoded. This is an
+- encoders that can help us in quickly encoding and decoding various types of text.
+- It is essential to ensure that our request data is URL-encoded and our request headers are
+- key characters we need to encode are:
+- Spaces: May indicate the end of request data if not encoded
+- To URL-encode text in Burp Repeater, we can select that text and right-click on it, then
+- select ( Convert Selection>URL>URL encode key characters), or by selecting the text
+- enable that option, which will encode all of our text as we type it. On the other hand, ZAP
+- should automatically URL-encode all of our request data in the background before sending
+- encounter. It is very common for web applications to encode their data, so we should be able
+
+## Tools
+- feature. We will be covering the two most common web proxy tools: Burp Suite and ZAP.
+- Burp Suite
+- Burp Suite (Burp) -pronounced Burp Sweet- is the most common web proxy for web
+- provides a built-in Chromium browser to test web applications. Certain Burp features are
+- only available in the commercial version Burp Pro/Enterprise, but even the free version is
+- Fast Burp Intruder
+- The ability to load certain Burp Extensions
+- The community free version of Burp Suite should be enough for most penetration testers.
+- community free version of Burp Suite, but we will also touch upon some of the pro
+- of Burp Pro at this link to be able to follow along with some of the Burp Pro only features
+- as Burp does. It has grown significantly over the past few years and is quickly gaining
+- Just like Burp, ZAP provides various basic and advanced features that can be utilized for
+- web pentesting. ZAP also has certain strengths over Burp, which we will cover throughout
+- this module. The main advantage of ZAP over Burp is being a free, open-source project,
+- gaining many of the paid-only Burp features for free.
+- Burp subscription, and we may switch to ZAP to have a completely open and free
+- or corporate pentesting, we may find the value provided by Burp Pro to be justified and may
+- switch to Burp for these features.
+- Both Burp and ZAP are available for Windows, macOS, and any Linux distribution. Both are
+- Parrot or Kali. We will cover the installation and setup process for Burp and Zap in this
+- If Burp is not pre-installed in our VM, we can start by downloading it from Burp's Download
+- Once installed, Burp can either be launched from the terminal by typing burpsuite, or from
+- java -jar </path/to/burpsuite.jar>
+- Note: Both Burp and ZAP rely on Java Runtime Environment to run, but this package should
+- Once we start up Burp, we are prompted to create a new project. If we are running the
+- either use Burp Default Configurations, or to Load a Configuration File, and we'll
+- Once we start heavily utilizing Burp's features, we may want to customize our configurations
+- and load them when starting Burp. For now, we can keep Use Burp Defaults, and Start
+- Burp. Once all of this is done, we should be ready to start using Burp.
+- double-clicking on it, similarly to Burp.
+
+## Payloads
+- and exploit it.
+- enable us to input the payload we used last time directly.
+- Exercise: Try using the payload we used last time directly within the browser, to test how
+- field for easier command injection.
+- We can now click on Ping, and our command injection should work without intercepting and
+- In the previous sections, we successfully bypassed the input validation to use a non-numeric
+- input to reach command injection on the remote server. If we want to repeat the same
+- different payload, forward it again, and finally check our browser to get the final result.
+- Base64
+- following cookie that is base64 encoded, and we need to decode it:
+- We can input the above string in Burp Decoder and select Decode as > Base64, and we'll
+- encode it again using its original encoding method ( base64):
+- We can then copy the base64 encoded string and use it with our request in Burp Repeater
+- cURL on one of our previous exercises:
+- proxychains curl http://SERVER_IP:PORT
+- for any exploit within Metasploit, we can use the set PROXIES flag. Let's try the
+- used with other scanners, exploits, and other features in Metasploit.
+- The second tab, ' Positions', is where we place the payload position pointer, which is the
+- need to select DIRECTORY as the payload position, by either wrapping it with § or by
+- many payload pointers are used and determines which payload is assigned to which
+- Payloads
+- On the third tab, ' Payloads', we get to choose and customize our payloads/wordlists. This
+- payload/wordlist is what would be iterated over, and each element/line of it would be placed
+- and tested one by one in the Payload Position we chose earlier. There are four main things
+- Payload Sets
+- Payload Options
+- Payload Processing
+- Payload Encoding
+- The first thing we must configure is the Payload Set. The payload set identifies the
+- Payload number, depending on the attack type and number of Payloads we used in the
+
+## Methodology
+- end servers to send and receive data and then processing this data on the user's device, like
+- servers to process data, testing and securing the back-end servers is quickly becoming more
+- significantly simplify the process of capturing and replaying web requests compared to
+- Parrot or Kali. We will cover the installation and setup process for Burp and Zap in this
+- After that, we will have ZAP running, and we can continue the proxy setup process, as we
+- Finally, we can click on the Foxy Proxy icon and select Burp/ ZAP.
+- Finally, we must select Trust this CA to identify websites and Trust this CA to
+- visit our target website after spawning it from the exercise at the end of this section. Then,
+- Then, we can start the pre-configured browser and revisit the exercise webpage. We will see
+- through an intercepted request. Next, we will see how we can automate this process to
+- process with a different command, we would have to intercept the request again, provide a
+- for such repetitive tasks, we can utilize request repeating to make this process significantly
+- Finally, we can see in our previous POST request that the data is URL-encoded. This is an
+- made by such tools. You may use either Burp or ZAP, as the setup process is the same.
+- Next, let's try to proxy nmap through our web proxy. To find out how to use the proxy
+- host discovery (as recommended on the man page). Finally, we'll also use the -sC flag to
+- Finally, let's try to proxy web traffic made by Metasploit modules to better investigate and
+- debug them. We should begin by starting Metasploit with msfconsole. Then, to set a proxy
+- Payload Processing
+- Next, we need to select the Payload Type, which is the type of payloads/wordlists we will
+- Next, we must specify the Payload Options, which is different for each Payload Type we
+- Another option we can apply is Payload Processing, which allows us to determine fuzzing
+- with payload processing.
+- Then, we can provide a regex pattern that matches lines starting with ., which is: ^\..*$:
+- Finally, we can customize our attack options from the Options tab. There are many options
+- Add to add the new rule. Finally, we'll also disable Exclude HTTP Headers, as what we are
+- Processors
+- We may also want to perform some processing on each word in our payload wordlist. The
+- following are some of the payload processors we can use:
+- with Postfix String. Finally, the Script type allows us to select a custom script that we
+
+## Mitigations
+- that comes with pre-configured proxy settings and the CA certificates pre-installed, making
+- Installing CA Certificate
+- proxy's CA Certificates. If we don't do this step, some HTTPS traffic may not get properly
+- We can install Burp's certificate once we select Burp as our proxy in Foxy Proxy, by
+- browsing to http://burp, and download the certificate from there by clicking on CA
+- Certificate:
+- To get ZAP's certificate, we can go to ( Tools>Options>Dynamic SSL Certificate), then
+- We can also change our certificate by generating a new one with the Generate button.
+- Once we have our certificates, we can install them within Firefox by browsing to
+- about:preferences#privacy, scrolling to the bottom, and clicking View Certificates:
+- downloaded CA certificate:
+- Once we install the certificate and configure the Firefox proxy, all Firefox web traffic will start
+- Upgrade-Insecure-Requests: 1
+- Content-Type: application/x-www-form-urlencoded
+- prevents us from sending any non-numeric characters using front-end JavaScript. However,
+- not verify and validate the HTTP requests on the back-end, we may be able to manipulate it
+- In the previous sections, we successfully bypassed the input validation to use a non-numeric
+- Finally, we can see in our previous POST request that the data is URL-encoded. This is an
+- encoders that can help us in quickly encoding and decoding various types of text.
+- It is essential to ensure that our request data is URL-encoded and our request headers are
+- key characters we need to encode are:
+- Spaces: May indicate the end of request data if not encoded
+- To URL-encode text in Burp Repeater, we can select that text and right-click on it, then
+- select ( Convert Selection>URL>URL encode key characters), or by selecting the text
+- enable that option, which will encode all of our text as we type it. On the other hand, ZAP
+- should automatically URL-encode all of our request data in the background before sending
+- encounter. It is very common for web applications to encode their data, so we should be able
+- may expect data to be encoded in a particular format or with a specific encoder, so we need
+- to be able to quickly encode our data before we send it.
+- The following are some of the other types of encoders supported by both tools:
+

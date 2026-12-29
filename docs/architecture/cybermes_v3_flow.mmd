@@ -1,0 +1,202 @@
+flowchart TD
+    %% ============================================================
+    %% CYBERMES V3 — ARCHITECTURE & HUNTING FLOW DIAGRAM
+    %% ============================================================
+
+    %% ---- STYLES ----
+    classDef db fill:#1e3a5f,stroke:#4a90d9,stroke-width:2px,color:#fff
+    classDef cli fill:#2d5a27,stroke:#4caf50,stroke-width:2px,color:#fff
+    classDef proc fill:#5a3d1a,stroke:#ff9800,stroke-width:2px,color:#fff
+    classDef gate fill:#5a1a1a,stroke:#f44336,stroke-width:2px,color:#fff
+    classDef ext fill:#3a1a5a,stroke:#9c27b0,stroke-width:2px,color:#fff
+    classDef data fill:#1a5a3a,stroke:#8bc34a,stroke-width:1px,color:#fff,stroke-dasharray: 5 5
+    classDef phase fill:#0d2a4a,stroke:#2196f3,stroke-width:2px,color:#fff
+
+    %% ============================================================
+    %% CONTENT AUTHORITY MODEL
+    %% ============================================================
+    subgraph AUTHORITY["CONTENT AUTHORITY MODEL"]
+        direction TB
+        MD[(Markdown Files<br/>Prose Content)]
+        SQLITE[(SQLite + FTS5<br/>db/wks.db<br/>Structured Lifecycle)]
+        JSON[JSON Projections<br/>Derived Only]
+        YAML[YAML Descriptors<br/>Configuration Only]
+
+        MD -.->|owns prose| SQLITE
+        SQLITE -.->|generates| JSON
+        SQLITE -.->|reads| YAML
+    end
+
+    class MD,SQLITE,JSON,YAML data
+
+    %% ============================================================
+    %% AUTONOMOUS QUALITY ENGINE — 7-STAGE LIFECYCLE
+    %% ============================================================
+    subgraph QUALITY["AUTONOMOUS QUALITY ENGINE"]
+        direction TB
+        S0[DRAFT] --> S1[ELIGIBILITY]
+        S1 --> S2[GATE EVALUATION<br/>SG001-SG010]
+        S2 --> S3[APPLIED]
+        S3 --> S4[VERIFIED]
+
+        S1 -.->|fail| REJ[REJECTED]
+        S2 -.->|conflict| ESC[ESCALATED]
+        S4 -.->|verify fail| RB[ROLLED BACK]
+
+        S1 --- TXNG[txn-G: Eligibility]
+        S2 --- TXNE[txn-E: Gate Eval]
+        S3 --- TXNP[txn-P: Pre-Snap]
+        S3 --- TXNI[txn-I: Intent]
+        S3 --- TXNF[txn-F: File Ops]
+        S3 --- TXNS[txn-S: SQLite]
+        S4 --- TXNC[txn-C: Commit]
+        S4 --- TXNR[txn-R: Rollback]
+    end
+
+    class S0,S1,S2,S3,S4,REJ,ESC,RB phase
+    class TXNG,TXNE,TXNP,TXNI,TXNF,TXNS,TXNC,TXNR gate
+
+    %% ============================================================
+    %% 10 QUALITY GATES (SG001-SG010)
+    %% ============================================================
+    subgraph GATES["10-DIMENSION QUALITY GATES"]
+        direction TB
+        SG001[SG001 Source Credibility]
+        SG002[SG002 Evidence Sufficiency]
+        SG003[SG003 Claim Traceability]
+        SG004[SG004 Conflict-Free]
+        SG005[SG005 Schema Compliance]
+        SG006[SG006 Quality Regression]
+        SG007[SG007 Version Integrity]
+        SG008[SG008 Audit Completeness]
+        SG009[SG009 Reference Integrity]
+        SG010[SG010 Provenance Validity]
+    end
+
+    class SG001,SG002,SG003,SG004,SG005,SG006,SG007,SG008,SG009,SG010 gate
+
+    %% ============================================================
+    %% MIGRATION ENGINE (Phase 3B)
+    %% ============================================================
+    subgraph MIGRATION["MIGRATION ENGINE — Phase 3B"]
+        direction TB
+        MIG_START[Start Migration] --> OP1A
+        OP1A[1A: DB Reconciliation<br/>run_full_reconciliation]
+        OP1A --> OP1B
+        OP1B[1B: Markdown Migration<br/>run_markdown_migration]
+        OP1B --> OP1C
+        OP1C[1C: Structured Record<br/>run_structured_record_migration]
+
+        OP1A -.->|always| PROV[Provenance Preservation]
+        OP1B -.->|always| PROV
+        OP1C -.->|always| PROV
+        PROV --> QUAL_GATES[Quality Gates<br/>SG001-SG010]
+        PROV -.->|always| QUAR[Quarantine Enforcement]
+        PROV -.->|always| REC[Crash Recovery]
+
+        QUAL_GATES --> MIG_DONE[Migration Complete]
+        QUAR --> MIG_DONE
+        REC --> MIG_DONE
+    end
+
+    class OP1A,OP1B,OP1C,PROV,QUAL_GATES,QUAR,REC,MIG_START,MIG_DONE proc
+
+    %% ============================================================
+    %% HUNTING FLOW — MANDATORY ALLOWLIST ENFORCEMENT
+    %% ============================================================
+    subgraph HUNT["HUNTING FLOW — CLI: hunt"]
+        direction TB
+
+        %% Allowlist Setup
+        ALLOWLIST[Allowlist File<br/>scope/allowlist.txt<br/>Program, Domains, Exclusions]
+
+        %% CLI Commands
+        CMD_TEMPLATE[hunt template<br/>Create allowlist]
+        CMD_VALIDATE[hunt validate<br/>Verify allowlist]
+        CMD_CHECK[hunt check --host X<br/>Test host in scope]
+        CMD_RECON[hunt recon<br/>Full recon workflow]
+
+        CMD_TEMPLATE --> ALLOWLIST
+        CMD_VALIDATE --> ALLOWLIST
+        CMD_CHECK --> ALLOWLIST
+        CMD_RECON --> ALLOWLIST
+
+        %% Recon Phases (5 phases)
+        subgraph RECON["Recon Pipeline (orch/recon.py)"]
+            direction TB
+            P1[Phase 1: subdomain_enum<br/>subfinder (WSL Kali)] --> P2
+            P2[Phase 2: http_probe<br/>httpx (WSL Kali)] --> P3
+            P3[Phase 3: url_collection<br/>katana/gau (WSL Kali)] --> P4
+            P4[Phase 4: nuclei_scan<br/>nuclei (WSL Kali)] --> P5
+            P5[Phase 5: local_model_triage<br/>WKS CLI search + quality gate]
+        end
+
+        CMD_RECON --> RECON
+
+        %% Scope Validation (every phase)
+        SCOPE_VAL[validate_targets()<br/>assert_in_scope()<br/>MANDATORY per phase]
+        P1 -.-> SCOPE_VAL
+        P2 -.-> SCOPE_VAL
+        P3 -.-> SCOPE_VAL
+        P4 -.-> SCOPE_VAL
+        P5 -.-> SCOPE_VAL
+
+        %% Outputs
+        ARTIFACTS[Artifacts Dir<br/>subdomains_raw.txt<br/>live.txt<br/>urls.txt<br/>nuclei.json<br/>triage.json]
+        RECON --> ARTIFACTS
+    end
+
+    class ALLOWLIST,CMD_TEMPLATE,CMD_VALIDATE,CMD_CHECK,CMD_RECON cli
+    class P1,P2,P3,P4,P5 phase
+    class SCOPE_VAL gate
+    class ARTIFACTS data
+
+    %% ============================================================
+    %% CROSS-CUTTING CONCERNS
+    %% ============================================================
+    subgraph CROSS["CROSS-CUTTING INFRASTRUCTURE"]
+        direction TB
+        ROUTING[Routing<br/>preliminary_route()<br/>finalize_route()]
+        EVIDENCE[Evidence Management<br/>sha256 + provenance]
+        AUDIT[Audit Trail<br/>hash-linked]
+        VERSION[Versioning<br/>content-addressable]
+        CONFLICT[Conflict Resolution<br/>escalation]
+        SCOPE_SYS[Scope Authorization<br/>fail-closed]
+    end
+
+    class ROUTING,EVIDENCE,AUDIT,VERSION,CONFLICT,SCOPE_SYS proc
+
+    %% ============================================================
+    %% EXTERNAL DEPENDENCIES
+    %% ============================================================
+    subgraph EXT["EXTERNAL TOOLS (WSL Kali)"]
+        direction TB
+        KALI[WSL Kali Linux]
+        SUBFINDER[subfinder]
+        HTTPX[httpx]
+        KATANA[katana]
+        GAU[gau]
+        NUCLEI[nuclei]
+    end
+
+    KALI --> SUBFINDER
+    KALI --> HTTPX
+    KALI --> KATANA
+    KALI --> GAU
+    KALI --> NUCLEI
+
+    class KALI,SUBFINDER,HTTPX,KATANA,GAU,NUCLEI ext
+
+    %% ============================================================
+    %% CONNECTIONS BETWEEN SUBSYSTEMS
+    %% ============================================================
+    SQLITE -.->|stores| QUALITY
+    SQLITE -.->|stores| MIGRATION
+    ALLOWLIST -.->|enforced by| SCOPE_SYS
+    RECON -.->|uses| KALI
+    QUALITY -.->|gates| GATES
+    HUNT -.->|stores results in| SQLITE
+    MIGRATION -.->|reads V2| V2_DB[(V2 db/wks.db<br/>Read-Only)]
+    MIGRATION -.->|writes V3| SQLITE
+
+    class V2_DB db

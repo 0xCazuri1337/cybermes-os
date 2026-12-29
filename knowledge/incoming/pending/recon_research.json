@@ -1,0 +1,434 @@
+{
+  "items": [
+    {
+      "class_id": "dns_enum",
+      "item_key": "dns_enum.subdomain_enumeration",
+      "claim": "Subdomain enumeration via passive DNS, certificate transparency, search engines, and active brute force",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 5,
+      "body": "Subdomain enumeration discovers subdomains for a target domain to expand attack surface. Passive techniques: (1) Certificate Transparency logs (crt.sh, certspotter); (2) Passive DNS (SecurityTrails, DNSDB, CIRCL); (3) Search engines (site:target.com, site:*.target.com); (4) Threat intelligence platforms (VirusTotal, AlienVault OTX); (5) DNS zone transfer attempts (AXFR); (6) SPF/DMARC record parsing. Active techniques: (1) DNS brute force with wordlists (subfinder, dnsx, massdns); (2) Permutation generation (altdns, goaltdns); (3) Recursive enumeration (discover subdomains of subdomains); (4) HTTP probing for live hosts (httpx); (5) Virtual host enumeration (ffuf, gobuster). Tools: subfinder, amass, dnsx, massdns, httpx, crt.sh API, certspotter. Mitigation: Monitor CT logs for unauthorized certificates, restrict zone transfers, use wildcard certificates carefully, DNSSEC.",
+      "disproof": "Monitor CT logs, restrict AXFR, DNSSEC, wildcard certificate management",
+      "sources": [
+        {
+          "source_name": "OWASP Subdomain Enumeration",
+          "url": "local://owasp-subdomain-enum",
+          "quote": "Subdomain enumeration is a critical reconnaissance step to identify the attack surface of a target organization.",
+          "locator": "subdomain-enum"
+        },
+        {
+          "source_name": "PortSwigger Subdomain Takeover",
+          "url": "local://portswigger-subdomain-takeover",
+          "quote": "Subdomain takeover occurs when a subdomain points to a service that has been deleted or misconfigured.",
+          "locator": "subdomain-takeover"
+        },
+        {
+          "source_name": "ProjectDiscovery Subfinder",
+          "url": "local://projectdiscovery-subfinder",
+          "quote": "Subfinder is a passive subdomain enumeration tool that uses multiple sources including CT logs, passive DNS, and search engines.",
+          "locator": "subfinder"
+        },
+        {
+          "source_name": "Certificate Transparency",
+          "url": "local://certificate-transparency",
+          "quote": "Certificate Transparency logs provide a public record of all issued TLS certificates, enabling passive subdomain discovery.",
+          "locator": "ct-logs"
+        },
+        {
+          "source_name": "DNS Zone Transfer",
+          "url": "local://dns-zone-transfer",
+          "quote": "AXFR zone transfer allows full enumeration of DNS records when misconfigured on authoritative nameservers.",
+          "locator": "axfr"
+        }
+      ]
+    },
+    {
+      "class_id": "dns_enum",
+      "item_key": "dns_enum.http_probing",
+      "claim": "HTTP Probing: identify live web servers and applications on discovered hosts via HTTP/HTTPS requests",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "HTTP probing validates discovered hosts by making HTTP/HTTPS requests and analyzing responses. Techniques: (1) Basic connectivity: GET / with Host header, analyze status code, Server header, response size; (2) TLS probing: SNI, certificate extraction, ALPN, cipher suites; (3) Technology fingerprinting: Wappalyzer-style analysis of headers, HTML, JS, cookies; (4) Path discovery: common paths (/admin, /api, /health, /metrics, /.git, /robots.txt); (5) Virtual host enumeration: Host header brute force for vhosts; (6) Redirect analysis: follow redirects, detect open redirect, capture final destination; (7) HTTP/2/3 detection: ALPN negotiation, h2/h3 support. Tools: httpx, httprobe, h2check, curl, custom scripts. Mitigation: minimize response headers (ServerTokens Off), consistent error responses, disable directory listing, WAF rate limiting.",
+      "disproof": "Minimize response headers, consistent error responses, disable directory listing, WAF rate limiting",
+      "sources": [
+        {
+          "source_name": "ProjectDiscovery HTTPx",
+          "url": "local://projectdiscovery-httpx",
+          "quote": "HTTPx is a fast and multi-purpose HTTP probe toolkit for validating discovered hosts.",
+          "locator": "httpx"
+        },
+        {
+          "source_name": "Wappalyzer Technology Detection",
+          "url": "local://wappalyzer",
+          "quote": "Wappalyzer identifies technologies on websites through header analysis, HTML patterns, and JavaScript variables.",
+          "locator": "wappalyzer"
+        },
+        {
+          "source_name": "HTTP Probing Best Practices",
+          "url": "local://http-probing-best-practices",
+          "quote": "Probe discovered hosts with GET requests and analyze Server headers, status codes, and response patterns.",
+          "locator": "http-probing"
+        },
+        {
+          "source_name": "TLS Fingerprinting",
+          "url": "local://tls-fingerprinting",
+          "quote": "TLS handshake analysis reveals server software, certificate details, and configuration.",
+          "locator": "tls-fingerprint"
+        },
+        {
+          "source_name": "Virtual Host Enumeration",
+          "url": "local://vhost-enumeration",
+          "quote": "Host header brute force discovers virtual hosts on shared IP addresses.",
+          "locator": "vhost-enum"
+        }
+      ]
+    },
+    {
+      "class_id": "service_enumeration",
+      "item_key": "service_enumeration.port_scanning",
+      "claim": "Port Scanning: discover open ports and services via TCP SYN, connect, UDP, and stealth scans to map attack surface",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Port scanning identifies open ports and running services on target hosts. Techniques: (1) TCP SYN scan (-sS): half-open, stealthy, default nmap; (2) TCP Connect scan (-sT): full three-way handshake, no raw sockets needed; (3) UDP scan (-sU): discovers UDP services (DNS, SNMP, DHCP); (4) FIN/NULL/Xmas scans (-sF/-sN/-sX): stealthy, bypass some stateless firewalls; (5) ACK scan (-sA): maps firewall rulesets; (6) Idle/Zombie scan (-sI): spoofed source via idle host; (7) Service version detection (-sV): banner grabbing + probes; (8) OS detection (-O): TCP/IP stack fingerprinting. Optimization: timing templates (-T0 to -T5), host discovery (-sn, -PS/-PA/-PU), port specification (-p-, -p1-1000). Tools: nmap, masscan, zmap, rustscan, naabu. Evasion: fragmentation (-f), decoys (-D), source port (--source-port), data length (--data-length), TTL (--ttl). Detection: IDS/IPS alerts, connection rate anomalies, SYN flood detection. Mitigation: host firewalls, port knocking, rate limiting, network segmentation, honeypots.",
+      "disproof": "Host firewalls, port knocking, rate limiting, network segmentation, honeypots",
+      "sources": [
+        {
+          "source_name": "Nmap Port Scanning",
+          "url": "local://nmap-port-scanning",
+          "quote": "Nmap provides comprehensive port scanning techniques including SYN, connect, UDP, and stealth scans for network discovery.",
+          "locator": "nmap-scans"
+        },
+        {
+          "source_name": "Masscan",
+          "url": "local://masscan",
+          "quote": "Masscan is a fast Internet-scale port scanner capable of scanning the entire Internet in under 6 minutes.",
+          "locator": "masscan"
+        },
+        {
+          "source_name": "RustScan",
+          "url": "local://rustscan",
+          "quote": "RustScan is a modern port scanner with automatic nmap integration for faster scanning.",
+          "locator": "rustscan"
+        },
+        {
+          "source_name": "TCP SYN Scan",
+          "url": "local://tcp-syn-scan",
+          "quote": "SYN scan is the default and most popular scan type; it is fast, stealthy, and works against any compliant TCP stack.",
+          "locator": "syn-scan"
+        },
+        {
+          "source_name": "UDP Scanning Challenges",
+          "url": "local://udp-scanning",
+          "quote": "UDP scanning is slower and less reliable due to lack of handshake, but critical for discovering DNS, SNMP, and other UDP services.",
+          "locator": "udp-scan"
+        }
+      ]
+    },
+    {
+      "class_id": "exposed_services",
+      "item_key": "exposed_services.content_discovery",
+      "claim": "Content Discovery: enumerate web application directories, files, and API endpoints via brute force and crawling",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Content discovery finds hidden paths, files, and API endpoints in web applications. Techniques: (1) Directory brute force: wordlist-based (dirsearch, feroxbuster, gobuster, ffuf); (2) File enumeration: common files (backup, config, log, .git, .env, README); (3) API endpoint discovery: OpenAPI/Swagger specs, GraphQL introspection, REST patterns; (4) Spidering/crawling: follow links, parse JS for routes, extract from source maps; (5) Parameter discovery: query param fuzzing, POST body param enumeration; (6) Extension fuzzing: .php, .asp, .jsp, .json, .xml, .bak, .old, .swp. Tools: dirsearch, feroxbuster, gobuster, ffuf, katana, gau, paramspider, arjun. Optimization: recursive scanning, extension filtering, status code filtering, rate limiting. Mitigation: disable directory listing, remove backup files, restrict access to sensitive paths, WAF rate limiting, consistent 404 responses.",
+      "disproof": "Disable directory listing, remove backup files, restrict sensitive paths, WAF rate limiting, consistent 404",
+      "sources": [
+        {
+          "source_name": "Dirsearch",
+          "url": "local://dirsearch",
+          "quote": "Dirsearch is a command-line tool for brute-forcing directories and files in web servers.",
+          "locator": "dirsearch"
+        },
+        {
+          "source_name": "Feroxbuster",
+          "url": "local://feroxbuster",
+          "quote": "Feroxbuster is a fast, recursive content discovery tool written in Rust.",
+          "locator": "feroxbuster"
+        },
+        {
+          "source_name": "Katana Crawler",
+          "url": "local://katana-crawler",
+          "quote": "Katana is a next-generation crawling framework for web application enumeration.",
+          "locator": "katana"
+        },
+        {
+          "source_name": "GAU",
+          "url": "local://gau",
+          "quote": "GAU (GetAllUrls) fetches known URLs from AlienVault, CommonCrawl, Wayback, and others.",
+          "locator": "gau"
+        },
+        {
+          "source_name": "Paramspider",
+          "url": "local://paramspider",
+          "quote": "Paramspider mines parameters from web archives for vulnerability testing.",
+          "locator": "paramspider"
+        }
+      ]
+    },
+    {
+      "class_id": "exposed_services",
+      "item_key": "exposed_services.api_reconnaissance",
+      "claim": "API Reconnaissance: discover and enumerate API endpoints, schemas, and authentication mechanisms",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "API reconnaissance identifies attack surface in REST, GraphQL, gRPC, and SOAP APIs. Techniques: (1) Schema discovery: OpenAPI/Swagger (/swagger.json, /openapi.json, /api-docs), GraphQL introspection, gRPC reflection; (2) Endpoint enumeration: common patterns (/api/v1/, /v2/, /rest/), path brute force; (3) Authentication analysis: OAuth/OIDC discovery (.well-known), API key patterns, JWT in headers, basic auth; (4) Rate limit testing: identify limits per endpoint, IP, user; (5) Mass assignment testing: extra fields in POST/PUT; (6) Version detection: API version headers, URL patterns, deprecated endpoints; (7) Documentation review: public docs, Postman collections, developer portals. Tools: katana, swagger-codegen, graphql-introspection, grpcui, apiroutes. Mitigation: disable introspection in production, authenticate schema access, rate limit per identity, remove deprecated versions, minimize error detail.",
+      "disproof": "Disable introspection, authenticate schema access, rate limit per identity, remove deprecated versions",
+      "sources": [
+        {
+          "source_name": "OWASP API Security Top 10",
+          "url": "local://owasp-api-top10",
+          "quote": "API reconnaissance is the first step in attacking APIs, discovering endpoints, schemas, and auth mechanisms.",
+          "locator": "api-recon"
+        },
+        {
+          "source_name": "GraphQL Introspection",
+          "url": "local://graphql-introspection",
+          "quote": "GraphQL introspection reveals the full schema including types, fields, and directives.",
+          "locator": "graphql-introspection"
+        },
+        {
+          "source_name": "OpenAPI Discovery",
+          "url": "local://openapi-discovery",
+          "quote": "OpenAPI/Swagger documents at predictable paths expose API structure and authentication requirements.",
+          "locator": "openapi-discovery"
+        },
+        {
+          "source_name": "gRPC Reflection",
+          "url": "local://grpc-reflection",
+          "quote": "gRPC server reflection enables clients to discover service definitions at runtime.",
+          "locator": "grpc-reflection"
+        },
+        {
+          "source_name": "API Rate Limit Testing",
+          "url": "local://api-rate-limit-testing",
+          "quote": "Testing rate limits per endpoint, IP, and user reveals abuse potential.",
+          "locator": "api-rate-limit"
+        }
+      ]
+    },
+    {
+      "class_id": "misconfig",
+      "item_key": "misconfig.cloud_reconnaissance",
+      "claim": "Cloud Reconnaissance: enumerate cloud assets, storage, and identity configurations across AWS, Azure, GCP",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Cloud reconnaissance discovers exposed cloud resources and misconfigurations. Techniques: (1) S3 bucket enumeration: bucket naming patterns, DNS brute force, certificate transparency; (2) Azure blob storage: storage account naming, public container detection; (3) GCP Cloud Storage: bucket enumeration, public access detection; (4) Cloud metadata services: IMDSv1/v2 exposure (169.254.169.254), instance profiles; (5) Identity enumeration: IAM roles, service accounts, managed identities, permissions; (6) Network reconnaissance: VPC/VNet peering, security groups, NACLs, load balancers; (7) Serverless: Lambda/Cloud Functions enumeration, API Gateway mapping; (8) Container registries: ECR, ACR, GCR public access; (9) DNS: Route53, Azure DNS, Cloud DNS zone enumeration; (10) CI/CD: GitHub Actions, GitLab CI, Azure DevOps exposed runners. Tools: cloud-enum, Pacu, ScoutSuite, Prowler, CloudSploit, S3Scanner, GCPBucketBrute. Mitigation: block public access, enforce IMDSv2, least privilege IAM, enable CloudTrail/Activity Log, disable public registry access, WAF.",
+      "disproof": "Block public access, enforce IMDSv2, least privilege IAM, enable logging, disable public registry access",
+      "sources": [
+        {
+          "source_name": "Cloud Enum",
+          "url": "local://cloud-enum",
+          "quote": "Cloud-enum discovers cloud resources across AWS, Azure, and GCP using OSINT techniques.",
+          "locator": "cloud-enum"
+        },
+        {
+          "source_name": "Pacu AWS Exploitation",
+          "url": "local://pacu",
+          "quote": "Pacu is an AWS exploitation framework for reconnaissance and privilege escalation.",
+          "locator": "pacu"
+        },
+        {
+          "source_name": "ScoutSuite",
+          "url": "local://scoutsuite",
+          "quote": "ScoutSuite performs multi-cloud security auditing of AWS, Azure, and GCP configurations.",
+          "locator": "scoutsuite"
+        },
+        {
+          "source_name": "Prowler",
+          "url": "local://prowler",
+          "quote": "Prowler is a security assessment tool for AWS, Azure, and GCP following CIS benchmarks.",
+          "locator": "prowler"
+        },
+        {
+          "source_name": "S3 Bucket Enumeration",
+          "url": "local://s3-enumeration",
+          "quote": "S3 bucket enumeration via DNS, certificates, and brute force reveals exposed storage.",
+          "locator": "s3-enum"
+        }
+      ]
+    },
+    {
+      "class_id": "dns_enum",
+      "item_key": "dns_enum.email_enumeration",
+      "claim": "Email Enumeration: discover valid email addresses via OSINT, breaches, and SMTP verification",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Email enumeration builds target lists for phishing, credential stuffing, and social engineering. Techniques: (1) OSINT: search engines (site:linkedin.com \"@target.com\"), GitHub commits, public docs; (2) Breach databases: HaveIBeenPwned, DeHashed, Intelligence X for leaked credentials; (3) Permutation generation: first.last@, flast@, firstl@ patterns from known names; (4) SMTP verification: VRFY, EXPN, RCPT TO (if enabled), catch-all detection; (5) Social media: LinkedIn Sales Navigator, Hunter.io, RocketReach, Clearbit; (6) Certificate transparency: email in certificate SAN/Subject; (7) DNS: SPF/DMARC records reveal authorized senders. Tools: hunter.io, theharvester, emailharvester, simplyemail, holehe. Mitigation: restrict VRFY/EXPN, catch-all handling, DMARC quarantine/reject, limit public employee directories, monitor for enumeration.",
+      "disproof": "Restrict VRFY/EXPN, DMARC quarantine/reject, limit public directories, monitor enumeration",
+      "sources": [
+        {
+          "source_name": "TheHarvester",
+          "url": "local://theharvester",
+          "quote": "TheHarvester gathers emails, names, subdomains, IPs, and URLs from multiple public sources.",
+          "locator": "theharvester"
+        },
+        {
+          "source_name": "Hunter.io",
+          "url": "local://hunter-io",
+          "quote": "Hunter.io finds email addresses associated with a domain from public sources.",
+          "locator": "hunter-io"
+        },
+        {
+          "source_name": "HaveIBeenPwned",
+          "url": "local://haveibeenpwned",
+          "quote": "HaveIBeenPwned checks if email addresses appear in known data breaches.",
+          "locator": "hibp"
+        },
+        {
+          "source_name": "SMTP VRFY/EXPN",
+          "url": "local://smtp-vrfy",
+          "quote": "SMTP VRFY and EXPN commands can verify valid email addresses on mail servers.",
+          "locator": "smtp-vrfy"
+        },
+        {
+          "source_name": "DMARC Policy",
+          "url": "local://dmarc-policy",
+          "quote": "DMARC quarantine or reject policies prevent spoofing and limit email enumeration.",
+          "locator": "dmarc"
+        }
+      ]
+    },
+    {
+      "class_id": "service_enumeration",
+      "item_key": "service_enumeration.ssl_tls_analysis",
+      "claim": "SSL/TLS Analysis: analyze certificate details, cipher suites, protocol versions, and configuration weaknesses",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "SSL/TLS analysis reveals certificate validity, weak configurations, and exposure. Techniques: (1) Certificate extraction: subject, issuer, SAN, validity, key algorithm, signature algorithm; (2) Certificate transparency: CT log search for all certs for domain; (3) Cipher suite enumeration: supported ciphers, preference order, PFS, TLS 1.0/1.1/1.2/1.3; (4) Vulnerability checks: Heartbleed (CVE-2014-0160), POODLE, BEAST, CRIME, BREACH, FREAK, LOGJAM, DROWN; (5) Certificate pinning bypass: custom trust stores, Frida/Objection; (6) SNI analysis: virtual host certificates, wildcard scope; (7) OCSP/CRL validation: revocation checking; (8) ALPN/NPN: HTTP/2, HTTP/3 support. Tools: testssl.sh, sslyze, nmap ssl scripts, openssl s_client, cipher-scan. Mitigation: TLS 1.2+, strong ciphers (ECDHE+AES-GCM), HSTS, certificate pinning, OCSP stapling, short validity, automated renewal.",
+      "disproof": "TLS 1.2+, strong ciphers, HSTS, certificate pinning, OCSP stapling, short validity, automated renewal",
+      "sources": [
+        {
+          "source_name": "testssl.sh",
+          "url": "local://testssl-sh",
+          "quote": "testssl.sh is a comprehensive SSL/TLS testing tool for cipher suites, protocols, and vulnerabilities.",
+          "locator": "testssl"
+        },
+        {
+          "source_name": "SSLyze",
+          "url": "local://sslyze",
+          "quote": "SSLyze is a fast and powerful SSL/TLS scanner for configuration analysis.",
+          "locator": "sslyze"
+        },
+        {
+          "source_name": "Certificate Transparency",
+          "url": "local://certificate-transparency",
+          "quote": "Certificate Transparency logs provide a public record of all issued TLS certificates.",
+          "locator": "ct-logs"
+        },
+        {
+          "source_name": "Heartbleed",
+          "url": "local://heartbleed",
+          "quote": "CVE-2014-0160 (Heartbleed) allows reading memory from vulnerable OpenSSL servers.",
+          "locator": "heartbleed"
+        },
+        {
+          "source_name": "HSTS",
+          "url": "local://hsts",
+          "quote": "HTTP Strict Transport Security enforces HTTPS and prevents downgrade attacks.",
+          "locator": "hsts"
+        }
+      ]
+    },
+    {
+      "class_id": "dns_enum",
+      "item_key": "dns_enum.dns_reconnaissance",
+      "claim": "DNS Reconnaissance: enumerate DNS records, zone transfers, and DNS infrastructure for attack surface mapping",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "DNS reconnaissance maps DNS infrastructure and records. Techniques: (1) Record enumeration: A, AAAA, CNAME, MX, NS, TXT, SOA, SRV, CAA, DNSKEY; (2) Zone transfer (AXFR/IXFR): attempt full zone download from authoritative NS; (3) Subdomain brute force: wordlist + permutation; (4) Reverse DNS: PTR records for IP ranges; (5) DNSSEC analysis: DS, DNSKEY, RRSIG, NSEC/NSEC3 walking; (6) Delegation tracing: follow NS chain from root; (7) Wildcard detection: NXDOMAIN vs synthesis; (8) Cache snooping: timing attacks on recursive resolvers; (9) DNS tunneling detection: high entropy subdomains, TXT record abuse; (10) Fast flux detection: rapidly changing A records. Tools: dnsrecon, dnsenum, fierce, dig, drill, massdns, dnsx. Mitigation: disable AXFR, DNSSEC signing, split-horizon DNS, rate limit recursive queries, monitor for tunneling.",
+      "disproof": "Disable AXFR, DNSSEC signing, split-horizon DNS, rate limit recursive queries, monitor tunneling",
+      "sources": [
+        {
+          "source_name": "DNSRecon",
+          "url": "local://dnsrecon",
+          "quote": "DNSRecon enumerates DNS records, attempts zone transfers, and performs brute force enumeration.",
+          "locator": "dnsrecon"
+        },
+        {
+          "source_name": "MassDNS",
+          "url": "local://massdns",
+          "quote": "MassDNS is a high-performance DNS stub resolver for bulk lookups.",
+          "locator": "massdns"
+        },
+        {
+          "source_name": "DNSSEC",
+          "url": "local://dnssec",
+          "quote": "DNSSEC provides origin authentication and integrity for DNS responses.",
+          "locator": "dnssec"
+        },
+        {
+          "source_name": "Zone Transfer",
+          "url": "local://zone-transfer",
+          "quote": "AXFR zone transfer allows full enumeration of DNS records when misconfigured.",
+          "locator": "axfr"
+        },
+        {
+          "source_name": "NSEC Walking",
+          "url": "local://nsec-walking",
+          "quote": "NSEC record walking enumerates all names in a DNSSEC-signed zone.",
+          "locator": "nsec-walking"
+        }
+      ]
+    },
+    {
+      "class_id": "dns_enum",
+      "item_key": "dns_enum.wayback_historical",
+      "claim": "Historical DNS and Web Archive Analysis: use Wayback Machine, CommonCrawl, and passive DNS for historical attack surface",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Historical analysis reveals deprecated endpoints, old infrastructure, and leaked secrets. Techniques: (1) Wayback Machine: CDX API for URL snapshots, parameter extraction, directory structure; (2) CommonCrawl: petabyte-scale web crawl for historical content; (3) Passive DNS: SecurityTrails, Farsight DNSDB, CIRCL for historical DNS records; (4) Certificate transparency historical: all historical certificates for domain; (5) GitHub/GitLab history: deleted files, commit history, leaked keys; (6) Archive.today: on-demand snapshots; (7) URLScan.io: historical scans with DOM, network, screenshots; (8) AlienVault OTX: historical indicators, passive DNS; (9) Censys/Shodan historical: historical port scans, certificate history; (10) Netcraft: historical hosting, certificate, and OS data. Tools: waybackurls, gau, gauplus, httpx with CDX, cdx-toolkit. Mitigation: purge old versions, rotate secrets in history, monitor archives for leaks, request removal from archives.",
+      "disproof": "Purge old versions, rotate secrets, monitor archives for leaks, request archive removal",
+      "sources": [
+        {
+          "source_name": "Wayback Machine CDX API",
+          "url": "local://wayback-cdx",
+          "quote": "Wayback CDX API provides programmatic access to historical URL snapshots with metadata.",
+          "locator": "wayback-cdx"
+        },
+        {
+          "source_name": "GAU",
+          "url": "local://gau",
+          "quote": "GAU fetches known URLs from AlienVault, CommonCrawl, Wayback, and other sources.",
+          "locator": "gau"
+        },
+        {
+          "source_name": "CommonCrawl",
+          "url": "local://commoncrawl",
+          "quote": "CommonCrawl provides open access to petabytes of web crawl data for research.",
+          "locator": "commoncrawl"
+        },
+        {
+          "source_name": "Passive DNS",
+          "url": "local://passive-dns",
+          "quote": "Passive DNS databases record historical DNS resolution data for reconnaissance.",
+          "locator": "passive-dns"
+        },
+        {
+          "source_name": "URLScan.io",
+          "url": "local://urlscan-io",
+          "quote": "URLScan.io provides historical website scans with DOM, network requests, and screenshots.",
+          "locator": "urlscan"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,164 @@
+# HTB Academy Module: 4 Information Gathering
+
+**Source:** 4_Information_Gathering.txt
+**Size:** 127195 chars
+
+## Techniques
+- Web Reconnaissance is the foundation of a thorough security assessment. This process
+- The primary goals of web reconnaissance include:
+- weaknesses and bypass security measures. Conversely, defenders use recon to proactively
+- Types of Reconnaissance
+- Web reconnaissance encompasses two fundamental methodologies: active and passive
+- reconnaissance. Each approach offers distinct advantages and challenges, and
+- Active Reconnaissance
+- In active reconnaissance, the attacker directly interacts with the target system to
+- Technique Description Example Tools Risk of
+- Fingerprinting operating system OS detection Xprobe2 fingerprinting
+- running techniques
+- Web Spidering Crawling the Running a Burp Suite Low to
+- target website to web crawler Spider, Medium: Can
+- pages, Suite Spider Spider, the crawler's
+- files. ZAP Spider to (customisable) not carefully
+- Active reconnaissance provides a direct and often more comprehensive view of the target's
+- Passive Reconnaissance
+- In contrast, passive reconnaissance involves gathering information about the target without
+- records to enumerate host, DNS queries
+- mail servers, dnsrecon browsing
+- Passive reconnaissance is generally considered stealthier and less likely to trigger alarms
+- than active reconnaissance. However, it may yield less comprehensive information, as it
+- In this module, we will delve into the essential tools and techniques used in web
+- reconnaissance, starting with WHOIS. Understanding the WHOIS protocol provides a
+- advanced recon methods we'll explore later.
+- Protocol ( RDAP), which offers a more granular and privacy-conscious approach to
+- Why WHOIS Matters for Web Recon
+- reconnaissance phase of an assessment. It offers valuable insights into the target
+- techniques, and procedures (TTPs). The report includes indicators of compromise (IOCs)
+- highlights the need to combine WHOIS data with other reconnaissance techniques to
+
+## Tools
+- Port Scanning Identifying open Using Nmap Nmap, High: Direct
+- vulnerabilities, against a web Nikto scanners
+- Mapping target's network traceroute to Nmap High:
+- Banner Retrieving Connecting to Netcat, curl Low: Banner
+- OS Identifying the Using Nmap's Nmap, Low: OS
+- Service Determining the Using Nmap's Nmap Low: Similar
+- Web Spidering Crawling the Running a Burp Suite Low to
+- identify web like Burp OWASP ZAP be detected if
+- Key figures like Randy Bush and John Postel contributed to the development of the RIR
+- like dnsenum, ffuf, and gobuster can automate this process, using wordlists of common
+- amass Actively maintained tool focused on subdomain discovery, known for its
+- assetfinder Simple yet effective tool for finding subdomains using various techniques,
+- gobuster A multi-purpose tool often used for Fast, supports multiple HTTP
+- Feroxbuster Similar to Gobuster, but with a Rust-based Supports recursion, wildcard
+- ffuf Another fast web fuzzer that can be used Customizable wordlist input
+- gobuster
+- Gobuster is a versatile tool commonly used for directory and file brute-forcing, but it also
+- The gobuster command to bruteforce vhosts generally looks like this:
+- gobuster vhost -u http://<target_IP_address> -w <wordlist_file> --append-
+- In newer versions of Gobuster, the --append-domain flag is required to append the base
+- ensures that Gobuster correctly constructs the full virtual hostnames, which is essential for
+- In older versions of Gobuster, this functionality was handled differently, and the --append-
+- Gobuster will output potential virtual hosts as it discovers them. Analyse the results
+- gobuster vhost -u http://inlanefreight.htb:81 -w
+- Gobuster v3.6
+- [+] User Agent: gobuster/3.6
+- Starting gobuster in VHOST enumeration mode
+- on facebook.com using curl and jq:
+- curl -s "https://crt.sh/?q=facebook.com&output=json" | jq -r '.[]
+- curl -s "https://crt.sh/?q=facebook.com&output=json": This command fetches
+
+## Payloads
+- potential exploitation. It forms a critical part of the " Information Gathering" phase of the
+- used, configurations, and possible entry points for exploitation.
+- exploitation or social engineering attacks. This includes identifying key personnel, email
+- addresses, or patterns of behaviour that could be exploited.
+- weaknesses and bypass security measures. Conversely, defenders use recon to proactively
+- such as outdated application to send exploit
+- software or check for SQL payloads that
+- misconfigurations. injection flaws security
+- Banner Retrieving Connecting to Netcat, curl Low: Banner
+- manual method of domain name resolution that bypasses the DNS process. While DNS
+- potential choke points or weaknesses that could be exploited during a penetration test.
+- Exploiting Zone Transfers
+- address manually, bypassing DNS resolution.
+- can exploit rogue or mis-issued certificates to impersonate legitimate websites, intercept
+- vulnerable to exploitation.
+- on facebook.com using curl and jq:
+- curl -s "https://crt.sh/?q=facebook.com&output=json" | jq -r '.[]
+- curl -s "https://crt.sh/?q=facebook.com&output=json": This command fetches
+- knowledge empowers attackers to tailor attacks and exploit vulnerabilities specific to the
+- their efforts on exploits and vulnerabilities that are known to affect those systems. This
+- the curl command with the -I flag (or --head) to fetch only the HTTP headers, not the
+- curl -I inlanefreight.com
+- curl -I https://inlanefreight.com
+- curl -I https://www.inlanefreight.com
+- you proceed with further investigation, as you might need to adapt techniques to bypass or
+- WordPress-related exploits.
+- wget -O ReconSpider.zip
+- assessment and exploitation.
+- subdomain discovery, port scanning, web crawling, and even exploit known
+
+## Methodology
+- Web Reconnaissance is the foundation of a thorough security assessment. This process
+- Penetration Testing Process.
+- techniques, and procedures (TTPs). The report includes indicators of compromise (IOCs)
+- manual method of domain name resolution that bypasses the DNS process. While DNS
+- Think of the DNS process as a relay race. Your computer starts with the domain name and
+- TLD server, and finally, the authoritative server, each one getting closer to the destination.
+- name resolution process. Let's explore some of the most common DNS concepts:
+- processed and the response to be received (0 milliseconds).
+- Subdomain enumeration is the process of systematically identifying and listing these
+- like dnsenum, ffuf, and gobuster can automate this process, using wordlists of common
+- The process breaks down into four steps:
+- domain and its subdomains) from one name server to another. This process is essential for
+- to the primary server, confirming the successful receipt and processing of the zone
+- data. This completes the zone transfer process.
+- server can transform this process into a significant security vulnerability. The core issue lies
+- The following illustrates the process of how a web server determines the correct content to
+- specialised virtual host discovery tools automate and streamline the process, making
+- However, the process of issuing and managing these certificates isn't foolproof. Attackers
+- This process ensures that even if a single bit of data in a certificate or the log itself is altered,
+- A variety of tools exist that automate the fingerprinting process, combining various
+- Crawling, often called spidering, is the automated process of systematically
+- process iteratively. Depending on its scope and configuration, the crawler can explore an
+- The choice of strategy depends on the specific goals of the crawling process.
+- reconnaissance process:
+- processes, or hints of vulnerabilities in their comments.
+- and access process for various stakeholders, including web browsers, applications, and
+- specialties. These tools automate the crawling process, making it faster and more efficient,
+- from websites, handling complex crawling scenarios, and automating data processing.
+- First, run this command in your terminal to download the custom scrapy spider,
+- The Wayback Machine's operation can be visualized as a three-step process:
+
+## Mitigations
+- and secure domain owned by a large organization like Meta Platforms, Inc.
+- ANY DNS servers ignore ANY queries to reduce load and prevent
+- respect rate limits. Always obtain permission before performing extensive DNS
+- querying the target's DNS servers. One valuable resource is Certificate Transparency
+- (CT) logs, public repositories of SSL/TLS certificates. These certificates often include a list
+- of valid subdomains. Further validation steps might be taken to confirm the
+- discovered name servers. While most servers are configured to prevent unauthorised
+- secured, unauthorised parties can download the entire zone file, revealing a complete list of
+- have mitigated the risk. Modern DNS servers are typically configured to allow zone transfers
+- virtual hosting and can have limitations with certain protocols like SSL/TLS.
+- The -k flag can ignore SSL/TLS certificate errors.
+- detection systems (IDS) or web application firewalls (WAF). Exercise caution and obtain
+- Certificate Transparency Logs
+- this trust is the Secure Sockets Layer/Transport Layer Security ( SSL/TLS) protocol,
+- which encrypts communication between your browser and a website. At the heart of
+- SSL/TLS lies the digital certificate, a small file that verifies a website's identity and
+- allows for secure, encrypted communication.
+- However, the process of issuing and managing these certificates isn't foolproof. Attackers
+- can exploit rogue or mis-issued certificates to impersonate legitimate websites, intercept
+- sensitive data, or spread malware. This is where Certificate Transparency (CT) logs come
+- What are Certificate Transparency Logs?
+- Certificate Transparency ( CT) logs are public, append-only ledgers that record the
+- issuance of SSL/TLS certificates. Whenever a Certificate Authority (CA) issues a new
+- certificate, it must submit it to multiple CT logs. Independent organisations maintain these
+- Think of CT logs as a global registry of certificates. They provide a transparent and
+- verifiable record of every SSL/TLS certificate issued for a website. This transparency serves
+- Early Detection of Rogue Certificates: By monitoring CT logs, security
+- certificates. A rogue certificate is an unauthorized or fraudulent digital certificate issued
+- by a trusted certificate authority. Detecting these early allows for swift action to revoke
+- the certificates before they can be used for malicious purposes.
+

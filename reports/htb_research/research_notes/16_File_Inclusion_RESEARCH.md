@@ -1,0 +1,152 @@
+# HTB Academy Module: 16 File Inclusion
+
+**Source:** 16_File_Inclusion.txt
+**Size:** 83331 chars
+
+## Techniques
+- are not securely coded, an attacker may manipulate these parameters to display the content
+- Furthermore, leaking sensitive data may enable attackers to enumerate the remote server
+- .Net, and many others. Each of them has a slightly different approach to including local
+- end server. However, most techniques and attacks would work on the majority of other
+- easiest and most common method utilized.
+- We can easily bypass this restriction by traversing directories using relative paths. To do
+- we can default to this technique, and it should work in both cases. Furthermore, if we were at
+- directory, and then we should bypass the filename and be able to traverse directories:
+- input may break some file inclusion techniques we will discuss in upcoming
+- There are several techniques that we can use to bypass this, and we will discuss them in
+- Note: All techniques mentioned in this section should work with any LFI vulnerability,
+- Basic Bypasses
+- bypass the protections in place and reach file inclusion.
+- successfully. The ....// substring is not the only bypass we can use, as we may use
+- bypassed by URL encoding our input, such that it would no longer include these bad
+- vulnerable to this bypass, but even on newer versions we may find custom filters that may
+- be bypassed through URL encoding.
+- If the target web application did not allow . and / in our input, we can URL encode ../
+- into %2e%2e%2f, which may bypass the filter. To do so, we can use any online URL encoder
+- Note: For this to work we must URL encode all characters, including the dots. Some URL
+- encoders may not encode dots as they are considered to be part of the URL scheme.
+- Let's try to use this encoded LFI payload against our earlier vulnerable web application that
+- As we can see, we were also able to successfully bypass the filter and use path traversal to
+- read /etc/passwd. Furthermore, we may also use Burp Decoder to encode the encoded
+- string once again to have a double encoded string, which may also bypass other types of
+- You may refer to the Command Injections module for more about bypassing various
+- blacklisted characters, as the same techniques may be used with LFI as well.
+- what path they use for the normal web functionality. Furthermore, we can fuzz web
+- directories under the same path, and try different ones until we get a match. To bypass this,
+- combine both techniques by starting our payload with the approved path, and then URL
+
+## Tools
+- of any local file on the hosting server, leading to a Local File Inclusion (LFI) vulnerability.
+- Local File Inclusion (LFI)
+- The most common place we usually find LFI within is templating engines. In order to have
+- LFI vulnerabilities can lead to source code disclosure, sensitive data exposure, and even
+- remote server directly. Under specific conditions, LFI may also allow attackers to execute
+- Basic LFI
+- sections, like using PHP wrappers and filters or RFI.
+- Exercise: Try to read any php file (e.g. index.php) through LFI, and see whether you would
+- As we can see, LFI attacks can come in different shapes. Another common, and a little bit
+- more advanced, LFI attack is a Second Order Attack. This occurs because many web
+- /profile/$username/avatar.png). If we craft a malicious LFI username (e.g.
+- In this case, we would be poisoning a database entry with a malicious LFI payload in our
+- Exploiting LFI vulnerabilities using second-order attacks is similar to what we have
+- Note: All techniques mentioned in this section should work with any LFI vulnerability,
+- LFI vulnerabilities. In many cases, we may be facing a web application that applies various
+- protections against file inclusion, so our normal LFI payloads would not work. Still, unless the
+- web application is properly secured against malicious LFI user input, we may be able to
+- One of the most basic filters against LFI is a search and replace filter, where it simply deletes
+- The above code is supposed to prevent path traversal, and hence renders LFI useless. If we
+- try the LFI payloads we tried in the previous section, we get the following:
+- ..././ or ....\/ and several other recursive LFI payloads. Furthermore, in some cases,
+- Some web filters may prevent input filters that include certain LFI-related characters, like a
+- utility or use the Burp Suite Decoder tool, as follows:
+- Let's try to use this encoded LFI payload against our earlier vulnerable web application that
+- read /etc/passwd. Furthermore, we may also use Burp Decoder to encode the encoded
+- blacklisted characters, as the same techniques may be used with LFI as well.
+- Note: All techniques mentioned so far should work with any LFI vulnerability, regardless of
+- LFI vulnerability in PHP web applications, then we can utilize different PHP Wrappers to be
+- able to extend our LFI exploitation, and even potentially reach remote code execution.
+- commands. This is not only beneficial with LFI attacks, but also with other web attacks like
+
+## Payloads
+- or /es/). If we have control over the path being loaded, then we may be able to exploit this
+- res.render(`/${req.params.language}/about.html`);
+- <c:if test="${not empty param.language}">
+- start learning how we can exploit these vulnerabilities in different scenarios to be able to
+- We can easily bypass this restriction by traversing directories using relative paths. To do
+- especially if we were writing a report or writing an exploit. So, always try to find the minimum
+- traversal, we can prefix a / before our payload, and this should consider the prefix as a
+- directory, and then we should bypass the filename and be able to traverse directories:
+- There are several techniques that we can use to bypass this, and we will discuss them in
+- In this case, we would be poisoning a database entry with a malicious LFI payload in our
+- Exploiting LFI vulnerabilities using second-order attacks is similar to what we have
+- based on a value we indirectly control and then try to control that value to exploit the
+- Basic Bypasses
+- protections against file inclusion, so our normal LFI payloads would not work. Still, unless the
+- bypass the protections in place and reach file inclusion.
+- try the LFI payloads we tried in the previous section, we get the following:
+- the filter on the output string. For example, if we use ....// as our payload, then the filter
+- successfully. The ....// substring is not the only bypass we can use, as we may use
+- ..././ or ....\/ and several other recursive LFI payloads. Furthermore, in some cases,
+- bypassed by URL encoding our input, such that it would no longer include these bad
+- vulnerable to this bypass, but even on newer versions we may find custom filters that may
+- be bypassed through URL encoding.
+- into %2e%2e%2f, which may bypass the filter. To do so, we can use any online URL encoder
+- Let's try to use this encoded LFI payload against our earlier vulnerable web application that
+- As we can see, we were also able to successfully bypass the filter and use path traversal to
+- string once again to have a double encoded string, which may also bypass other types of
+- You may refer to the Command Injections module for more about bypassing various
+- directories under the same path, and try different ones until we get a match. To bypass this,
+- we may use path traversal and start our payload with the approved path, and then use ../
+- combine both techniques by starting our payload with the approved path, and then URL
+
+## Methodology
+- Finally, let's take an example of how File Inclusion vulnerabilities may occur in .NET web
+- Finally, the include function may be used to render local files or remote URLs, and may
+- username. Then, another web application functionality would utilize this poisoned entry to
+- extension. Finally, it is also important to note that we would also need to start the path
+- remote code execution. Then, in the upcoming sections, we will learn other methods to gain
+- encoded to avoid breaking. Finally, we'll use cURL or Burp instead of a browser, as the
+- data://text/plain;base64,. Finally, we can use pass commands to the web shell with
+- accept POST requests for this attack to work. Finally, the input wrapper also depends on
+- Finally, we may utilize the expect wrapper, which allows us to directly run commands through
+- URL, and see if we can get its content. At first, we should always start by trying to
+- Finally, we can execute commands as we always do with &cmd=id, as follows:
+- Finally, we can use the phar:// wrapper to achieve a similar result. To do so, we will first
+- Finally, we can include the session file and use the &cmd=id to execute a commands:
+- Tip: The User-Agent header is also shown on process files under the Linux /proc/
+- Finally, there are other similar log poisoning techniques that we may utilize on various
+- Finally, we can utilize a number of LFI tools to automate much of the process we have been
+- Finally, it is important to remember that the purpose of hardening is to give the application a
+
+## Mitigations
+- are not securely coded, an attacker may manipulate these parameters to display the content
+- GET parameter, and the code does not explicitly filter and sanitize the user
+- application functionalities may be insecurely pulling files from the back-end server based on
+- web application is properly secured against malicious LFI user input, we may be able to
+- The above code is supposed to prevent path traversal, and hence renders LFI useless. If we
+- ./languages/etc/passwd. However, this filter is very insecure, as it is not recursively
+- Some web filters may prevent input filters that include certain LFI-related characters, like a
+- If the target web application did not allow . and / in our input, we can URL encode ../
+- into %2e%2e%2f, which may bypass the filter. To do so, we can use any online URL encoder
+- Note: For this to work we must URL encode all characters, including the dots. Some URL
+- encoders may not encode dots as they are considered to be part of the URL scheme.
+- Let's try to use this encoded LFI payload against our earlier vulnerable web application that
+- read /etc/passwd. Furthermore, we may also use Burp Decoder to encode the encoded
+- string once again to have a double encoded string, which may also bypass other types of
+- encode our payload or use recursive payload.
+- Filters, Compression Filters, and Encryption Filters. You can read more about each filter on
+- encode filter, under Conversion Filters.
+- encode the php file, and then we would get the encoded source code instead of having it
+- the base64 filter, by specifying convert.base64-encode for the read parameter and
+- php://filter/read=convert.base64-encode/resource=config
+- encoded string instead of the empty result we saw earlier. We can now decode this string to
+- Tip: When copying the base64 encoded string, be sure to copy the entire string or it will not
+- encoded to avoid breaking. Finally, we'll use cURL or Burp instead of a browser, as the
+- encode/resource=../../../../etc/php/7.4/apache2/php.ini"
+- Once we have the base64 encoded string, we can decode it and grep for
+- code. We can also pass it base64 encoded strings with text/plain;base64, and it has the
+- So, our first step would be to base64 encode a basic PHP web shell, as follows:
+- Now, we can URL encode the base64 string, and then pass it to the data wrapper with
+- whitelisted in case the vulnerable web application has a firewall preventing outgoing
+- gets blocked by a WAF. To include our script, we can repeat what we did earlier, but use the
+

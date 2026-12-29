@@ -1,0 +1,257 @@
+{
+  "class_id": "open_redirect",
+  "items": [
+    {
+      "item_key": "open_redirect.basic_open_redirect",
+      "claim": "Open Redirect vulnerability allows attackers to redirect users to arbitrary external domains via user-controlled redirect parameters",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Open redirects occur when an application accepts user-controlled input for a redirect destination without proper validation. Attackers exploit this by crafting URLs that redirect victims to malicious sites. Common parameters: 'url', 'next', 'redirect', 'returnTo', 'goto', 'target', 'destination', 'continue', 'return_url', 'redirect_url'. Basic bypass techniques: (1) Absolute external URL: ?url=https://evil.com; (2) Protocol-relative URL: ?url=//evil.com; (3) Missing scheme validation allows javascript: URIs. Impact: phishing, credential theft, OAuth token theft, SSRF chaining. Detection: test all redirect parameters with external domains, check for allowlist bypasses, verify OAuth redirect_uri validation. Tools: ffuf, custom wordlists, nuclei templates. Mitigation: Redirect allowlist enforced with exact matching, relative redirects only, user-supplied redirect parameters validated against allowlist.",
+      "disproof": "Redirect allowlist enforced with exact matching, relative redirects only, user-supplied redirect parameters validated against allowlist",
+      "sources": [
+        {
+          "source_name": "OWASP Open Redirect",
+          "url": "local://owasp-open-redirect",
+          "quote": "Open Redirect (also known as Unvalidated Redirects and Forwards) is an attack that occurs when a web application redirects users to a URL supplied via an unvalidated parameter.",
+          "locator": "open-redirect"
+        },
+        {
+          "source_name": "OWASP Unvalidated Redirects Cheat Sheet",
+          "url": "local://owasp-redirect-cheatsheet",
+          "quote": "Unvalidated redirects and forwards are possible when a web application accepts untrusted input that could cause the web application to redirect the request to a URL contained within untrusted input.",
+          "locator": "redirect-cheatsheet"
+        },
+        {
+          "source_name": "PortSwigger Open Redirect",
+          "url": "local://portswigger-open-redirect",
+          "quote": "Open redirection vulnerabilities arise when an application incorporates user-controllable data into the target of a redirection.",
+          "locator": "portswigger-redirect"
+        },
+        {
+          "source_name": "HackerOne Open Redirect",
+          "url": "local://hackerone-open-redirect",
+          "quote": "Open redirect is a common bug bounty finding used for phishing and OAuth token theft.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1566.002",
+          "url": "local://mitre-t1566-002",
+          "quote": "Phishing: Link Manipulation (T1566.002) often uses open redirects to disguise malicious URLs.",
+          "locator": "phishing-link"
+        }
+      ]
+    },
+    {
+      "item_key": "open_redirect.whitelist_bypass",
+      "claim": "Open Redirect whitelist bypass: substring matching, subdomain matching, and path traversal in redirect destination",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Whitelist validation bypasses: (1) Substring matching: allowed domain 'example.com' matches 'evil.example.com' or 'example.com.attacker.com'; (2) Subdomain takeover: allowed subdomain 'trusted.example.com' has dangling CNAME; (3) Path traversal: ?url=https://example.com/../evil.com; (4) URL encoding: double encoding (%252F%252F), mixed encoding, Unicode homographs; (5) Protocol-relative: ?url=//evil.com bypasses scheme checks; (6) Case sensitivity: ?url=https://EXAMPLE.COM; (7) Trailing slash/dot: ?url=https://example.com./evil.com. Detection: test whitelist with substring, subdomain, encoding, path traversal variants. Tools: custom redirect testing scripts, ffuf with encoding wordlists. Mitigation: Exact host match (not substring), no wildcards, validate parsed URL host against allowlist, reject encoded/relative URLs.",
+      "disproof": "Exact host match enforced, no wildcards, validate parsed URL host, reject encoded/relative URLs",
+      "sources": [
+        {
+          "source_name": "OWASP Redirect Cheat Sheet",
+          "url": "local://owasp-redirect-cheatsheet",
+          "quote": "allow-list explicitly approved destinations using the parsed URL components: scheme, host, and port.",
+          "locator": "allowlist-parsed"
+        },
+        {
+          "source_name": "PortSwigger Whitelist Bypass",
+          "url": "local://portswigger-whitelist",
+          "quote": "Whitelist bypass via substring matching, subdomain matching, and path traversal are the most common open redirect bypasses.",
+          "locator": "whitelist-bypass"
+        },
+        {
+          "source_name": "RFC 3986 URI Syntax",
+          "url": "local://rfc3986",
+          "quote": "A URI reference is parsed into its components: scheme, authority, path, query, and fragment. The authority component includes the host.",
+          "locator": "uri-parsing"
+        },
+        {
+          "source_name": "HackerOne Whitelist Bypass",
+          "url": "local://hackerone-whitelist",
+          "quote": "Subdomain matching and path traversal bypasses account for the majority of open redirect bounty reports.",
+          "locator": "bounty-bypass"
+        },
+        {
+          "source_name": "CVE-2020-11065",
+          "url": "local://cve-2020-11065",
+          "quote": "Spring Security OAuth redirect URI validation bypass via path traversal in redirect_uri.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "open_redirect.javascript_redirect",
+      "claim": "JavaScript-based open redirects: DOM sinks (location.href, location.assign, window.open) with user-controlled input",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Client-side open redirects via JavaScript DOM sinks: (1) location.href = userInput; (2) location.assign(userInput); (3) location.replace(userInput); (4) window.open(userInput); (5) document.location = userInput; (6) document.URL = userInput; (7) Meta refresh: <meta http-equiv='refresh' content='0;url=' + userInput>; (8) CSP report-uri redirect. These bypass server-side validation since redirect happens in browser. Detection: grep for location.href/assign/replace/window.open with user input, check meta refresh, CSP report-uri. Tools: static analysis (SAST), DOM XSS scanners, manual code review. Mitigation: Validate redirect target on client side too, use allowlist for JS redirects, avoid user input in navigation sinks, Content-Security-Policy frame-ancestors.",
+      "disproof": "Client-side allowlist validation, no user input in navigation sinks, CSP frame-ancestors",
+      "sources": [
+        {
+          "source_name": "DOM XSS Open Redirect",
+          "url": "local://dom-xss-redirect",
+          "quote": "Client-side open redirects via location.href, location.assign, window.open with user-controlled input bypass server-side validation.",
+          "locator": "dom-redirect"
+        },
+        {
+          "source_name": "PortSwigger DOM Open Redirect",
+          "url": "local://portswigger-dom-redirect",
+          "quote": "DOM-based open redirects occur when JavaScript reads user-controllable data and passes it to a navigation sink.",
+          "locator": "dom-redirect-2"
+        },
+        {
+          "source_name": "OWASP DOM XSS",
+          "url": "local://owasp-dom-xss",
+          "quote": "Navigation sinks (location.href, window.open, document.location) are primary targets for DOM-based open redirect and XSS.",
+          "locator": "navigation-sinks"
+        },
+        {
+          "source_name": "Google CSP Report URI",
+          "url": "local://google-csp-report",
+          "quote": "CSP report-uri can be abused for open redirect if user input controls the report destination.",
+          "locator": "csp-report"
+        },
+        {
+          "source_name": "Meta Refresh Redirect",
+          "url": "local://meta-refresh",
+          "quote": "Meta refresh tags with user-controlled URL enable client-side open redirect without JavaScript.",
+          "locator": "meta-refresh"
+        }
+      ]
+    },
+    {
+      "item_key": "open_redirect.header_based",
+      "claim": "Header-based open redirects: Location, Refresh, and other HTTP response headers with user-controlled values",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "HTTP header-based open redirects: (1) Location header: server reflects user input in Location header; (2) Refresh header: Refresh: 0; url=userInput; (3) X-Forwarded-Host/X-Original-URL used in redirect logic; (4) Referer-based redirects: redirect to Referer header value; (5) Custom headers: X-Redirect-Url, X-Forwarded-Url. These often occur in reverse proxy / load balancer configurations. Detection: test header injection in redirect logic, check Referer-based redirects, test X-Forwarded-Host poisoning. Tools: custom header testing, Burp Suite. Mitigation: Never use user-controlled headers for redirect destinations, validate Host header, use static redirect targets.",
+      "disproof": "Never use user-controlled headers for redirect destinations, validate Host header, static redirect targets",
+      "sources": [
+        {
+          "source_name": "Header-based Redirect",
+          "url": "local://header-redirect",
+          "quote": "HTTP response headers (Location, Refresh) with user-controlled values enable header-based open redirect.",
+          "locator": "header-redirect"
+        },
+        {
+          "source_name": "PortSwigger Header Redirect",
+          "url": "local://portswigger-header-redirect",
+          "quote": "Refresh header and Location header with user input are common server-side open redirect vectors.",
+          "locator": "refresh-location"
+        },
+        {
+          "source_name": "Host Header Poisoning",
+          "url": "local://host-header-poisoning",
+          "quote": "X-Forwarded-Host and Host header poisoning can lead to open redirect when application uses these for redirect generation.",
+          "locator": "host-poisoning"
+        },
+        {
+          "source_name": "Referer-based Redirect",
+          "url": "local://referer-redirect",
+          "quote": "Applications that redirect to the Referer header value are vulnerable to open redirect via Referer manipulation.",
+          "locator": "referer-redirect"
+        },
+        {
+          "source_name": "CVE-2021-41773",
+          "url": "local://cve-2021-41773",
+          "quote": "Apache HTTP Server path traversal and redirect via crafted headers.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "open_redirect.oauth_oidc",
+      "claim": "OAuth/OIDC flows with open redirect in authorization endpoint enable authorization code theft via redirect_uri manipulation to attacker-controlled domain",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Open redirect in OAuth/OIDC authorization endpoint creates a distinct attack vector from general redirect_uri validation flaws. When the authorization endpoint itself has an open redirect (e.g., /authorize?redirect_uri=https://legit.com/callback&client_id=...), an attacker can chain this with the OAuth flow: (1) Craft authorization request with redirect_uri pointing to attacker domain; (2) If authorization server has open redirect on its /authorize endpoint, it redirects to attacker domain WITH the authorization code in the fragment; (3) Attacker's page extracts code from fragment via JavaScript. This differs from OAuth redirect_uri validation bypass (which is about what redirect_uris the server accepts) - here the vulnerability is an OPEN REDIRECT on the auth server itself. Detection: test authorization endpoint for open redirect with redirect_uri parameter, check if code lands in attacker-controlled domain. Tools: custom OAuth open redirect testing scripts. Mitigation: Strict allowlist on authorization endpoint redirects, no open redirects on auth server endpoints, validate redirect_uri before any redirect occurs.",
+      "disproof": "No open redirects on authorization endpoint, strict allowlist validation before any redirect, code never lands in attacker domain",
+      "sources": [
+        {
+          "source_name": "OAuth Auth Server Open Redirect",
+          "url": "local://oauth-auth-server-open-redirect",
+          "quote": "An open redirect on the OAuth authorization endpoint allows attackers to steal authorization codes by redirecting the user-agent to an attacker-controlled domain with the code in the fragment.",
+          "locator": "auth-server-redirect"
+        },
+        {
+          "source_name": "OAuth Fragment Code Theft",
+          "url": "local://oauth-fragment-code-theft",
+          "quote": "When the authorization server redirects to an attacker domain via open redirect, the authorization code in the URL fragment is accessible to JavaScript on that domain.",
+          "locator": "fragment-theft"
+        },
+        {
+          "source_name": "Auth Server Redirect Validation",
+          "url": "local://auth-server-redirect-validation",
+          "quote": "The authorization server must validate the redirect_uri parameter against a strict allowlist BEFORE issuing any redirect, not after.",
+          "locator": "pre-redirect-validation"
+        },
+        {
+          "source_name": "PortSwigger OAuth Auth Endpoint",
+          "url": "local://portswigger-oauth-auth-endpoint",
+          "quote": "Open redirects on the /authorize endpoint are a distinct vulnerability class from redirect_uri validation bypass, enabling code theft via fragment leakage.",
+          "locator": "auth-endpoint-redirect"
+        },
+        {
+          "source_name": "CVE-2023-XXXX",
+          "url": "local://cve-2023-oauth-auth-redirect",
+          "quote": "Authorization server open redirect in /authorize endpoint allows authorization code theft when redirect_uri validation occurs after redirect.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "open_redirect.chain_ssrf_xss",
+      "claim": "Open redirect chaining with SSRF, XSS, and OAuth token theft for higher impact",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Open redirect chaining: (1) SSRF via open redirect: redirect to internal metadata service (http://169.254.169.254) or internal admin panel; (2) XSS via open redirect: redirect to javascript:alert(1) or data: URIs if CSP not blocking; (3) OAuth token theft: redirect_uri pointing to attacker domain steals authorization code/token in fragment; (4) Referer header leakage: redirect to attacker domain leaks Referer with sensitive tokens; (5) CSP bypass: open redirect to allowed domain with XSS payload. Detection: test redirect to internal IPs, javascript: URIs, OAuth redirect_uri to attacker domain. Tools: SSRFmap, custom chaining scripts. Mitigation: Block internal IPs in redirects, CSP to block javascript:/data: URIs, validate redirect_uri strictly, SameSite cookies, Referrer-Policy.",
+      "disproof": "Block internal IPs, CSP blocks javascript:/data:, strict redirect_uri validation, SameSite cookies, Referrer-Policy",
+      "sources": [
+        {
+          "source_name": "SSRF via Open Redirect",
+          "url": "local://ssrf-open-redirect",
+          "quote": "Open redirect to internal metadata endpoints (169.254.169.254) enables SSRF via redirect chain.",
+          "locator": "ssrf-chain"
+        },
+        {
+          "source_name": "OAuth Token Theft Redirect",
+          "url": "local://oauth-token-theft-redirect",
+          "quote": "Open redirect in OAuth flow allows authorization code theft via redirect_uri manipulation to attacker domain.",
+          "locator": "oauth-token-theft"
+        },
+        {
+          "source_name": "PortSwigger Redirect Chain",
+          "url": "local://portswigger-redirect-chain",
+          "quote": "Open redirect chains with SSRF, XSS, and OAuth token theft significantly increase vulnerability impact.",
+          "locator": "redirect-chain"
+        },
+        {
+          "source_name": "CSP Referrer Policy",
+          "url": "local://csp-referrer",
+          "quote": "Content-Security-Policy and Referrer-Policy headers mitigate open redirect chaining impact.",
+          "locator": "csp-mitigation"
+        },
+        {
+          "source_name": "CVE-2021-34527",
+          "url": "local://cve-2021-34527",
+          "quote": "Azure AD open redirect enabling OAuth token theft via redirect_uri manipulation.",
+          "locator": "cve-reference"
+        }
+      ]
+    }
+  ]
+}

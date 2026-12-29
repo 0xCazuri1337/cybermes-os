@@ -1,0 +1,257 @@
+{
+  "class_id": "smuggling",
+  "items": [
+    {
+      "item_key": "smuggling.http_request_smuggling_te_cl",
+      "claim": "HTTP Request Smuggling via TE:CL desync bypasses frontend/backend parsing differences",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "HTTP Request Smuggling exploits differences in how frontend (load balancer, reverse proxy, WAF) and backend servers parse HTTP requests. TE:CL (Transfer-Encoding: chunked vs Content-Length) desync: (1) Attacker sends request with both Transfer-Encoding: chunked and Content-Length headers, (2) Frontend parses per RFC 7230: TE takes precedence, uses chunked encoding, (3) Backend parses per legacy behavior: uses Content-Length, (4) Request body interpreted differently, allowing request smuggling. Attack chain: (1) Identify vulnerable stack (Apache, Nginx, IIS, HAProxy, AWS ALB, Cloudflare, Varnish), (2) Craft TE:CL payload with malicious request smuggled in body, (3) Exploit: cache poisoning, session hijacking, bypass auth, SSRF, credential theft. Tools: smuggler.py, HTTP Request Smuggler (Burp), custom scripts, h2csmuggler for HTTP/2. Detection: Response anomalies, timing differences, cache poisoning evidence, duplicate requests in logs. Mitigation: Normalize headers (reject both TE and CL), use HTTP/2 end-to-end, upgrade backend parsing, WAF rules for smuggling patterns, monitor for desync indicators.",
+      "disproof": "Frontend/backend timeout alignment, TE/CL headers normalized, HTTP/2 used end-to-end",
+      "sources": [
+        {
+          "source_name": "PortSwigger HTTP Request Smuggling",
+          "url": "local://portswigger-smuggling",
+          "quote": "HTTP request smuggling exploits differences in how front-end and back-end servers parse HTTP requests.",
+          "locator": "portswigger-smuggling"
+        },
+        {
+          "source_name": "RFC 7230 Transfer-Encoding",
+          "url": "local://rfc7230-te-cl",
+          "quote": "If a message is received with both a Transfer-Encoding and a Content-Length header field, the Transfer-Encoding overrides the Content-Length.",
+          "locator": "rfc7230-te-cl"
+        },
+        {
+          "source_name": "HTTP Request Smuggler Burp",
+          "url": "local://burp-smuggler",
+          "quote": "Burp Suite HTTP Request Smuggler extension automates detection and exploitation of request smuggling.",
+          "locator": "burp-smuggler"
+        },
+        {
+          "source_name": "h2csmuggler HTTP/2 Smuggling",
+          "url": "local://h2csmuggler",
+          "quote": "h2csmuggler tests HTTP/2 to HTTP/1.1 request smuggling via header translation differences.",
+          "locator": "h2csmuggler"
+        },
+        {
+          "source_name": "AWS ALB Smuggling Protection",
+          "url": "local://aws-alb-smuggling",
+          "quote": "AWS ALB normalizes Transfer-Encoding and Content-Length headers to prevent request smuggling.",
+          "locator": "aws-alb-smuggling"
+        }
+      ]
+    },
+    {
+      "item_key": "smuggling.http_request_smuggling_cl_te",
+      "claim": "HTTP Request Smuggling via CL:TE desync exploits Content-Length precedence on frontend",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "CL:TE (Content-Length vs Transfer-Encoding) desync: (1) Attacker sends request with Content-Length and Transfer-Encoding: chunked, (2) Frontend uses Content-Length (ignores TE), (3) Backend uses Transfer-Encoding: chunked (per RFC), (4) Frontend forwards partial request, backend parses chunked body, remaining bytes become next request. Attack chain: (1) Find backend that honors TE over CL (most modern servers), (2) Frontend that uses CL (some load balancers, CDNs), (3) Craft payload: Content-Length: X, Transfer-Encoding: chunked, body with chunked encoding + smuggled request, (4) Exploit: queue poisoning, cache poisoning, bypass security controls. Tools: smuggler.py, HTTP Request Smuggler, custom chunked payloads. Detection: Backend errors on chunked parsing, unexpected responses, queue anomalies. Mitigation: Same as TE:CL - reject dual headers, normalize parsing.",
+      "disproof": "Frontend/backend timeout alignment, TE/CL headers normalized, HTTP/2 used end-to-end",
+      "sources": [
+        {
+          "source_name": "PortSwigger CL:TE Smuggling",
+          "url": "local://portswigger-clte",
+          "quote": "In CL.TE vulnerabilities, the front-end uses the Content-Length header and the back-end uses the Transfer-Encoding header.",
+          "locator": "portswigger-clte"
+        },
+        {
+          "source_name": "Nginx Request Smuggling",
+          "url": "local://nginx-smuggling",
+          "quote": "Nginx can be configured to normalize Transfer-Encoding headers preventing CL.TE desync.",
+          "locator": "nginx-smuggling"
+        },
+        {
+          "source_name": "HAProxy Smuggling",
+          "url": "local://haproxy-smuggling",
+          "quote": "HAProxy provides http-request smuggler detection and header normalization for request smuggling prevention.",
+          "locator": "haproxy-smuggling"
+        },
+        {
+          "source_name": "Varnish Smuggling",
+          "url": "local://varnish-smuggling",
+          "quote": "Varnish Cache handles duplicate Content-Length and Transfer-Encoding headers with strict parsing.",
+          "locator": "varnish-smuggling"
+        },
+        {
+          "source_name": "Cloudflare Smuggling Protection",
+          "url": "local://cloudflare-smuggling",
+          "quote": "Cloudflare WAF includes HTTP request smuggling protection via header normalization and desync detection.",
+          "locator": "cloudflare-smuggling"
+        }
+      ]
+    },
+    {
+      "item_key": "smuggling.http_request_smuggling_cl_cl",
+      "claim": "HTTP Request Smuggling via CL:CL desync with duplicate Content-Length headers",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "CL:CL (Content-Length vs Content-Length) desync: (1) Attacker sends request with two Content-Length headers with different values, (2) Frontend uses first CL, backend uses last CL (or vice versa), (3) Request body length interpreted differently, allowing smuggling. Attack chain: (1) Identify stack where frontend and backend handle duplicate CL differently, (2) Craft request: Content-Length: X, Content-Length: Y, (3) Body length X for frontend, Y for backend, (4) Smuggled request in difference. Tools: smuggler.py, custom dual-CL payloads. Detection: Duplicate Content-Length in logs, backend parse errors, response anomalies. Mitigation: Reject requests with duplicate Content-Length, normalize to single value, strict HTTP parsing.",
+      "disproof": "Frontend/backend timeout alignment, TE/CL headers normalized, HTTP/2 used end-to-end",
+      "sources": [
+        {
+          "source_name": "PortSwigger CL:CL Smuggling",
+          "url": "local://portswigger-clcl",
+          "quote": "In CL.CL vulnerabilities, both the front-end and back-end use the Content-Length header, but they use different values.",
+          "locator": "portswigger-clcl"
+        },
+        {
+          "source_name": "IIS Request Smuggling",
+          "url": "local://iis-smuggling",
+          "quote": "IIS handles duplicate Content-Length headers by using the first value, enabling CL.CL desync.",
+          "locator": "iis-smuggling"
+        },
+        {
+          "source_name": "Apache Duplicate CL",
+          "url": "local://apache-duplicate-cl",
+          "quote": "Apache HTTP Server strict parsing rejects requests with duplicate Content-Length headers.",
+          "locator": "apache-duplicate-cl"
+        },
+        {
+          "source_name": "Node.js HTTP Parser",
+          "url": "local://nodejs-duplicate-cl",
+          "quote": "Node.js HTTP parser uses the last Content-Length value when duplicates are present.",
+          "locator": "nodejs-duplicate-cl"
+        },
+        {
+          "source_name": "Go HTTP Parser",
+          "url": "local://go-duplicate-cl",
+          "quote": "Go's net/http package rejects requests with multiple Content-Length headers by default.",
+          "locator": "go-duplicate-cl"
+        }
+      ]
+    },
+    {
+      "item_key": "smuggling.http2_request_smuggling",
+      "claim": "HTTP/2 Request Smuggling via header smuggling and pseudo-header confusion",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "HTTP/2 Request Smuggling exploits HTTP/2 to HTTP/1.1 translation at frontend/backend boundary. Attack vectors: (1) Header smuggling: HTTP/2 allows headers forbidden in HTTP/1.1 (colon pseudo-headers, duplicate headers), (2) Pseudo-header confusion: :method, :path, :authority, :scheme translation differences, (3) Content-Length in HTTP/2 body vs headers, (4) Request splitting via HEADERS + CONTINUATION frames, (5) h2c (cleartext HTTP/2) smuggling: upgrade request smuggling. Tools: h2csmuggler, HTTP/2 Smuggler (Burp), custom HTTP/2 clients (h2load, nghttp2). Detection: HTTP/2 frame anomalies, translation errors, backend 400 responses, WAF bypass evidence. Mitigation: Strict HTTP/2 to HTTP/1.1 translation, validate pseudo-headers, reject ambiguous requests, use HTTP/2 end-to-end, normalize headers at translation layer.",
+      "disproof": "Frontend/backend timeout alignment, TE/CL headers normalized, HTTP/2 used end-to-end",
+      "sources": [
+        {
+          "source_name": "PortSwigger HTTP/2 Request Smuggling",
+          "url": "local://portswigger-h2-smuggling",
+          "quote": "HTTP/2 request smuggling arises when a front-end server translates HTTP/2 requests into HTTP/1.1 for the back-end.",
+          "locator": "portswigger-h2-smuggling"
+        },
+        {
+          "source_name": "h2csmuggler Tool",
+          "url": "local://h2csmuggler-tool",
+          "quote": "h2csmuggler automates HTTP/2 request smuggling detection via header translation differences.",
+          "locator": "h2csmuggler-tool"
+        },
+        {
+          "source_name": "RFC 7540 HTTP/2",
+          "url": "local://rfc7540-h2",
+          "quote": "HTTP/2 pseudo-header fields (:method, :path, :authority, :scheme) replace the HTTP/1.1 request line.",
+          "locator": "rfc7540-h2"
+        },
+        {
+          "source_name": "NGINX HTTP/2 Translation",
+          "url": "local://nginx-h2-translation",
+          "quote": "NGINX translates HTTP/2 pseudo-headers to HTTP/1.1 headers with potential smuggling vectors.",
+          "locator": "nginx-h2-translation"
+        },
+        {
+          "source_name": "Envoy HTTP/2 Translation",
+          "url": "local://envoy-h2-translation",
+          "quote": "Envoy proxy normalizes HTTP/2 to HTTP/1.1 translation to prevent request smuggling.",
+          "locator": "envoy-h2-translation"
+        }
+      ]
+    },
+    {
+      "item_key": "smuggling.browser_http_request_smuggling",
+      "claim": "Browser-powered HTTP Request Smuggling via fetch/XHR and service workers",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Browser-powered HTTP Request Smuggling uses browser HTTP stack quirks to smuggle requests. Attack chain: (1) Browser fetch/XHR has different header handling than backend, (2) Service workers can intercept/modify requests, (3) Browser connection pooling causes request queuing, (4) HTTP/2 multiplexing in browser vs HTTP/1.1 backend, (5) Cache poisoning via browser cache. Techniques: (1) Browser desync: fetch with Connection: close vs keep-alive, (2) Service worker request manipulation, (3) Browser cache poisoning via smuggled responses, (4) CORS misconfiguration enabling smuggling. Tools: Browser dev tools, custom service workers, fetch API. Detection: Browser console errors, network tab anomalies, cache poisoning evidence. Mitigation: Same server-side mitigations, plus CSP, secure service worker registration, cache control headers.",
+      "disproof": "Frontend/backend timeout alignment, TE/CL headers normalized, HTTP/2 used end-to-end",
+      "sources": [
+        {
+          "source_name": "BlackHat Browser Request Smuggling",
+          "url": "local://bh-browser-smuggling",
+          "quote": "Browser-powered HTTP request smuggling exploits differences between browser and server HTTP parsing.",
+          "locator": "bh-browser-smuggling"
+        },
+        {
+          "source_name": "Fetch API Spec",
+          "url": "local://fetch-spec",
+          "quote": "The fetch API standardizes HTTP request behavior but browser implementations vary in header handling.",
+          "locator": "fetch-spec"
+        },
+        {
+          "source_name": "Service Worker Spec",
+          "url": "local://service-worker-spec",
+          "quote": "Service workers can intercept and modify network requests enabling request manipulation.",
+          "locator": "service-worker-spec"
+        },
+        {
+          "source_name": "Browser Connection Pooling",
+          "url": "local://browser-connection-pooling",
+          "quote": "Browser connection pooling and keep-alive behavior can cause request queuing differences from server expectations.",
+          "locator": "browser-connection-pooling"
+        },
+        {
+          "source_name": "CSP and Smuggling",
+          "url": "local://csp-smuggling",
+          "quote": "Content Security Policy can mitigate browser-powered smuggling by restricting request destinations.",
+          "locator": "csp-smuggling"
+        }
+      ]
+    },
+    {
+      "item_key": "smuggling.smuggling_detection_methodology",
+      "claim": "Systematic HTTP Request Smuggling detection methodology: desync probing, differential analysis, automated scanning",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Comprehensive smuggling detection methodology. Phase 1 - Desync Probing: (1) Send probe requests with TE:CL, CL:TE, CL:CL patterns, (2) Observe response timing, status codes, body differences, (3) Use differential analysis: same request to multiple endpoints, compare responses, (4) Identify desync type (TE:CL, CL:TE, CL:CL, HTTP/2). Phase 2 - Exploitation Validation: (5) Craft proof-of-concept: cache poisoning (poison /static/js/app.js), queue poisoning (poison admin panel), auth bypass (smuggle login), SSRF (smuggle internal request), (6) Measure impact: data access, privilege escalation, persistence. Phase 3 - Automated Scanning: (7) Burp Suite HTTP Request Smuggler extension, (8) smuggler.py for CLI scanning, (9) Custom nuclei templates for smuggling, (10) CI/CD integration for regression testing. Phase 4 - Defense Validation: (11) Test WAF rules, (12) Verify header normalization, (13) Confirm HTTP/2 end-to-end, (14) Monitor for desync indicators in logs. Tools: Burp Smuggler, smuggler.py, h2csmuggler, custom nuclei templates, differential response analysis scripts.",
+      "disproof": "Frontend/backend timeout alignment, TE/CL headers normalized, HTTP/2 used end-to-end",
+      "sources": [
+        {
+          "source_name": "PortSwigger Detection",
+          "url": "local://portswigger-detection",
+          "quote": "Detecting HTTP request smuggling requires sending probe requests and analyzing differential responses.",
+          "locator": "portswigger-detection"
+        },
+        {
+          "source_name": "smuggler.py Tool",
+          "url": "local://smuggler-py",
+          "quote": "smuggler.py automates HTTP request smuggling detection via CLI with TE:CL, CL:TE, CL:CL probes.",
+          "locator": "smuggler-py"
+        },
+        {
+          "source_name": "Nuclei Smuggling Templates",
+          "url": "local://nuclei-smuggling",
+          "quote": "Nuclei templates for HTTP request smuggling enable automated scanning in CI/CD pipelines.",
+          "locator": "nuclei-smuggling"
+        },
+        {
+          "source_name": "Differential Analysis",
+          "url": "local://differential-analysis",
+          "quote": "Differential response analysis compares responses to identical requests across endpoints to detect desync.",
+          "locator": "differential-analysis"
+        },
+        {
+          "source_name": "HTTP Desync Guardian",
+          "url": "local://desync-guardian",
+          "quote": "HTTP Desync Guardian provides real-time request smuggling detection and prevention at the edge.",
+          "locator": "desync-guardian"
+        }
+      ]
+    }
+  ]
+}

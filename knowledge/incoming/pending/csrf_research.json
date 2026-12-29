@@ -1,0 +1,275 @@
+{
+  "class_id": "csrf",
+  "items": [
+    {
+      "item_key": "csrf.basic_csrf",
+      "claim": "Cross-Site Request Forgery forces authenticated user to execute unwanted state-changing action",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Classic CSRF: attacker crafts malicious page with auto-submitting form or fetch() to victim's application. Victim visits page while authenticated, browser sends request with victim's cookies, application processes as legitimate user action. Target actions: change password, change email, transfer funds, delete account, add admin user, change settings. Requirements: 1) State-changing action (POST/PUT/DELETE). 2) No CSRF token or token not validated. 3) Predictable parameters. 4) Victim authenticated. Testing: identify state-changing endpoints, check for CSRF token in form/header, create test page auto-submitting request, verify action executes. Tools: CSRF PoC generator, Burp CSRF PoC.",
+      "disproof": "CSRF tokens (synchronizer pattern) validated server-side. SameSite cookies (Lax/Strict) prevent cross-site sends. Double-submit cookie pattern. Custom request headers (X-Requested-With) validated. Re-authentication for sensitive actions.",
+      "sources": [
+        {
+          "source_name": "OWASP CSRF",
+          "url": "local://owasp-csrf",
+          "quote": "CSRF forces an end user to execute unwanted actions on a web application in which they are currently authenticated",
+          "locator": "owasp-csrf"
+        },
+        {
+          "source_name": "PortSwigger CSRF",
+          "url": "local://portswigger-csrf",
+          "quote": "SameSite cookies and CSRF tokens are the primary defenses",
+          "locator": "portswigger-csrf"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1556.002",
+          "url": "local://mitre-t1556-002",
+          "quote": "Cross-site request forgery forces a user to execute unwanted actions on a web application",
+          "locator": "mitre-t1556-002"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.login_csrf",
+      "claim": "Login CSRF forces victim to log into attacker's account, enabling session fixation and data disclosure",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Login CSRF: attacker crafts form submitting to /login with attacker's credentials. Victim submits, logs in as attacker. Attacker then: 1) Knows victim's activity in attacker's account (search history, saved items). 2) If application stores sensitive data per-user, attacker accesses victim's data via shared account. 3) Chain with stored XSS in account. Testing: create form with attacker's username/password, auto-submit, verify victim logged in as attacker. Requirements: login form lacks CSRF token, attacker has valid account.",
+      "disproof": "CSRF token on login form. SameSite=Lax on session cookie (blocks cross-site POST but not top-level navigation). Re-authentication for sensitive actions.",
+      "sources": [
+        {
+          "source_name": "Login CSRF",
+          "url": "local://login-csrf",
+          "quote": "Login CSRF allows attacker to force victim into attacker's account, leaking victim's activity",
+          "locator": "login-csrf"
+        },
+        {
+          "source_name": "OWASP Login CSRF",
+          "url": "local://owasp-login-csrf",
+          "quote": "Login forms must be protected against CSRF to prevent forced authentication into attacker accounts",
+          "locator": "owasp-login-csrf"
+        },
+        {
+          "source_name": "PortSwigger Login CSRF",
+          "url": "local://portswigger-login-csrf",
+          "quote": "Login CSRF enables attacker to log victim into attacker-controlled account for session fixation",
+          "locator": "portswigger-login-csrf"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.json_csrf",
+      "claim": "CSRF via JSON content-type (application/json) using fetch() with credentials: include",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Modern CSRF: APIs accepting application/json. fetch() with credentials: 'include' sends cookies cross-origin. Preflight (OPTIONS) required for non-simple requests (application/json). If server allows Origin and doesn't validate CSRF token, vulnerable. Bypass: text/plain content-type (simple request, no preflight) with JSON body. Testing: find API endpoints accepting JSON, check CORS + CSRF token, craft fetch() with credentials:include, verify execution. Content-Type: text/plain;charset=UTF-8 bypasses preflight.",
+      "disproof": "CSRF token in JSON body or custom header. SameSite cookies. CORS not allowing credentials from arbitrary origins. Preflight validation (but text/plain bypasses).",
+      "sources": [
+        {
+          "source_name": "JSON CSRF",
+          "url": "local://json-csrf",
+          "quote": "APIs accepting application/json with credentials are vulnerable to CSRF via fetch()",
+          "locator": "json-csrf"
+        },
+        {
+          "source_name": "OWASP CSRF JSON",
+          "url": "local://owasp-csrf-json",
+          "quote": "JSON endpoints without CSRF tokens are vulnerable to cross-site request forgery via fetch credentials include",
+          "locator": "owasp-csrf-json"
+        },
+        {
+          "source_name": "PortSwigger JSON CSRF",
+          "url": "local://portswigger-json-csrf",
+          "quote": "Content-Type text/plain bypasses preflight enabling JSON CSRF without OPTIONS check",
+          "locator": "portswigger-json-csrf"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.csrf_token_leakage",
+      "claim": "CSRF token leakage via Referer header, URL parameters, or CORS misconfiguration enables CSRF bypass",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CSRF token exposure vectors: 1) Referer header: token in URL query string leaked to external links/resources. 2) URL parameters: token in GET request URL logged in server logs, browser history, Referer. 3) CORS misconfiguration: attacker reads token via cross-origin read (ACAO reflects origin, ACAC: true). 4) XSS: attacker reads token from DOM. 5) Predictable tokens: weak generation (timestamp, user ID). Testing: check token transmission method, verify not in URL, check Referer policy, test CORS on token endpoint, assess entropy.",
+      "disproof": "Token in POST body or custom header (not URL). Referrer-Policy: strict-origin-when-cross-origin. CORS properly configured. High-entropy tokens. Token rotation per request/session.",
+      "sources": [
+        {
+          "source_name": "CSRF Token Leakage",
+          "url": "local://csrf-token-leak",
+          "quote": "CSRF tokens in URLs leak via Referer, logs, and browser history",
+          "locator": "csrf-token-leak"
+        },
+        {
+          "source_name": "OWASP CSRF Token Exposure",
+          "url": "local://owasp-csrf-token-exposure",
+          "quote": "CSRF tokens must not be transmitted in URLs as they leak via Referer header and browser history",
+          "locator": "owasp-csrf-token-exposure"
+        },
+        {
+          "source_name": "CORS CSRF Token Leak",
+          "url": "local://cors-csrf-token-leak",
+          "quote": "Misconfigured CORS allows cross-origin reading of pages containing CSRF tokens",
+          "locator": "cors-csrf-token-leak"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.detection_methodology",
+      "claim": "Detection methodology: enumerate state-changing endpoints, verify CSRF token presence and validation, test SameSite cookie configuration, attempt CSRF exploit",
+      "kind": "signal",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic CSRF detection: 1) Crawl application, identify all state-changing endpoints (POST/PUT/DELETE/PATCH). 2) For each, check: CSRF token in form/header, token validation server-side (submit without token), SameSite cookie attribute (Lax/Strict/None). 3) Test exploit: create PoC page auto-submitting request, verify action executes. 4) Check token quality: entropy, per-request vs per-session, tied to session. 5) Check Referrer-Policy. 6) Test JSON endpoints with fetch(). Tools: Burp CSRF scanner, custom scripts, OWASP CSRFTester.",
+      "disproof": "False positives: endpoints with CSRF token but scanner misses it, endpoints requiring re-auth, GET requests (should not be state-changing). Must verify actual exploitability.",
+      "sources": [
+        {
+          "source_name": "CSRF Testing Guide",
+          "url": "local://csrf-testing",
+          "quote": "Test all state-changing endpoints for missing or weak CSRF protection",
+          "locator": "csrf-testing"
+        },
+        {
+          "source_name": "OWASP CSRF Testing",
+          "url": "local://owasp-csrf-testing",
+          "quote": "Verify CSRF token presence, validation, and SameSite cookie configuration on all state-changing endpoints",
+          "locator": "owasp-csrf-testing"
+        },
+        {
+          "source_name": "PortSwigger CSRF Testing",
+          "url": "local://portswigger-csrf-testing",
+          "quote": "Automated CSRF scanning requires PoC generation and exploit verification per endpoint",
+          "locator": "portswigger-csrf-testing"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.fp_get_request_state_change",
+      "claim": "False positive: GET request used for state-changing action - violates HTTP semantics but not CSRF per se",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "GET requests with side effects (delete, modify) are HTTP semantic violations. They are trivially exploitable via <img src=...> but the root cause is using GET for state change, not missing CSRF token. CSRF tokens are for POST/PUT/DELETE. Verification: check if state-changing action uses GET. If so, fix HTTP method, not add CSRF token to GET.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "HTTP Method Semantics",
+          "url": "local://http-method-semantics",
+          "quote": "GET must be safe and idempotent; state-changing actions must use POST/PUT/DELETE",
+          "locator": "http-method-semantics"
+        },
+        {
+          "source_name": "RFC 7231 Safe Methods",
+          "url": "local://rfc7231-safe",
+          "quote": "GET and HEAD methods SHOULD NOT have the significance of taking an action other than retrieval",
+          "locator": "rfc7231-safe"
+        },
+        {
+          "source_name": "GET State Change False Positive",
+          "url": "local://get-state-change-fp",
+          "quote": "State-changing GET endpoints are HTTP violations, not CSRF vulnerabilities - fix the method",
+          "locator": "get-state-change-fp"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.fp_samesite_lax_protection",
+      "claim": "False positive: SameSite=Lax cookies provide CSRF protection for most cross-site requests",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "SameSite=Lax (default in modern browsers) blocks cookies on cross-site POST requests (subresource, form submit). Allows cookies on top-level navigation (link click). CSRF via form submit/fetch blocked. Only vulnerable: top-level navigation to state-changing endpoint (rare) or SameSite=None. Verification: check cookie SameSite attribute. If Lax/Strict and no SameSite=None, cross-site CSRF via form/fetch blocked.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "SameSite Cookie Protection",
+          "url": "local://samesite-protection",
+          "quote": "SameSite=Lax blocks cookies on cross-site POST requests, providing default CSRF protection",
+          "locator": "samesite-protection"
+        },
+        {
+          "source_name": "MDN SameSite Cookies",
+          "url": "local://mdn-samesite",
+          "quote": "SameSite=Lax prevents cookies from being sent on cross-site subrequests including form submissions",
+          "locator": "mdn-samesite"
+        },
+        {
+          "source_name": "SameSite Lax Default",
+          "url": "local://samesite-lax-default",
+          "quote": "Modern browsers default to SameSite=Lax providing baseline CSRF protection without explicit token",
+          "locator": "samesite-lax-default"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.chain_xss",
+      "claim": "CSRF chains with XSS when XSS can read CSRF token or perform action directly",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "CSRF + XSS chain: 1) XSS on any page -> read CSRF token from DOM/meta/form -> use in forged request. 2) XSS -> direct fetch() to state-changing endpoint (same origin, cookies sent automatically). 3) Stored XSS on high-traffic page -> mass CSRF. 4) Self-XSS + CSRF -> escalate self-XSS to account takeover. XSS bypasses all CSRF defenses (SameSite, tokens, custom headers) because it executes in victim's origin.",
+      "disproof": "CSP preventing XSS execution. HttpOnly cookies (but XSS can still fetch). XSS fix breaks chain at source.",
+      "sources": [
+        {
+          "source_name": "XSS Bypasses CSRF Defenses",
+          "url": "local://xss-bypass-csrf",
+          "quote": "XSS executes in victim origin, bypassing SameSite, CSRF tokens, and custom headers",
+          "locator": "xss-bypass-csrf"
+        },
+        {
+          "source_name": "OWASP XSS CSRF Chain",
+          "url": "local://owasp-xss-csrf-chain",
+          "quote": "XSS can read CSRF tokens from DOM and submit forged requests with valid tokens",
+          "locator": "owasp-xss-csrf-chain"
+        },
+        {
+          "source_name": "PortSwigger XSS CSRF",
+          "url": "local://portswigger-xss-csrf",
+          "quote": "Cross-site scripting bypasses all CSRF mitigations by executing in the victim's origin",
+          "locator": "portswigger-xss-csrf"
+        }
+      ]
+    },
+    {
+      "item_key": "csrf.chain_clickjacking",
+      "claim": "CSRF chains with clickjacking when action requires single click and page is framable",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CSRF + Clickjacking chain: 1) State-changing action lacks CSRF token. 2) Page allows framing (no X-Frame-Options, permissive CSP). 3) Attacker frames page, overlays transparent button on sensitive action. 4) Victim clicks, action executes with victim's cookies. Clickjacking provides visual deception; missing CSRF token allows execution. If CSRF token present but page framable, clickjacking still works (token included in victim's request).",
+      "disproof": "CSRF token breaks CSRF but not clickjacking. X-Frame-Options breaks clickjacking but not CSRF. Both needed.",
+      "sources": [
+        {
+          "source_name": "CSRF Clickjacking Overlap",
+          "url": "local://csrf-clickjacking",
+          "quote": "Missing CSRF token + framable page = both CSRF and clickjacking viable",
+          "locator": "csrf-clickjacking"
+        },
+        {
+          "source_name": "OWASP Clickjacking CSRF",
+          "url": "local://owasp-clickjacking-csrf",
+          "quote": "Clickjacking exploits framable pages to trigger state-changing actions without CSRF token validation",
+          "locator": "owasp-clickjacking-csrf"
+        },
+        {
+          "source_name": "PortSwigger Clickjacking CSRF",
+          "url": "local://portswigger-clickjacking-csrf",
+          "quote": "Frameable sensitive actions are vulnerable to both clickjacking and CSRF simultaneously",
+          "locator": "portswigger-clickjacking-csrf"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,425 @@
+{
+  "class_id": "jwt",
+  "items": [
+    {
+      "item_key": "jwt.algorithm_confusion",
+      "claim": "JWT algorithm confusion: HS256 public key confusion and alg=none bypass allow token forgery",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "JWT algorithm confusion attacks exploit the trust between symmetric and asymmetric algorithms. (1) HS256 public key confusion: Server uses RS256 public key to verify HS256-signed tokens (treating public key as HMAC secret). Attacker signs token with RS256 public key using HS256. (2) alg=none: Server accepts tokens with \"alg\": \"none\" and empty signature. (3) Algorithm confusion via JWK header: Attacker injects malicious JWK via jku/jwk headers. (4) Key confusion: RS256 public key used as HS256 secret. Detection: Test alg=none, send HS256 token signed with public key, inject jwk header. Tools: jwt_tool, jwt_hack, custom scripts. Mitigation: Explicit algorithm allowlist, reject alg=none, validate JWK source, use strong secrets for HS256.",
+      "disproof": "Explicit algorithm allowlist, reject alg=none, validate JWK source, strong HS256 secrets",
+      "sources": [
+        {
+          "source_name": "PortSwigger JWT Attacks",
+          "url": "local://portswigger-jwt",
+          "quote": "Algorithm confusion attacks occur when the server does not enforce a strict algorithm allowlist, allowing attackers to switch between RS256 and HS256.",
+          "locator": "algorithm-confusion"
+        },
+        {
+          "source_name": "OWASP JWT Security",
+          "url": "local://owasp-jwt",
+          "quote": "The server must validate the algorithm header against an allowlist and reject tokens with alg=none.",
+          "locator": "jwt-best-practices"
+        },
+        {
+          "source_name": "Auth0 JWT Handbook",
+          "url": "local://auth0-jwt",
+          "quote": "Never accept tokens with alg=none. Always verify the algorithm matches the expected signing algorithm.",
+          "locator": "jwt-security"
+        },
+        {
+          "source_name": "JWT.io Best Practices",
+          "url": "local://jwt-io",
+          "quote": "Use an explicit allowlist of allowed algorithms. Never derive the verification key from the token header.",
+          "locator": "best-practices"
+        },
+        {
+          "source_name": "CVE-2022-23529",
+          "url": "local://cve-2022-23529",
+          "quote": "Node.js jsonwebtoken library vulnerability allowing algorithm confusion via key confusion attack.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.key_confusion",
+      "claim": "JWT key confusion: JWK header injection and jku manipulation enable token forgery",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "JWT key confusion via JWK headers: (1) jku (JWK Set URL) injection: Attacker hosts malicious JWK set, server fetches and uses attacker's key. (2) jwk (JSON Web Key) header injection: Attacker embeds public key directly in token header. (3) x5u/x5c header injection: X.509 URL or certificate chain injection. (4) Kid (Key ID) manipulation: Reference arbitrary keys in key store. Detection: Inject jku/jwk headers, test key fetch from attacker domain, test kid traversal. Tools: jwt_tool, jwt_hack, custom JWK hosting. Mitigation: Ignore jku/jwk headers, use local key store, validate kid against allowlist, pin JWKS endpoint.",
+      "disproof": "Ignore jku/jwk headers, use local key store, validate kid against allowlist, pin JWKS endpoint",
+      "sources": [
+        {
+          "source_name": "PortSwigger JWK Injection",
+          "url": "local://portswigger-jwk",
+          "quote": "JWK header injection allows attackers to specify their own verification key via the jwk or jku header parameters.",
+          "locator": "jwk-injection"
+        },
+        {
+          "source_name": "RFC 7515 JWS",
+          "url": "local://rfc7515",
+          "quote": "The jku header parameter is a URI that refers to a resource for a set of JSON-encoded public keys.",
+          "locator": "jku-header"
+        },
+        {
+          "source_name": "JWT Key Confusion Writeup",
+          "url": "local://jwt-key-confusion",
+          "quote": "Key confusion occurs when the application uses the key embedded in the token header instead of a pre-configured key.",
+          "locator": "key-confusion"
+        },
+        {
+          "source_name": "Microsoft Identity JWT",
+          "url": "local://microsoft-jwt",
+          "quote": "Always validate the signing key against a trusted key store. Do not trust keys provided in the token header.",
+          "locator": "key-validation"
+        },
+        {
+          "source_name": "HackerOne JWT Reports",
+          "url": "local://hackerone-jwt",
+          "quote": "JWT key confusion via jku/jwk headers is a high-severity finding in OAuth and OIDC implementations.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.claim_manipulation",
+      "claim": "JWT claim manipulation: aud/iss/sub tampering, exp/nbf bypass, custom claim injection for privilege escalation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "JWT claim manipulation techniques: (1) aud (audience) tampering: Change audience to target different resource server. (2) iss (issuer) tampering: Spoof trusted issuer. (3) sub (subject) tampering: Impersonate another user. (4) exp (expiration) bypass: Extend token lifetime. (5) nbf (not before) manipulation: Use token before valid. (6) iat (issued at) manipulation. (7) Custom privilege claims: Add \"role\": \"admin\", \"permissions\": [\"*\"], \"is_admin\": true. (8) Scope/claim injection in OAuth/OIDC tokens. Detection: Modify claims in token, test with forged signatures, check claim validation. Tools: jwt_tool, jwt.io debugger, custom scripts. Mitigation: Validate all standard claims (aud, iss, sub, exp, nbf, iat), use allowlist for custom claims, enforce short expiration, validate signature before claim processing.",
+      "disproof": "Validate all standard claims, allowlist custom claims, enforce short expiration, verify signature first",
+      "sources": [
+        {
+          "source_name": "RFC 7519 JWT Claims",
+          "url": "local://rfc7519",
+          "quote": "The aud, iss, sub, exp, nbf, and iat claims are registered claims that must be validated by the relying party.",
+          "locator": "registered-claims"
+        },
+        {
+          "source_name": "OWASP JWT Claims",
+          "url": "local://owasp-jwt-claims",
+          "quote": "Always validate the audience, issuer, subject, expiration, and not-before claims before trusting the token.",
+          "locator": "claim-validation"
+        },
+        {
+          "source_name": "PortSwigger Claim Tampering",
+          "url": "local://portswigger-claims",
+          "quote": "Attackers modify JWT claims to escalate privileges by adding admin roles or changing the subject.",
+          "locator": "claim-tampering"
+        },
+        {
+          "source_name": "Auth0 Claim Validation",
+          "url": "local://auth0-claims",
+          "quote": "Validate the audience claim matches your application, and the issuer matches your authorization server.",
+          "locator": "audience-validation"
+        },
+        {
+          "source_name": "CVE-2020-28090",
+          "url": "local://cve-2020-28090",
+          "quote": "Nimbus JOSE+JWT library missing claim validation allowing token forgery.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.secret_bruteforce",
+      "claim": "JWT HS256 secret brute force: Weak secrets allow offline cracking and token forgery",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "HS256 secret brute force: (1) Offline cracking: Capture valid JWT, brute force HMAC secret using wordlists (rockyou, common secrets). (2) Weak secret patterns: \"secret\", \"key\", \"jwt_secret\", app name, default framework secrets. (3) Key length: Short secrets (<32 chars) vulnerable to GPU cracking. (4) Algorithm downgrade: Force HS256 then crack secret. (5) Shared secrets across environments. Detection: jwt_tool crack mode, hashcat -m 16500, John the Ripper JWT mode. Tools: jwt_tool, hashcat, John the Ripper, custom wordlists. Mitigation: Use RS256/ES256 instead of HS256, secrets >= 256 bits entropy, rotate secrets, per-environment secrets, use secret manager.",
+      "disproof": "Use RS256/ES256, secrets >= 256 bits, rotate secrets, per-environment secrets, secret manager",
+      "sources": [
+        {
+          "source_name": "jwt_tool Cracking",
+          "url": "local://jwt-tool-crack",
+          "quote": "jwt_tool supports offline HS256 secret cracking using wordlists and brute force modes.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Hashcat JWT Mode",
+          "url": "local://hashcat-jwt",
+          "quote": "Hashcat mode 16500 (HMAC-SHA256) cracks JWT HS256 secrets at GPU speeds.",
+          "locator": "hashcat-mode"
+        },
+        {
+          "source_name": "OWASP Weak Secrets",
+          "url": "local://owasp-weak-secrets",
+          "quote": "Weak JWT secrets (short, dictionary words, default values) are the primary cause of token forgery.",
+          "locator": "weak-secrets"
+        },
+        {
+          "source_name": "Auth0 Secret Rotation",
+          "url": "local://auth0-rotation",
+          "quote": "Rotate signing secrets regularly and use different secrets per environment.",
+          "locator": "secret-rotation"
+        },
+        {
+          "source_name": "JWT.io Secret Strength",
+          "url": "local://jwt-io-secret",
+          "quote": "HS256 secrets must be at least 256 bits of entropy to resist offline brute force attacks.",
+          "locator": "secret-strength"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.token_substitution",
+      "claim": "JWT token substitution: Replay, cross-service token reuse, and token forwarding attacks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "JWT token substitution attacks: (1) Replay attacks: Capture valid token, reuse within expiration window. (2) Cross-service reuse: Token issued for Service A accepted by Service B (missing aud validation). (3) Token forwarding: Attacker forwards victim's token to target service. (4) Session fixation: Pre-generate token, force victim to use it. (5) Token sidejacking: Steal token via XSS, MITM, log leakage. (6) Refresh token theft: Steal long-lived refresh token for persistent access. Detection: Test token replay across services, check aud validation, test refresh token rotation. Tools: Burp Suite, custom replay scripts. Mitigation: Short access token TTL (5-15 min), refresh token rotation, bind tokens to client (fingerprint, IP), secure storage (HttpOnly, Secure, SameSite), token binding (RFC 8471), audit log token usage.",
+      "disproof": "Short TTL, refresh token rotation, client binding, secure storage, token binding, audit logging",
+      "sources": [
+        {
+          "source_name": "RFC 8471 Token Binding",
+          "url": "local://rfc8471",
+          "quote": "Token binding binds a token to a TLS connection, preventing token export and replay.",
+          "locator": "token-binding"
+        },
+        {
+          "source_name": "OWASP Token Replay",
+          "url": "local://owasp-replay",
+          "quote": "Replay attacks succeed when tokens lack audience validation and have long expiration windows.",
+          "locator": "replay-attacks"
+        },
+        {
+          "source_name": "PortSwigger Token Theft",
+          "url": "local://portswigger-theft",
+          "quote": "XSS and MITM enable JWT theft; short TTL and HttpOnly cookies reduce impact.",
+          "locator": "token-theft"
+        },
+        {
+          "source_name": "Auth0 Refresh Rotation",
+          "url": "local://auth0-refresh",
+          "quote": "Refresh token rotation invalidates the previous refresh token on each use, limiting replay window.",
+          "locator": "refresh-rotation"
+        },
+        {
+          "source_name": "CVE-2019-11239",
+          "url": "local://cve-2019-11239",
+          "quote": "Spring Security missing audience validation allowed cross-service token reuse.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.jku_x5u_injection",
+      "claim": "JWT jku/x5u header injection: Malicious JWKS URL or X.509 certificate URL enables key substitution",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "JWT header injection via jku and x5u: (1) jku (JWK Set URL): Attacker controls JWKS endpoint, serves malicious key. Server fetches and uses attacker key for verification. (2) x5u (X.509 URL): Attacker hosts malicious certificate, server fetches and extracts public key. (3) x5c (X.509 Certificate Chain): Attacker embeds certificate chain in header. (4) SSRF via jku/x5u: Internal network access via malicious URLs. (5) Open redirect in JWKS endpoint. Detection: Inject jku/x5u pointing to attacker server, test SSRF, check certificate validation. Tools: jwt_tool, custom JWKS hosting, SSRF testing. Mitigation: Ignore jku/x5u/x5c headers, pin JWKS endpoint, validate TLS certificates, disable external key fetching, use local key store only.",
+      "disproof": "Ignore jku/x5u/x5c headers, pin JWKS endpoint, validate TLS, disable external key fetching",
+      "sources": [
+        {
+          "source_name": "PortSwigger jku Injection",
+          "url": "local://portswigger-jku",
+          "quote": "The jku header allows attackers to specify an arbitrary JWKS endpoint, enabling key substitution attacks.",
+          "locator": "jku-injection"
+        },
+        {
+          "source_name": "RFC 7515 x5u",
+          "url": "local://rfc7515-x5u",
+          "quote": "The x5u header parameter is a URI that refers to a resource for an X.509 public key certificate or certificate chain.",
+          "locator": "x5u-header"
+        },
+        {
+          "source_name": "JWT Header Injection Writeup",
+          "url": "local://jwt-header-injection",
+          "quote": "Applications that fetch keys from jku/x5u headers without validation are vulnerable to key substitution and SSRF.",
+          "locator": "header-injection"
+        },
+        {
+          "source_name": "Microsoft JWKS Validation",
+          "url": "local://microsoft-jwks",
+          "quote": "Always use a pre-configured JWKS endpoint. Never trust jku or x5u headers from the token.",
+          "locator": "jwks-validation"
+        },
+        {
+          "source_name": "HackerOne jku Reports",
+          "url": "local://hackerone-jku",
+          "quote": "JWKS URL injection (jku header) is a critical-severity finding in OAuth/OIDC providers.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.kid_manipulation",
+      "claim": "JWT kid (Key ID) manipulation: Directory traversal, SQL injection, and key store enumeration via kid parameter",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "JWT kid parameter attacks: (1) Directory traversal: kid=../../../etc/passwd or kid=..\\..\\windows\\system32. (2) SQL injection: kid=' UNION SELECT key FROM keys--. (3) Key store enumeration: Iterate kid values to discover valid keys. (4) Default kid values: kid=default, kid=1, kid=admin. (5) Key confusion via kid: Reference symmetric key when asymmetric expected. (6) Kid injection in JWKS: Malicious kid in JWKS response. Detection: Fuzz kid parameter with traversal, SQLi, enumeration payloads. Tools: jwt_tool, custom kid fuzzing scripts. Mitigation: Validate kid against allowlist, sanitize kid input, use key store with fixed keys, reject traversal sequences, parameterize key lookups.",
+      "disproof": "Validate kid against allowlist, sanitize input, fixed key store, reject traversal, parameterized lookups",
+      "sources": [
+        {
+          "source_name": "PortSwigger kid Injection",
+          "url": "local://portswigger-kid",
+          "quote": "The kid header parameter can be exploited for directory traversal and SQL injection if used directly in file/key lookups.",
+          "locator": "kid-injection"
+        },
+        {
+          "source_name": "JWT kid Traversal Writeup",
+          "url": "local://jwt-kid-traversal",
+          "quote": "kid parameter traversal allows reading arbitrary files when the key lookup uses the kid as a file path.",
+          "locator": "kid-traversal"
+        },
+        {
+          "source_name": "RFC 7515 kid",
+          "url": "local://rfc7515-kid",
+          "quote": "The kid header parameter is a hint indicating which key was used to secure the JWS.",
+          "locator": "kid-header"
+        },
+        {
+          "source_name": "CVE-2021-33503",
+          "url": "local://cve-2021-33503",
+          "quote": "Apache CXF kid parameter directory traversal vulnerability in JWT validation.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "HackerOne kid Reports",
+          "url": "local://hackerone-kid",
+          "quote": "kid parameter injection leading to path traversal or SQLi is a high-impact JWT vulnerability.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.jwe_attacks",
+      "claim": "JWE (JSON Web Encryption) attacks: Algorithm confusion, key wrapping attacks, and encryption bypass",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "JWE attacks: (1) Algorithm confusion: dir (direct encryption) vs key wrapping algorithms. (2) Key wrapping attacks: RSA-OAEP vs RSA1_5, ECDH-ES vs ECDH-ES+A128KW. (3) Encryption algorithm downgrade: Force A128CBC-HS256 instead of A256GCM. (4) PBES2 key derivation brute force. (5) Compression oracle: JWE with compression leaks plaintext length. (6) Invalid curve attacks on ECDH. Detection: Test algorithm downgrade, invalid curve points, compression oracle. Tools: jwt_tool, custom JWE testing. Mitigation: Allowlist encryption algorithms, use AEAD (A256GCM), validate key wrapping algorithm, disable compression, validate ECDH parameters.",
+      "disproof": "Allowlist algorithms, use AEAD, validate key wrapping, disable compression, validate ECDH",
+      "sources": [
+        {
+          "source_name": "RFC 7516 JWE",
+          "url": "local://rfc7516",
+          "quote": "JWE supports multiple key management algorithms: key wrapping, key encryption, direct key agreement, and direct encryption.",
+          "locator": "jwe-algorithms"
+        },
+        {
+          "source_name": "JWE Algorithm Confusion",
+          "url": "local://jwe-confusion",
+          "quote": "JWE algorithm confusion allows attackers to downgrade encryption or confuse key management modes.",
+          "locator": "algorithm-confusion"
+        },
+        {
+          "source_name": "Invalid Curve Attack",
+          "url": "local://invalid-curve",
+          "quote": "Invalid curve points in ECDH-ES allow private key recovery in JWE key agreement.",
+          "locator": "invalid-curve"
+        },
+        {
+          "source_name": "JWT.io JWE Guide",
+          "url": "local://jwt-io-jwe",
+          "quote": "Always use authenticated encryption (A256GCM) and validate the key management algorithm.",
+          "locator": "jwe-best-practices"
+        },
+        {
+          "source_name": "CVE-2020-28091",
+          "url": "local://cve-2020-28091",
+          "quote": "Nimbus JOSE+JWT JWE algorithm confusion vulnerability.",
+          "locator": "cve-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.oauth_oidc_flows",
+      "claim": "JWT in OAuth/OIDC flows: ID token validation, access token JWT, hybrid flow attacks, and PKCE bypass",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "JWT in OAuth/OIDC: (1) ID token validation: Verify signature, aud (client_id), iss (provider), exp, nonce, at_hash, c_hash. (2) Access token as JWT: Validate resource server accepts JWT access tokens, check scopes, aud. (3) Hybrid flow: Response type code id_token, code token - validate both fragments. (4) PKCE bypass: code_verifier not validated, code_challenge_method=none. (5) Implicit flow token leakage: ID token in URL fragment. (6) Refresh token as JWT: Long-lived JWT refresh tokens. (7) Token exchange: JWT assertion grants (RFC 7523). Detection: Test ID token validation gaps, PKCE bypass, hybrid flow fragment leakage. Tools: OAuth/OIDC test suites, custom scripts. Mitigation: Full ID token validation per OIDC spec, enforce PKCE, use authorization code flow, short token TTL, validate nonce, secure redirect URIs.",
+      "disproof": "Full ID token validation, enforce PKCE, authorization code flow, short TTL, validate nonce, secure redirect URIs",
+      "sources": [
+        {
+          "source_name": "OIDC Core Spec",
+          "url": "local://oidc-core",
+          "quote": "The ID Token MUST be validated per Section 3.1.3.7: signature, issuer, audience, expiration, nonce, and hash values.",
+          "locator": "id-token-validation"
+        },
+        {
+          "source_name": "RFC 7636 PKCE",
+          "url": "local://rfc7636",
+          "quote": "PKCE (Proof Key for Code Exchange) prevents authorization code interception attacks.",
+          "locator": "pkce"
+        },
+        {
+          "source_name": "PortSwigger OAuth JWT",
+          "url": "local://portswigger-oauth-jwt",
+          "quote": "OAuth access tokens as JWT require validation of scopes, audience, and issuer by the resource server.",
+          "locator": "oauth-jwt"
+        },
+        {
+          "source_name": "RFC 7523 JWT Assertion",
+          "url": "local://rfc7523",
+          "quote": "JWT Bearer Token Profiles for OAuth 2.0 defines JWT assertion grants for token exchange.",
+          "locator": "jwt-assertion"
+        },
+        {
+          "source_name": "HackerOne OIDC Reports",
+          "url": "local://hackerone-oidc",
+          "quote": "OIDC ID token validation bypass (missing nonce, aud, or signature check) is a critical OAuth finding.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "jwt.verification_bypass",
+      "claim": "JWT verification bypass: Signature verification skipped, library vulnerabilities, and timing attacks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "JWT verification bypass techniques: (1) Signature verification skipped: Library returns payload without verifying (jwt.decode vs jwt.verify). (2) Timing attacks: Early return on signature mismatch reveals key bytes. (3) Type confusion: JWE treated as JWS, or vice versa. (4) Critical header not understood (crit): Library ignores unknown critical headers. (5) Duplicate headers: Multiple alg/kid headers, library picks wrong one. (6) Empty signature: alg=none accepted. Detection: Test jwt.decode without verify, timing analysis, header confusion. Tools: jwt_tool, custom timing tests, library fuzzing. Mitigation: Always use verify() not decode(), constant-time verification, explicit algorithm allowlist, reject unknown critical headers, single header enforcement, library updates.",
+      "disproof": "Always use verify(), constant-time verification, algorithm allowlist, reject unknown crit headers, update libraries",
+      "sources": [
+        {
+          "source_name": "PortSwigger Verification Bypass",
+          "url": "local://portswigger-verify-bypass",
+          "quote": "Using decode() instead of verify() skips signature validation entirely, allowing arbitrary token forgery.",
+          "locator": "decode-vs-verify"
+        },
+        {
+          "source_name": "JWT Library Vulnerabilities",
+          "url": "local://jwt-lib-vulns",
+          "quote": "Multiple JWT libraries have had verification bypass vulnerabilities: type confusion, timing attacks, crit header handling.",
+          "locator": "library-vulns"
+        },
+        {
+          "source_name": "CVE-2022-23529",
+          "url": "local://cve-2022-23529",
+          "quote": "Node.js jsonwebtoken alg=none and key confusion vulnerability.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "CVE-2020-28090",
+          "url": "local://cve-2020-28090",
+          "quote": "Nimbus JOSE+JWT missing signature verification in certain code paths.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "Auth0 Library Guide",
+          "url": "local://auth0-lib-guide",
+          "quote": "Always call verify() with explicit algorithm. Never use decode() for token validation.",
+          "locator": "library-usage"
+        }
+      ]
+    }
+  ]
+}

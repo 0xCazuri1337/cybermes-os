@@ -1,0 +1,239 @@
+{
+  "class_id": "container_escape",
+  "items": [
+    {
+      "item_key": "container_escape.docker_socket_mount",
+      "claim": "Mounting Docker socket (/var/run/docker.sock) into container enables full host compromise via container breakout",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Docker socket mount is the most common container escape vector. When /var/run/docker.sock is mounted into a container (read-write), the container gains full Docker API access on the host. Attacker can: 1) Launch privileged container with host PID/IPC/network namespace (--pid=host --ipc=host --net=host). 2) Mount host filesystem (--volume /:/host). 3) Execute commands in host namespace (nsenter). 4) Access all other containers. Detection: check for /var/run/docker.sock mount in container (mount | grep docker.sock, ls -la /var/run/docker.sock). Exploitation: docker run -it --rm --privileged --pid=host --net=host -v /:/host alpine chroot /host. Impact: Full root on host, all containers compromised.",
+      "disproof": "Read-only mount (/var/run/docker.sock:/var/run/docker.sock:ro) limits to info gathering. Docker daemon TLS authentication with client certs restricts access. Rootless Docker (no socket exposure) prevents. Podman (no daemon) immune.",
+      "sources": [
+        {
+          "source_name": "Docker Socket Mount Escape",
+          "url": "local://docker-socket-escape",
+          "quote": "Mounting the Docker socket into a container is equivalent to giving root access on the host",
+          "locator": "docker-socket-escape"
+        },
+        {
+          "source_name": "Kubernetes Docker Socket Mount Risk",
+          "url": "local://k8s-docker-socket",
+          "quote": "Pods with hostPath mounting /var/run/docker.sock can escape to node and cluster",
+          "locator": "k8s-docker-socket"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.privileged_container",
+      "claim": "Running container with --privileged flag grants all capabilities and device access enabling host escape",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Privileged containers (--privileged) get all Linux capabilities (CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_DAC_OVERRIDE, etc.), access to all host devices (/dev/*), and no seccomp/AppArmor/SELinux restrictions. Escape techniques: 1) Mount host filesystem via /dev/sda* or /dev/disk/by-*. 2) Load kernel module (insmod) for rootkit. 3) Modify host network via raw sockets. 4) Access host PID namespace (nsenter -t 1 -m -u -n -i). 5) Write to host /proc/sys/kernel/core_pattern for code execution. Detection: docker inspect --format '{{.HostConfig.Privileged}}' <container>. Kubernetes: check pod.spec.containers[*].securityContext.privileged=true.",
+      "disproof": "Docker --cap-add/--cap-drop for fine-grained capabilities. Kubernetes PodSecurityPolicy/PodSecurityAdmission restricting privileged. Rootless containers. gVisor/Kata Containers sandboxing.",
+      "sources": [
+        {
+          "source_name": "Docker Privileged Escape",
+          "url": "local://docker-privileged-escape",
+          "quote": "A privileged container has full access to host devices and capabilities, enabling trivial escape",
+          "locator": "docker-privileged-escape"
+        },
+        {
+          "source_name": "Kubernetes Privileged Container Risk",
+          "url": "local://k8s-privileged",
+          "quote": "Privileged pods can access host devices and namespaces, breaking container isolation",
+          "locator": "k8s-privileged"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.cap_sys_admin",
+      "claim": "CAP_SYS_ADMIN capability alone enables container escape via mount namespace manipulation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "CAP_SYS_ADMIN is the single most dangerous capability for container escape. It allows: 1) Mount/umount filesystems (mount host rootfs). 2) Pivot_root to change root filesystem. 3) Unshare CLONE_NEWNS to create new mount namespace. 4) Modify kernel parameters via /proc/sys. Escape: unshare -m, mount --bind / /mnt, pivot_root /mnt /mnt/old, exec chroot /mnt /bin/bash. Or: mount -t cgroup -o memory cgroup /sys/fs/cgroup, write release_agent for code execution. Detection: docker inspect --format '{{.HostConfig.CapAdd}}' <container> | grep SYS_ADMIN. Kubernetes: check capabilities in securityContext.",
+      "disproof": "Dropping CAP_SYS_ADMIN (--cap-drop=SYS_ADMIN) prevents. User namespaces (rootless) map root to unprivileged user. gVisor intercepts mount syscalls. SELinux/AppArmor deny mount.",
+      "sources": [
+        {
+          "source_name": "CAP_SYS_ADMIN Escape",
+          "url": "local://cap-sys-admin-escape",
+          "quote": "CAP_SYS_ADMIN is effectively root in a container; it allows mounting host filesystem and pivot_root",
+          "locator": "cap-sys-admin-escape"
+        },
+        {
+          "source_name": "Linux Capabilities and Container Security",
+          "url": "local://linux-caps-containers",
+          "quote": "CAP_SYS_ADMIN, CAP_SYS_MODULE, CAP_DAC_OVERRIDE are the most dangerous capabilities for container escape",
+          "locator": "linux-caps-containers"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.host_namespace_sharing",
+      "claim": "Sharing host PID, network, or IPC namespace (--pid=host, --net=host, --ipc=host) enables process inspection, network access, and shared memory abuse",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Host namespace sharing breaks isolation: --pid=host: container sees all host processes, can ptrace/inject into host processes (nsenter -t 1), access /proc/* for credentials. --net=host: container shares host network stack, binds privileged ports (<1024), accesses localhost services, bypasses network policies. --ipc=host: shares host IPC (shared memory, semaphores), can attack host processes via SHM. --uts=host: shares hostname/domainname. Kubernetes: hostPID, hostNetwork, hostIPC in pod spec. Detection: docker inspect --format '{{.HostConfig.PidMode}} {{.HostConfig.NetworkMode}} {{.HostConfig.IpcMode}}'.",
+      "disproof": "Avoid host namespace sharing. Kubernetes PodSecurity restricting hostNetwork/hostPID/hostIPC. Network policies for hostNetwork pods. Rootless containers with user namespaces.",
+      "sources": [
+        {
+          "source_name": "Host Namespace Escape",
+          "url": "local://host-namespace-escape",
+          "quote": "hostPID, hostNetwork, hostIPC allow containers to see and interact with host resources",
+          "locator": "host-namespace-escape"
+        },
+        {
+          "source_name": "Kubernetes Host Namespace Risks",
+          "url": "local://k8s-host-namespaces",
+          "quote": "hostNetwork pods bypass CNI network policies; hostPID enables process namespace escape",
+          "locator": "k8s-host-namespaces"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.kernel_exploit_dirty_pipe",
+      "claim": "Kernel vulnerabilities (Dirty Pipe CVE-2022-0847, Dirty COW CVE-2016-5195) allow escape from unprivileged containers",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Kernel exploits work from within containers because they share the host kernel. Dirty Pipe (CVE-2022-0847, Linux 5.8+): overwrite read-only files (e.g., /etc/passwd, /etc/shadow, SUID binaries) via pipe splice. Dirty COW (CVE-2016-5195): copy-on-write race condition for privilege escalation. Others: CVE-2021-3493 (overlayfs), CVE-2021-4034 (PwnKit/polkit), CVE-2022-25636 (nftables). Detection: check kernel version (uname -r), compare against known vulnerable ranges. Exploitation: public exploits available for most. Impact: Full root on host from any container (even unprivileged, no capabilities).",
+      "disproof": "Kernel patching (keep updated). Kernel hardening (GRSEC, KPTI, KASLR). gVisor/Kata Containers (separate kernel). User namespaces (limited kernel attack surface). Seccomp blocking exploit syscalls.",
+      "sources": [
+        {
+          "source_name": "Dirty Pipe CVE-2022-0847",
+          "url": "local://dirty-pipe",
+          "quote": "Dirty Pipe allows overwriting read-only files from unprivileged containers via pipe splice",
+          "locator": "dirty-pipe"
+        },
+        {
+          "source_name": "Container Kernel Exploit Survey",
+          "url": "local://container-kernel-exploits",
+          "quote": "Shared kernel means any kernel vulnerability is a container escape vector",
+          "locator": "container-kernel-exploits"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.detection_methodology",
+      "claim": "Detection methodology: audit container runtime configs for privileged, capabilities, namespace sharing, docker socket mounts, hostPath volumes; scan kernel version",
+      "kind": "signal",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic container escape detection: 1) Enumerate all containers (docker ps -a, kubectl get pods -A). 2) For each, check: --privileged, CapAdd (SYS_ADMIN, SYS_MODULE, DAC_OVERRIDE, SYS_PTRACE), hostPID/hostNetwork/hostIPC, /var/run/docker.sock mount, hostPath volumes (/, /proc, /sys, /dev). 3) Kubernetes: audit PodSecurityPolicy, PSP, OPA Gatekeeper, Kyverno policies. 4) Check kernel version on nodes (uname -r) against CVE database. 5) Runtime detection: Falco, Sysdig, Tracee for anomalous syscalls (mount, pivot_root, ptrace, module_load). Tools: kube-hunter, kube-bench, kubescape, docker-bench-security, अमृत (Amrit).",
+      "disproof": "False positives: containers with capabilities needed for legitimate function (e.g., CAP_NET_ADMIN for CNI plugins). Must assess if capability is actually exploitable in context.",
+      "sources": [
+        {
+          "source_name": "CIS Docker Benchmark",
+          "url": "local://cis-docker-benchmark",
+          "quote": "Audit containers for privileged, capabilities, namespace sharing, and host filesystem access",
+          "locator": "cis-docker-benchmark"
+        },
+        {
+          "source_name": "Falco Container Runtime Security",
+          "url": "local://falco-runtime",
+          "quote": "Runtime detection of container escape attempts via syscall monitoring",
+          "locator": "falco-runtime"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.fp_capability_needed_legitimate",
+      "claim": "False positive: container has dangerous capability but required for legitimate function (e.g., CNI plugin needs CAP_NET_ADMIN)",
+      "kind": "fp_rule",
+      "surface": "network",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Some capabilities are required for legitimate container functionality: CAP_NET_ADMIN (CNI plugins, service mesh sidecars), CAP_SYS_RESOURCE (monitoring agents), CAP_DAC_OVERRIDE (backup tools), CAP_SYS_PTRACE (debuggers). Verification: check container purpose/image. If capability matches known legitimate use case and container is from trusted source, may be acceptable. However, least privilege still applies - consider if narrower capability or alternative architecture exists.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Kubernetes Capabilities Best Practices",
+          "url": "local://k8s-caps-bp",
+          "quote": "Grant only capabilities required for container function; prefer alternatives to privileged containers",
+          "locator": "k8s-caps-bp"
+        },
+        {
+          "source_name": "CNCF Capability Guidelines",
+          "url": "local://cncf-caps-guidelines",
+          "quote": "CAP_NET_ADMIN is required for CNI plugins; CAP_SYS_RESOURCE for monitoring; prefer least privilege",
+          "locator": "cncf-caps-guidelines"
+        },
+        {
+          "source_name": "Docker Security Best Practices",
+          "url": "local://docker-security-bp",
+          "quote": "Avoid granting dangerous capabilities; use --cap-drop and --cap-add for fine-grained control",
+          "locator": "docker-security-bp"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.chain_k8s_node_compromise",
+      "claim": "Container escape chains to full Kubernetes node compromise, then cluster admin via service account tokens",
+      "kind": "chain_link",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Container escape -> node compromise -> cluster compromise chain: 1) Escape container to host (any technique above). 2) On host, access kubelet API (10250/10255) or read service account tokens (/var/lib/kubelet/pods/*/volumes/kubernetes.io~secret/). 3) Use node's service account (system:node:<nodename>) which has broad RBAC (Node authorizer). 4) Escalate to cluster-admin via CSR approval, node-restriction bypass, or secrets access. 5) Control entire cluster. Impact: Single container escape = full cluster takeover in default configurations.",
+      "disproof": "Node Restriction admission plugin limits node service account. RBAC least privilege for nodes. Kubelet certificate rotation. Workload isolation (gVisor, Kata). Separate control plane nodes.",
+      "sources": [
+        {
+          "source_name": "Kubernetes Node Compromise Chain",
+          "url": "local://k8s-node-compromise",
+          "quote": "Container escape to node enables cluster-admin via node service account and CSR abuse",
+          "locator": "k8s-node-compromise"
+        },
+        {
+          "source_name": "Kubernetes Threat Matrix",
+          "url": "local://k8s-threat-matrix",
+          "quote": "Container escape leads to node compromise; node service account enables lateral movement to cluster-admin",
+          "locator": "k8s-threat-matrix"
+        },
+        {
+          "source_name": "Microsoft Kubernetes Threat Model",
+          "url": "local://msft-k8s-threat-model",
+          "quote": "Host compromise from container escape enables access to kubelet API and service account tokens for cluster takeover",
+          "locator": "msft-k8s-threat-model"
+        }
+      ]
+    },
+    {
+      "item_key": "container_escape.chain_supply_chain",
+      "claim": "Container escape in CI/CD build container compromises build pipeline and supply chain",
+      "kind": "chain_link",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "CI/CD container escape chain: 1) Attacker compromises build container (malicious dependency, poisoned cache, compromised base image). 2) Escape to build host (Docker socket, privileged, kernel exploit). 3) On build host: access source code, signing keys, artifact registry credentials, deployment credentials. 4) Inject backdoor into built artifacts. 5) Deploy to production. Impact: Supply chain compromise affecting all downstream consumers. SolarWinds-style but via build infrastructure. Detection: isolate build containers, no Docker socket, ephemeral runners, signed provenance (SLSA).",
+      "disproof": "Ephemeral build runners (fresh VM per build). No Docker socket in builds (use Kaniko, BuildKit rootless). Signed artifacts with keyless signing (Sigstore). SLSA Level 3+ build provenance.",
+      "sources": [
+        {
+          "source_name": "CI/CD Container Escape Supply Chain",
+          "url": "local://cicd-container-escape",
+          "quote": "Build container escape enables artifact poisoning and supply chain compromise",
+          "locator": "cicd-container-escape"
+        },
+        {
+          "source_name": "SLSA Supply Chain Levels",
+          "url": "local://slsa-levels",
+          "quote": "SLSA Level 3 requires hermetic builds and non-falsifiable provenance to prevent supply chain compromise",
+          "locator": "slsa-levels"
+        },
+        {
+          "source_name": "Sigstore Keyless Signing",
+          "url": "local://sigstore-keyless",
+          "quote": "Keyless signing with transparency logs prevents artifact tampering after build container escape",
+          "locator": "sigstore-keyless"
+        }
+      ]
+    }
+  ]
+}

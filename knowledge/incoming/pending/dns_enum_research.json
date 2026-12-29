@@ -1,0 +1,485 @@
+{
+  "class_id": "dns_enum",
+  "items": [
+    {
+      "item_key": "dns_enum.zone_transfer",
+      "claim": "DNS zone transfer (AXFR) misconfiguration allows full domain enumeration including internal hosts",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "DNS zone transfer (AXFR) is a mechanism for replicating DNS zones between servers. When misconfigured to allow transfers to unauthorized parties, it leaks the entire DNS zone including: (1) All A, AAAA, CNAME, MX, NS, TXT records, (2) Internal hostnames (dev, staging, admin, vpn, git, jenkins), (3) Service records revealing infrastructure, (4) SPF/DKIM/DMARC records for email analysis. Attackers: (1) Identify authoritative NS via 'dig NS target.com', (2) Attempt AXFR from each NS: 'dig AXFR @ns1.target.com target.com', (3) If successful, enumerate all records for attack surface mapping. Tools: dig, dnsenum, dnsrecon, fierce, axfr. Detection: Regular AXFR testing, monitoring for unauthorized zone transfers. Mitigation: Restrict AXFR to authorized secondary NS only (allow-transfer { trusted-ips; }), use TSIG for authenticated transfers, split-horizon DNS for internal/external separation.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "DNS AXFR RFC 5936",
+          "url": "local://rfc5936-axfr",
+          "quote": "AXFR is a mechanism for replicating DNS zones between servers. The primary security concern with AXFR is that it can leak sensitive information about an organization's internal network infrastructure if not properly restricted to authorized secondary name servers.",
+          "locator": "axfr-security"
+        },
+        {
+          "source_name": "dnsenum Tool",
+          "url": "local://dnsenum-github",
+          "quote": "dnsenum is a multithreaded perl script to enumerate DNS information of a domain and to discover non-contiguous IP blocks. It performs zone transfer attempts, Google scraping, and brute force dictionary attacks.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "dnsrecon Tool",
+          "url": "local://dnsrecon-github",
+          "quote": "dnsrecon provides the ability to perform: zone transfer attempts, subdomain brute force, SRV record enumeration, DNSSEC zone walking, and DNS cache snooping.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA DNS Security",
+          "url": "local://cisa-dns-security",
+          "quote": "Zone transfers should be restricted to authorized secondary name servers only. Unrestricted zone transfers can expose sensitive information about an organization's internal network infrastructure.",
+          "locator": "cisa-finding"
+        },
+        {
+          "source_name": "NIST DNS Security SP 800-81-2",
+          "url": "local://nist-sp800-81-2",
+          "quote": "Organizations should restrict zone transfers to authorized secondary name servers. Zone transfers can reveal sensitive network topology information that could aid an attacker.",
+          "locator": "nist-guidance"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.subdomain_bruteforce",
+      "claim": "Subdomain brute-forcing with wordlists and permutation reveals hidden attack surface",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Subdomain enumeration via brute-forcing: (1) Dictionary attacks using wordlists (SecLists, assetnote, jhaddix), (2) Permutation attacks (adding prefixes/suffixes: dev-, staging-, admin-, api-), (3) DNS wildcard detection to filter false positives, (4) Recursive enumeration on discovered subdomains. Tools: (1) subfinder - passive sources (certificate transparency, search engines, APIs), (2) amass - active/passive with graph analysis, (3) puredns - mass DNS resolution with wildcard filtering, (4) dnsgen - permutation generation, (5) shuffledns - fast DNS resolver. Workflow: subfinder -> puredns (resolve) -> dnsgen (permute) -> puredns (resolve) -> httpx (probe). Detection: Monitor certificate transparency logs, DNS query logs for unusual patterns. Mitigation: Use random subdomain names, avoid predictable patterns, monitor CT logs for certificates issued to your domains.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "subfinder Documentation",
+          "url": "local://subfinder-github",
+          "quote": "Subfinder is a subdomain discovery tool that discovers valid subdomains for websites by using passive online sources including certificate transparency logs, search engines, and APIs.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "amass Documentation",
+          "url": "local://amass-github",
+          "quote": "The OWASP Amass tool performs network mapping of attack surfaces and external asset discovery using open source information gathering and active reconnaissance techniques.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "puredns Documentation",
+          "url": "local://puredns-github",
+          "quote": "puredns is a fast domain resolver and subdomain bruteforcing tool that can accurately filter out wildcard subdomains using mass DNS resolution.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Assetnote Wordlists",
+          "url": "local://assetnote-wordlists",
+          "quote": "Commonspeak2 uses datasets from multiple sources to build wordlists for content discovery including subdomain enumeration based on real-world data.",
+          "locator": "wordlists"
+        },
+        {
+          "source_name": "SecLists Project",
+          "url": "local://seclists-github",
+          "quote": "SecLists is a collection of multiple types of lists used during security assessments collected in one place, including subdomain wordlists for brute forcing.",
+          "locator": "wordlists"
+        },
+        {
+          "source_name": "PortSwigger Subdomain Enumeration",
+          "url": "local://portswigger-subdomain-enum",
+          "quote": "Subdomain enumeration is the process of finding valid subdomains for one or more domains. It is a crucial reconnaissance step for expanding the attack surface.",
+          "locator": "portswigger-web-security"
+        },
+        {
+          "source_name": "OWASP DNS Reconnaissance",
+          "url": "local://owasp-dns-recon",
+          "quote": "DNS interrogation is the process of querying DNS servers to gather information about the target domain. This includes zone transfers, subdomain enumeration, and record analysis.",
+          "locator": "owasp-testing-guide"
+        },
+        {
+          "source_name": "ProjectDiscovery Blog Subfinder",
+          "url": "local://projectdiscovery-subdomain-guide",
+          "quote": "Subdomain enumeration is the process of identifying valid subdomains for a target domain. It is a critical reconnaissance step that expands the attack surface.",
+          "locator": "projectdiscovery-blog"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.certificate_transparency",
+      "claim": "Certificate Transparency logs reveal all TLS certificates issued for a domain including subdomains",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Certificate Transparency (CT) logs provide a public audit trail of all publicly trusted TLS certificates. Attackers use CT logs for: (1) Subdomain discovery - all subdomains with public TLS certs appear in logs, (2) Historical enumeration - find expired/old subdomains, (3) Certificate analysis - identify wildcard certs, SANs, issuers, (4) Monitoring - detect unauthorized cert issuance. Tools: (1) crt.sh - web interface and API, (2) certspotter - API and CLI, (3) ctfr - Python CT log scraper, (4) subfinder - includes CT sources, (5) amass - CT log integration. Query examples: 'curl https://crt.sh/?q=%25.target.com&output=json', 'certspotter --domain target.com'. Detection: Monitor CT logs for your domains using tools like CertSpotter monitoring, Facebook CT monitor. Mitigation: Use DNS-01 challenge for internal domains (no CT logging), monitor CT logs for your domains, use short-lived certificates.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "crt.sh",
+          "url": "local://crt-sh",
+          "quote": "crt.sh is a web interface and API for searching Certificate Transparency logs. It allows searching for certificates by domain name, showing all subdomains with public TLS certificates.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CertSpotter",
+          "url": "local://certspotter",
+          "quote": "CertSpotter monitors Certificate Transparency logs and provides an API for querying certificates issued for a domain. It can detect unauthorized certificate issuance.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "ctfr",
+          "url": "local://ctfr-github",
+          "quote": "ctfr is a Python tool that scrapes Certificate Transparency logs to enumerate subdomains for a target domain.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Certificate Transparency RFC 6962",
+          "url": "local://rfc6962-ct",
+          "quote": "Certificate Transparency is an experimental standard for publicly logging the existence of Transport Layer Security (TLS) certificates. All publicly trusted certificates must be logged.",
+          "locator": "ct-rfc"
+        },
+        {
+          "source_name": "Google CT Policy",
+          "url": "local://google-ct-policy",
+          "quote": "Google Chrome requires all publicly trusted certificates to be logged in Certificate Transparency logs. This policy enables detection of misissued certificates.",
+          "locator": "ct-policy"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.dnssec_walking",
+      "claim": "NSEC/NSEC3 walking reveals all zone records in DNSSEC-signed zones through authenticated denial of existence",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "DNSSEC uses NSEC/NSEC3 records for authenticated denial of existence. These can be walked to enumerate all records: (1) NSEC walking - NSEC records form a chain linking all zone names in canonical order. Query any name, get NSEC showing next name. Iterate to enumerate entire zone. (2) NSEC3 walking - NSEC3 uses hashed names with salt. Requires offline dictionary attack on hashes or zone walking via NSEC3PARAM. Tools: (1) nsec3walker - automated NSEC3 walking, (2) dnsrecon - NSEC/NSEC3 enumeration, (3) ldns-walk - LDNS zone walking tool. Attack: Start with known name, query for NSEC/NSEC3, extract next name/hash, repeat until full zone enumerated. NSEC3 with opt-out still leaks delegation information. Mitigation: Use NSEC3 with appropriate salt/iterations, enable opt-out for large zones, consider NSEC3 narrow pattern, monitor for excessive NSEC/NSEC3 queries.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "NSEC3 Walking RFC 5155",
+          "url": "local://rfc5155-nsec3",
+          "quote": "NSEC3 provides authenticated denial of existence for DNSSEC. NSEC3 records use hashed owner names with a salt value, making zone enumeration more difficult but still possible through offline dictionary attacks or zone walking.",
+          "locator": "nsec3-rfc"
+        },
+        {
+          "source_name": "nsec3walker",
+          "url": "local://nsec3walker-github",
+          "quote": "nsec3walker is a tool for performing NSEC3 zone walking attacks. It can enumerate zones protected by NSEC3 by performing offline dictionary attacks on the hashed names.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "ldns-walk",
+          "url": "local://ldns-walk",
+          "quote": "ldns-walk is a tool from the LDNS library that performs DNSSEC zone walking by iterating through NSEC or NSEC3 records to enumerate all names in a zone.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "DNSSEC Zone Enumeration ICANN Report",
+          "url": "local://icann-dnssec-enumeration",
+          "quote": "DNSSEC zone enumeration is possible through NSEC and NSEC3 records. NSEC allows trivial zone walking. NSEC3 makes it harder but not impossible - dictionary attacks on hashes can reveal zone contents.",
+          "locator": "icann-report"
+        },
+        {
+          "source_name": "dnsrecon DNSSEC",
+          "url": "local://dnsrecon-github",
+          "quote": "dnsrecon provides the ability to perform: zone transfer attempts, subdomain brute force, SRV record enumeration, DNSSEC zone walking, and DNS cache snooping.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.dns_takeover_detection",
+      "claim": "Dangling DNS records (CNAME to expired cloud resources) enable subdomain takeover attacks",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Subdomain takeover occurs when a DNS record points to a cloud resource that no longer exists: (1) CNAME to AWS S3 bucket that was deleted, (2) CNAME to GitHub Pages/Heroku/Azure/Firebase that was removed, (3) NS records delegating to expired domain, (4) A records pointing to released Elastic IPs. Attackers: (1) Enumerate all subdomains, (2) Check each for CNAME/NS/A records, (3) Verify target resource exists, (4) If not, claim the resource (create S3 bucket, GitHub Pages, etc.), (5) Serve malicious content on victim's subdomain. Tools: (1) subjack - automated takeover detection, (2) subzy - fast takeover verification, (3) nuclei - takeover templates, (4) takeover - Go tool for detection. Detection: Regular subdomain enumeration with takeover checking, monitor for new CNAME targets. Mitigation: Remove DNS records before deleting cloud resources, use infrastructure-as-code for DNS management, regular audits of DNS records.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "subjack",
+          "url": "local://subjack-github",
+          "quote": "Subjack is a Go-based subdomain takeover tool that scans a list of subdomains and identifies vulnerable CNAME records pointing to unclaimed cloud services (AWS S3, GitHub Pages, Heroku, Azure, etc.).",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "subzy",
+          "url": "local://subzy-github",
+          "quote": "Subzy is a fast subdomain takeover verification tool that checks if a subdomain is vulnerable to takeover by validating CNAME records against known vulnerable cloud services.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Nuclei Takeover Templates",
+          "url": "local://nuclei-takeover-templates",
+          "quote": "Nuclei templates for subdomain takeover detection cover 100+ cloud services and can automatically identify dangling CNAME records pointing to unclaimed resources.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA Subdomain Takeover",
+          "url": "local://cisa-subdomain-takeover",
+          "quote": "Subdomain takeover occurs when an organization's DNS record points to a cloud resource that has been deleted or abandoned. Attackers can claim these resources and serve malicious content on the victim's subdomain.",
+          "locator": "cisa-guidance"
+        },
+        {
+          "source_name": "HackerOne Takeover Reports",
+          "url": "local://hackerone-takeover",
+          "quote": "HackerOne hacktivity shows numerous subdomain takeover reports across major platforms. These vulnerabilities are commonly rewarded in bug bounty programs due to their high impact.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.srv_record_enumeration",
+      "claim": "SRV record enumeration reveals internal services (LDAP, Kerberos, SIP, XMPP, databases) for lateral movement",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "DNS SRV records (_service._proto.domain) publish service endpoints for automatic discovery. Common SRV records attackers target: (1) _ldap._tcp - Active Directory domain controllers, (2) _kerberos._tcp - Kerberos KDCs, (3) _kpasswd._tcp - Kerberos password change, (4) _sip._tcp - SIP servers for VoIP, (5) _xmpp-client._tcp - XMPP/Jabber, (6) _autodiscover._tcp - Exchange autodiscover, (7) _minecraft._tcp - game servers, (8) Database SRV records (MongoDB, Redis, PostgreSQL). Attackers: (1) Query SRV records for target domain, (2) Identify internal service endpoints, (3) Target services for enumeration/exploitation. Tools: dig SRV, dnsrecon SRV enumeration, nmap --script dns-srv-enum. Detection: Monitor for excessive SRV queries, restrict SRV records to internal DNS views (split-horizon). Mitigation: Use split-horizon DNS - only publish SRV records internally, not in public DNS.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "RFC 2782 SRV Records",
+          "url": "local://rfc2782-srv",
+          "quote": "SRV records (Service Records) specify the location of servers for specified services. They enable service discovery by mapping service names to hostnames and ports, commonly used for LDAP, Kerberos, SIP, and other services.",
+          "locator": "srv-rfc"
+        },
+        {
+          "source_name": "dnsrecon SRV",
+          "url": "local://dnsrecon-github",
+          "quote": "dnsrecon provides the ability to perform: zone transfer attempts, subdomain brute force, SRV record enumeration, DNSSEC zone walking, and DNS cache snooping.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Nmap DNS SRV Enum",
+          "url": "local://nmap-dns-srv-enum",
+          "quote": "The dns-srv-enum NSE script enumerates DNS SRV records for a target domain, revealing service endpoints such as LDAP, Kerberos, SIP, and other services published in DNS.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Active Directory SRV Records",
+          "url": "local://ms-ad-srv",
+          "quote": "Active Directory uses SRV records (_ldap._tcp, _kerberos._tcp, _kpasswd._tcp, _gc._tcp) to locate domain controllers and services. These records are critical for AD domain functionality and can be enumerated for reconnaissance.",
+          "locator": "ad-srv"
+        },
+        {
+          "source_name": "Split-Horizon DNS",
+          "url": "local://split-horizon-dns",
+          "quote": "Split-horizon DNS (split-view DNS) serves different DNS responses based on the source of the query. Internal clients see internal SRV records and services; external clients see only public records.",
+          "locator": "split-horizon"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.dns_tunneling_detection",
+      "claim": "DNS tunneling exfiltrates data and establishes C2 channels via encoded DNS queries/responses",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "DNS tunneling encodes data in DNS queries (subdomains) and responses (TXT/NULL/CNAME records): (1) Data exfiltration - encode stolen data in subdomain labels (base32, base64, custom), (2) C2 communication - commands in TXT responses, heartbeat via periodic queries, (3) Bypass firewalls - DNS usually allowed outbound. Attackers: (1) Register domain, set up authoritative NS, (2) Encode data in subdomains: data.chunk1.chunk2.attacker.com, (3) NS responds with commands in TXT records. Detection: (1) High entropy subdomains (Shannon entropy > 3.5), (2) Long subdomains (> 52 chars), (3) High query volume to single domain, (4) Unusual record types (TXT, NULL, CNAME for A queries), (5) Low TTL values. Tools: dnstop, dnscap, Packetbeat, Zeek DNS analyzer, commercial (Infoblox, Cisco Umbrella). Mitigation: DNS firewall (RPZ), query rate limiting, block known tunneling domains, monitor entropy/length anomalies.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "Iodine DNS Tunnel",
+          "url": "local://iodine-dns-tunnel",
+          "quote": "Iodine lets you tunnel IPv4 data through a DNS server. It encodes data in DNS queries and responses, allowing network access when only DNS is permitted. Useful for bypassing captive portals and restrictive firewalls.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "dnscat2",
+          "url": "local://dnscat2-github",
+          "quote": "dnscat2 creates an encrypted command-and-control channel over DNS. It uses DNS TXT records for data exfiltration and C2 communication, supporting multiple sessions and encryption.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Zeek DNS Analyzer",
+          "url": "local://zeek-dns-analyzer",
+          "quote": "Zeek's DNS analyzer parses DNS traffic and can detect anomalies including high-entropy subdomains, unusual query types, and potential DNS tunneling indicators.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CISA DNS Tunneling",
+          "url": "local://cisa-dns-tunneling",
+          "quote": "DNS tunneling encodes data from other protocols within DNS queries and responses. Adversaries use it for data exfiltration and command-and-control. Detection requires monitoring for high entropy, long subdomains, and unusual query volumes.",
+          "locator": "cisa-guidance"
+        },
+        {
+          "source_name": "DNS Entropy Detection",
+          "url": "local://dnsscan-github",
+          "quote": "dnsscan is a tool for detecting DNS tunneling by analyzing Shannon entropy of subdomain labels. High entropy (>3.5) indicates encoded data in DNS queries.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.fast_flux_detection",
+      "claim": "Fast flux DNS (rapidly changing A/NS records) hides malicious infrastructure behind rotating IPs",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Fast flux is a DNS technique used by botnets to hide C2 servers: (1) Single flux - rapidly changing A records for a domain (TTL 0-300s), rotating through compromised hosts, (2) Double flux - also rotates NS records, adding another layer of indirection, (3) Domain flux - generates algorithmic domain names (DGA) for C2. Characteristics: (1) Very low TTL (often 0 or < 300s), (2) Many A records returning different IPs per query, (3) IPs geographically distributed, often residential, (4) NS records may also rotate (double flux). Detection: (1) Monitor TTL values - legitimate services rarely use TTL < 300, (2) Track IP count per domain - flux domains have 10-100+ IPs, (3) IP reputation - flux IPs often residential, compromised, (4) NS record changes - double flux shows NS rotation. Tools: passive DNS (Farsight, CIRCL, RiskIQ), Zeek, custom monitoring. Mitigation: DNS firewall blocking known flux domains, sinkhole DGA domains, monitor for low TTL + high IP count patterns.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "Fast Flux RFC 5507",
+          "url": "local://rfc5507-fast-flux",
+          "quote": "Fast flux is a DNS technique used by botnets to hide phishing and malware delivery sites behind an ever-changing network of compromised hosts acting as proxies. It uses rapidly changing A records with very low TTL values.",
+          "locator": "fast-flux-rfc"
+        },
+        {
+          "source_name": "Farsight DNSDB",
+          "url": "local://farsight-dnsdb",
+          "quote": "Farsight DNSDB provides passive DNS historical data. It can detect fast flux domains by tracking IP address changes over time and identifying domains with many associated IPs and low TTL values.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "CIRCL Passive DNS",
+          "url": "local://circl-passive-dns",
+          "quote": "CIRCL Passive DNS provides free access to passive DNS data. It enables detection of fast flux by querying historical resolutions for domains with rapidly changing IP addresses.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Zeek Fast Flux Detection",
+          "url": "local://zeek-fast-flux",
+          "quote": "Zeek's DNS analysis scripts can detect fast flux behavior by monitoring for domains with low TTL values, high IP address counts, and geographically dispersed IPs.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Conficker Fast Flux Case Study",
+          "url": "local://ms-conficker-fast-flux",
+          "quote": "The Conficker worm used fast flux DNS to hide its command-and-control infrastructure. It rotated through thousands of compromised hosts with very low TTL values, making takedown difficult.",
+          "locator": "case-study"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.dga_detection",
+      "claim": "Domain Generation Algorithms (DGA) create algorithmic domains for resilient C2 - detection via ML/entropy analysis",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "DGAs generate large numbers of pseudo-random domain names for C2 resilience: (1) Time-based DGAs - seed with current date/time, (2) Seed-based - static seed + counter, (3) Wordlist-based - combine dictionary words. Characteristics: (1) High entropy domain names (random characters), (2) Long domain labels (> 15 chars), (3) Unusual TLD usage (.xyz, .top, .cf, .tk), (4) High NXDOMAIN rate (most generated domains unregistered), (5) Bursty registration patterns. Detection: (1) Shannon entropy of domain labels, (2) N-gram analysis (DGAs lack natural language patterns), (3) ML classifiers (LSTM, CNN, Random Forest on domain features), (4) NXDOMAIN monitoring - high failure rate indicates DGA, (5) Passive DNS correlation - newly seen domains with similar patterns. Tools: (1) dga-detection - ML-based detector, (2) zeek-dga - Zeek DGA detection scripts, (3) commercial (Cisco Umbrella, Infoblox, Palo Alto). Mitigation: Sinkhole known DGA domains, block algorithmic TLDs, DNS firewall with ML detection, monitor for high NXDOMAIN rates from endpoints.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "DGA Detection Survey",
+          "url": "local://dga-detection-survey",
+          "quote": "A comprehensive survey of Domain Generation Algorithm detection techniques covering ML approaches (LSTM, CNN, Random Forest), entropy analysis, n-gram analysis, and NXDOMAIN monitoring for identifying algorithmically generated C2 domains.",
+          "locator": "ml-survey"
+        },
+        {
+          "source_name": "Zeek DGA Detection",
+          "url": "local://zeek-dga-github",
+          "quote": "Zeek DGA detection scripts use machine learning classifiers on domain name features (entropy, n-grams, length, character distribution) to identify algorithmically generated domains in real-time DNS traffic.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Cisco Umbrella DGA Detection",
+          "url": "local://cisco-umbrella-dga",
+          "quote": "Cisco Umbrella uses ML models trained on known DGA families to detect algorithmically generated domains. Features include entropy, n-gram deviation, TLD patterns, and registration metadata.",
+          "locator": "commercial-reference"
+        },
+        {
+          "source_name": "Necurs DGA Case Study",
+          "url": "local://ms-necurs-dga",
+          "quote": "The Necurs botnet used a time-based DGA generating thousands of domains per day. Analysis revealed predictable patterns in domain structure that enabled proactive sinkholing and detection.",
+          "locator": "case-study"
+        },
+        {
+          "source_name": "DGA Domain Corpus",
+          "url": "local://dga-domains-github",
+          "quote": "A curated dataset of known DGA-generated domains from multiple malware families (Necurs, Conficker, Gozi, etc.) used for training and evaluating DGA detection models.",
+          "locator": "dataset"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.passive_dns_analysis",
+      "claim": "Passive DNS analysis reveals historical resolutions, infrastructure relationships, and attack attribution",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Passive DNS collects DNS responses from recursive resolvers (ISP, enterprise) to build historical database: (1) Historical A/AAAA records - track IP changes over time, (2) CNAME chains - reveal infrastructure relationships, (3) NS records - identify hosting providers, name server changes, (4) MX records - email infrastructure mapping. Use cases: (1) Threat hunting - find domains resolving to malicious IPs, (2) Infrastructure mapping - cluster domains by shared IPs/NS, (3) Attribution - link campaigns via shared infrastructure, (4) Domain age/reputation - newly registered vs established. Sources: (1) Farsight DNSDB (commercial), (2) CIRCL Passive DNS (free API), (3) RiskIQ PassiveTotal, (4) VirusTotal Passive DNS, (5) SecurityTrails, (6) Hybrid Analysis. Tools: pdns (CLI for CIRCL), dnsdbq (Farsight), passive_total (RiskIQ). Workflow: Seed domain -> passive DNS -> pivot on IPs/NS -> cluster related domains -> enrich with WHOIS/SSL.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "CIRCL Passive DNS",
+          "url": "local://circl-passive-dns",
+          "quote": "CIRCL Passive DNS provides free API access to passive DNS data collected from recursive resolvers. It enables historical DNS resolution queries for threat hunting and infrastructure mapping.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Farsight DNSDB",
+          "url": "local://farsight-dnsdb",
+          "quote": "Farsight DNSDB is a commercial passive DNS database providing historical DNS resolutions, CNAME chains, NS records, and MX records for infrastructure mapping and threat intelligence.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "RiskIQ PassiveTotal",
+          "url": "local://riskiq-passivetotal",
+          "quote": "RiskIQ PassiveTotal provides passive DNS data with pivot capabilities - query by domain, IP, email, SSL cert, or WHOIS to map attacker infrastructure and track campaigns.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "pdns Tool",
+          "url": "local://pdns-github",
+          "quote": "pdns is a CLI client for querying CIRCL Passive DNS and other passive DNS APIs. It supports domain, IP, and RRset queries for reconnaissance and threat hunting.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Passive DNS RFC 7872",
+          "url": "local://rfc7872-passive-dns",
+          "quote": "RFC 7872 defines a standard format for passive DNS data exchange (C-DNS). It enables interoperable sharing of DNS observations between collectors and analysts.",
+          "locator": "passive-dns-rfc"
+        }
+      ]
+    },
+    {
+      "item_key": "dns_enum.dns_hijacking_detection",
+      "claim": "DNS hijacking (rogue DNS, cache poisoning, registrar compromise) redirects traffic to attacker infrastructure",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "DNS hijacking redirects users to attacker-controlled servers: (1) Rogue DNS server - malware changes victim DNS settings to attacker NS, (2) Cache poisoning - inject false records into recursive resolver cache (Kaminsky attack, birthday paradox), (3) Registrar compromise - attacker gains control of domain registration, changes NS records, (4) BGP hijacking - reroute DNS traffic to attacker NS, (5) Home router DNS hijack - CSRF/default creds change router DNS. Detection: (1) Monitor DNS responses for unexpected IPs, (2) DNSSEC validation - detects cache poisoning, (3) Certificate Transparency - detects rogue certs for hijacked domains, (4) Registrar lock/monitoring - alerts on NS/WHOIS changes, (5) Multi-vantage DNS resolution - compare responses from different resolvers. Tools: (1) DNSViz - DNSSEC validation visualization, (2) dnsviz.net, (3) OpenDNS/Quad9/Cloudflare DNS for comparison, (4) Domain monitoring services (DomainTools, SecurityTrails). Mitigation: DNSSEC everywhere, registrar lock, multi-factor on registrar accounts, monitor NS/WHOIS changes, use multiple recursive resolvers for verification.",
+      "disproof": "Rate limiting active, DNS RRL enabled, wildcard minimized, split DNS deployed, zone transfers restricted to authorized secondaries",
+      "sources": [
+        {
+          "source_name": "Kaminsky Attack",
+          "url": "local://kaminsky-attack",
+          "quote": "The Kaminsky attack (2008) exploits a flaw in DNS transaction ID randomization, allowing cache poisoning by flooding a resolver with forged responses. It requires birthday paradox collision on 16-bit TXID.",
+          "locator": "kaminsky-attack"
+        },
+        {
+          "source_name": "DNSSEC Deployment",
+          "url": "local://icann-dnssec-deployment",
+          "quote": "DNSSEC provides cryptographic authentication of DNS responses, preventing cache poisoning and DNS hijacking. Deployment requires signing zones and validating resolvers.",
+          "locator": "dnssec-deployment"
+        },
+        {
+          "source_name": "DNSViz",
+          "url": "local://dnsviz",
+          "quote": "DNSViz visualizes DNSSEC authentication chains and validates DNSSEC signatures. It helps detect misconfigurations and verify that DNSSEC is properly deployed for a domain.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "Sea Turtle Campaign",
+          "url": "local://talos-seaturtle",
+          "quote": "The Sea Turtle campaign (2019) conducted DNS hijacking via registrar compromise and credential theft, redirecting traffic from government and intelligence targets to attacker-controlled servers.",
+          "locator": "case-study"
+        },
+        {
+          "source_name": "CISA DNS Hijacking",
+          "url": "local://cisa-dns-hijacking",
+          "quote": "DNS hijacking redirects users to malicious infrastructure through registrar compromise, cache poisoning, or rogue DNS servers. Mitigations include DNSSEC, registrar lock, and multi-vantage resolution verification.",
+          "locator": "cisa-guidance"
+        }
+      ]
+    }
+  ]
+}

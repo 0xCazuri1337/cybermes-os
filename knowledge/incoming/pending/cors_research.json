@@ -1,0 +1,275 @@
+{
+  "class_id": "cors",
+  "items": [
+    {
+      "item_key": "cors.misconfigured_origin_reflection",
+      "claim": "CORS misconfiguration reflecting arbitrary Origin header with Access-Control-Allow-Credentials: true enables cross-origin data theft",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Classic CORS misconfiguration: server reflects request Origin header in Access-Control-Allow-Origin response header AND sets Access-Control-Allow-Credentials: true. Attacker hosts malicious page, makes credentialed request to victim's API (with victim's cookies), reads response via JavaScript. Requirements: 1) ACAO reflects Origin (not *). 2) ACAC: true. 3) Sensitive endpoint returns user data. 4) Victim authenticated. Testing: send request with Origin: https://evil.com, check response for ACAO: https://evil.com and ACAC: true. Make credentialed fetch from evil.com, verify response readable. Tools: corscanner, nuclei cors templates, custom curl.",
+      "disproof": "ACAO: * with ACAC: true is invalid (browsers reject). ACAO: specific origin without ACAC: true prevents credentialed access. Proper allowlist of trusted origins. Vary: Origin header prevents cache issues.",
+      "sources": [
+        {
+          "source_name": "PortSwigger CORS Misconfiguration",
+          "url": "local://portswigger-cors",
+          "quote": "Reflecting arbitrary Origin with Access-Control-Allow-Credentials: true allows cross-origin theft of authenticated data",
+          "locator": "portswigger-cors"
+        },
+        {
+          "source_name": "MDN CORS Credentials",
+          "url": "local://mdn-cors-credentials",
+          "quote": "When Access-Control-Allow-Credentials is true, Access-Control-Allow-Origin must not be *",
+          "locator": "mdn-cors-credentials"
+        },
+        {
+          "source_name": "OWASP CORS Testing",
+          "url": "local://owasp-cors-testing",
+          "quote": "Test for ACAO reflection with credentials enabled to identify cross-origin data leakage",
+          "locator": "owasp-cors-testing"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.null_origin_trust",
+      "claim": "CORS policy trusting 'null' Origin allows exploitation via sandboxed iframes or local files",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Some CORS implementations allow Origin: null in allowlist. Origin: null occurs in: sandboxed iframes (sandbox attribute without allow-same-origin), local file:// URLs, redirects from data: URLs, opaque origins. Attacker creates sandboxed iframe (<iframe sandbox='allow-scripts' srcdoc='...'>), makes credentialed request to target, Origin sent as 'null'. If server allows null, response readable. Testing: send request with Origin: null header (via curl -H 'Origin: null'), check ACAO: null and ACAC: true. Create sandboxed iframe test page, verify data theft.",
+      "disproof": "Modern browsers restrict null origin in many contexts. Server should not include null in allowlist. ACAC: false prevents credentialed access even with null allow.",
+      "sources": [
+        {
+          "source_name": "Null Origin CORS Exploit",
+          "url": "local://null-origin-cors",
+          "quote": "Origin: null from sandboxed iframes can bypass CORS if server explicitly allows it",
+          "locator": "null-origin-cors"
+        },
+        {
+          "source_name": "CORS Null Origin Vulnerability",
+          "url": "local://cors-null-origin-vuln",
+          "quote": "Servers allowing Origin: null with credentials enabled expose data to sandboxed iframe attacks",
+          "locator": "cors-null-origin"
+        },
+        {
+          "source_name": "MDN Origin Header",
+          "url": "local://mdn-origin-header",
+          "quote": "Origin header can be null for opaque origins like sandboxed iframes or file URLs",
+          "locator": "mdn-origin"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.subdomain_wildcard_overpermissive",
+      "claim": "Overpermissive subdomain wildcard (e.g., *.example.com) allows compromise via subdomain takeover",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "CORS policy allowing *.example.com trusts all subdomains. If any subdomain is vulnerable to takeover (dangling DNS, expired cloud service), attacker takes over subdomain, hosts malicious page, makes credentialed requests to main API. Chain: subdomain takeover -> CORS trust -> data theft. Testing: check CORS policy for wildcard subdomain, enumerate subdomains for takeover, verify credentialed access from taken-over subdomain. Impact: Single subdomain takeover = full API access.",
+      "disproof": "Explicit allowlist of specific subdomains only. No wildcard for credentialed endpoints. Regular subdomain enumeration and monitoring.",
+      "sources": [
+        {
+          "source_name": "Subdomain Takeover CORS Chain",
+          "url": "local://subdomain-cors-chain",
+          "quote": "Wildcard CORS trust combined with subdomain takeover enables full API compromise",
+          "locator": "subdomain-cors-chain"
+        },
+        {
+          "source_name": "CORS Subdomain Wildcard Risks",
+          "url": "local://cors-subdomain-wildcard",
+          "quote": "Wildcard subdomain CORS policies extend trust to all subdomains including compromised ones",
+          "locator": "cors-subdomain-wildcard"
+        },
+        {
+          "source_name": "Subdomain Takeover to API Access",
+          "url": "local://subdomain-takeover-api",
+          "quote": "Taken-over subdomain with wildcard CORS trust grants full access to credentialed API endpoints",
+          "locator": "subdomain-takeover-api"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.preflight_cache_poisoning",
+      "claim": "Preflight response caching (Access-Control-Max-Age) can be poisoned to allow future malicious origins",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Preflight responses (OPTIONS) can be cached via Access-Control-Max-Age. If attacker can influence preflight response (e.g., via cache poisoning on OPTIONS endpoint), they can cache permissive CORS headers. Subsequent requests from malicious origin use cached preflight, bypassing same-origin check. Requires: OPTIONS endpoint cacheable, attacker can poison cache, victim makes request during cache lifetime. Rare but theoretical.",
+      "disproof": "OPTIONS responses typically not cached by browsers for cross-origin. Cache-Control: no-store on OPTIONS. Short Max-Age. Cache key includes Origin.",
+      "sources": [
+        {
+          "source_name": "CORS Preflight Caching",
+          "url": "local://cors-preflight-cache",
+          "quote": "Access-Control-Max-Age caches preflight response; poisoning could extend permissive CORS",
+          "locator": "cors-preflight-cache"
+        },
+        {
+          "source_name": "Preflight Cache Security",
+          "url": "local://preflight-cache-security",
+          "quote": "Cached preflight responses with permissive CORS headers can be exploited if cache is poisoned",
+          "locator": "preflight-cache-security"
+        },
+        {
+          "source_name": "OPTIONS Caching Behavior",
+          "url": "local://options-caching",
+          "quote": "Browser caching of OPTIONS responses via Access-Control-Max-Age can persist CORS misconfigurations",
+          "locator": "options-caching"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.detection_methodology",
+      "claim": "Detection methodology: scan all endpoints for ACAO reflection, ACAC: true, null origin trust, wildcard subdomains; test credentialed cross-origin access",
+      "kind": "signal",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Systematic CORS detection: 1) Crawl API endpoints (OpenAPI, manual, JS analysis). 2) For each endpoint, send OPTIONS and GET with test origins: https://evil.com, null, https://sub.example.com (wildcard test). 3) Check response headers: ACAO, ACAC, ACAM (Max-Age), ACAH (Allow-Headers), ACAM (Allow-Methods). 4) If ACAO reflects test origin AND ACAC: true -> vulnerable. 5) If ACAO: null AND ACAC: true -> vulnerable. 6) If ACAO: *.example.com -> check subdomain takeover. 7) For vulnerable endpoints, test actual credentialed fetch from attacker origin. Tools: corscanner, corsy, nuclei cors templates, custom scripts.",
+      "disproof": "False positives: ACAO reflection without ACAC: true, ACAO: * without ACAC: true, endpoints returning no sensitive data. Must verify credentialed access and data sensitivity.",
+      "sources": [
+        {
+          "source_name": "CORS Scanner Tooling",
+          "url": "local://cors-scanner",
+          "quote": "Automated CORS testing requires origin variation, credential testing, and response analysis",
+          "locator": "cors-scanner"
+        },
+        {
+          "source_name": "CORS Testing Methodology",
+          "url": "local://cors-testing-methodology",
+          "quote": "Systematic CORS assessment tests origin reflection, credentials, wildcards, and null origin",
+          "locator": "cors-methodology"
+        },
+        {
+          "source_name": "Nuclei CORS Templates",
+          "url": "local://nuclei-cors",
+          "quote": "Nuclei templates automate CORS misconfiguration detection across endpoints",
+          "locator": "nuclei-cors"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.fp_acao_reflection_no_credentials",
+      "claim": "False positive: ACAO reflects Origin but Access-Control-Allow-Credentials is false or absent",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Reflecting Origin in ACAO without ACAC: true only allows unauthenticated cross-origin reads. No cookies/credentials sent, so no user-specific data accessible. Verification: check ACAC header. If false/absent, only public data at risk. Not a vulnerability unless endpoint returns sensitive data without authentication (separate issue).",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "CORS Credentials Requirement",
+          "url": "local://cors-cred-req",
+          "quote": "Without Access-Control-Allow-Credentials: true, cookies and auth headers are not sent cross-origin",
+          "locator": "cors-cred-req"
+        },
+        {
+          "source_name": "CORS Without Credentials",
+          "url": "local://cors-without-credentials",
+          "quote": "Origin reflection without credentials only exposes public data not user-specific information",
+          "locator": "cors-no-cred"
+        },
+        {
+          "source_name": "ACAC False Positive Classification",
+          "url": "local://acac-false-positive",
+          "quote": "ACAO reflection with ACAC false is not a security vulnerability for authenticated endpoints",
+          "locator": "acac-fp"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.fp_public_api_no_auth",
+      "claim": "False positive: Public API intentionally allows cross-origin access (ACAO: *, ACAC: false)",
+      "kind": "fp_rule",
+      "surface": "web",
+      "severity_hint": "info",
+      "hunting_value": 2,
+      "body": "Public APIs (weather, maps, CDN, public data) intentionally set ACAO: * and ACAC: false. This is correct configuration for public resources. Verification: confirm endpoint requires no authentication, returns only public data, no user-specific content. If authenticated/user-specific, ACAO: * is misconfiguration.",
+      "disproof": "N/A - false positive rule.",
+      "sources": [
+        {
+          "source_name": "Public API CORS Design",
+          "url": "local://public-api-cors",
+          "quote": "Public APIs should use ACAO: * with ACAC: false for broad accessibility",
+          "locator": "public-api-cors"
+        },
+        {
+          "source_name": "Intentional CORS Permissiveness",
+          "url": "local://intentional-cors-permissive",
+          "quote": "Public endpoints without authentication correctly use ACAO: * and ACAC: false",
+          "locator": "intentional-cors"
+        },
+        {
+          "source_name": "Public API Security Model",
+          "url": "local://public-api-security",
+          "quote": "APIs serving only public data do not need restrictive CORS policies",
+          "locator": "public-api-security"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.chain_csrf",
+      "claim": "CORS misconfiguration chains with CSRF when credentialed requests allowed but state-changing endpoints lack CSRF tokens",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "CORS + CSRF chain: 1) CORS misconfiguration allows credentialed cross-origin reads (ACAO reflects origin, ACAC: true). 2) State-changing endpoint (POST/PUT/DELETE) lacks CSRF token. 3) Attacker reads CSRF token via CORS (if in response body) OR forges request directly (no token needed). 4) Victim visits attacker page, forged request sent with victim's cookies. Impact: Account takeover, data modification. Note: CORS alone doesn't enable CSRF (browser sends cookies anyway), but CORS allows READING response to extract tokens.",
+      "disproof": "CSRF tokens on all state-changing endpoints break chain. SameSite cookies (Lax/Strict) prevent cross-site request sending. CORS misconfiguration alone doesn't create CSRF.",
+      "sources": [
+        {
+          "source_name": "CORS CSRF Interaction",
+          "url": "local://cors-csrf-chain",
+          "quote": "CORS misconfiguration enables reading CSRF tokens from responses, facilitating CSRF attacks",
+          "locator": "cors-csrf-chain"
+        },
+        {
+          "source_name": "CSRF Token Extraction via CORS",
+          "url": "local://csrf-token-extraction-cors",
+          "quote": "Credentialed CORS read allows attacker to fetch pages containing CSRF tokens and extract them",
+          "locator": "csrf-token-extraction"
+        },
+        {
+          "source_name": "CORS Enabled CSRF",
+          "url": "local://cors-enabled-csrf",
+          "quote": "CORS misconfiguration combined with missing CSRF protection enables full account takeover",
+          "locator": "cors-enabled-csrf"
+        }
+      ]
+    },
+    {
+      "item_key": "cors.chain_xss",
+      "claim": "CORS misconfiguration chains with XSS when attacker can read responses containing XSS payloads or inject via allowed headers",
+      "kind": "chain_link",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "CORS + XSS chain: 1) CORS allows credentialed cross-origin read. 2) Endpoint reflects user input (XSS) in response body. 3) Attacker reads victim's personalized response via CORS, extracts XSS payload or session data. 4) Or: CORS allows custom headers (Access-Control-Allow-Headers: *) enabling header-based XSS injection. Chain: CORS read -> data exfiltration or XSS delivery. Requires: CORS misconfig + XSS vector in same endpoint.",
+      "disproof": "CSP blocking inline scripts prevents XSS execution. Sanitization breaks XSS. Proper CORS breaks read capability.",
+      "sources": [
+        {
+          "source_name": "CORS XSS Data Exfiltration",
+          "url": "local://cors-xss-exfil",
+          "quote": "CORS misconfiguration allows reading responses containing XSS payloads or sensitive data",
+          "locator": "cors-xss-exfil"
+        },
+        {
+          "source_name": "XSS via CORS Header Injection",
+          "url": "local://xss-cors-header",
+          "quote": "Overpermissive Access-Control-Allow-Headers enables header-based XSS injection",
+          "locator": "xss-cors-header"
+        },
+        {
+          "source_name": "CORS XSS Exfiltration Chain",
+          "url": "local://cors-xss-chain",
+          "quote": "Credentialed CORS read combined with XSS enables data exfiltration and session hijacking",
+          "locator": "cors-xss-chain"
+        }
+      ]
+    }
+  ]
+}

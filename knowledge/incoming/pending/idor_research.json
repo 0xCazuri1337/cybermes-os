@@ -1,0 +1,215 @@
+{
+  "class_id": "idor",
+  "items": [
+    {
+      "item_key": "idor.object_reference_manipulation",
+      "claim": "IDOR via direct object reference manipulation (numeric IDs, UUIDs, filenames) in API endpoints and URL parameters",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Insecure Direct Object Reference (IDOR) occurs when an application exposes internal object references (database keys, filenames, UUIDs) in URLs or API parameters without verifying authorization. Attack vectors: (1) Numeric ID enumeration: /api/users/123 -> /api/users/124, (2) UUID prediction: if UUIDs are sequential or v1 time-based, (3) Filename manipulation: /download?file=report.pdf -> /download?file=../../etc/passwd, (4) API parameter tampering: ?user_id=123 -> ?user_id=124, (5) GraphQL/REST: query { user(id: 123) } -> query { user(id: 124) }. Detection: Change object reference in requests, check if response contains other users' data. Tools: Burp Suite Autorize, IDOR Hunter, custom scripts. Mitigation: Object-level authorization checks, indirect reference maps (session-bound tokens), UUIDv4 non-sequential, permission validation per request.",
+      "disproof": "Object-level authorization enforced, indirect reference maps used, UUIDv4 non-sequential, permission checks per request",
+      "sources": [
+        {
+          "source_name": "OWASP IDOR",
+          "url": "local://owasp-idor",
+          "quote": "Insecure Direct Object References occur when an application provides direct access to objects based on user-supplied input.",
+          "locator": "idor"
+        },
+        {
+          "source_name": "PortSwigger IDOR",
+          "url": "local://portswigger-idor",
+          "quote": "IDOR vulnerabilities allow attackers to bypass authorization and access resources directly by modifying the value of a parameter used to directly point to an object.",
+          "locator": "idor-reference"
+        },
+        {
+          "source_name": "HackerOne IDOR",
+          "url": "local://hackerone-idor",
+          "quote": "IDOR is a top bug bounty category: direct object reference manipulation in API endpoints and URL parameters.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "PayloadsAllTheThings IDOR",
+          "url": "local://payloadsallthethings-idor",
+          "quote": "IDOR payloads and techniques for numeric IDs, UUIDs, filenames, and API parameter manipulation.",
+          "locator": "payload-reference"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1530",
+          "url": "local://mitre-t1530",
+          "quote": "Data from Information Repositories (T1530) covers IDOR-style access to unauthorized data objects.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "idor.horizontal_vertical_privilege_escalation",
+      "claim": "Horizontal and vertical privilege escalation via IDOR: accessing peer resources (horizontal) or admin resources (vertical)",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "IDOR privilege escalation types: (1) Horizontal: User A accesses User B's data (same role) - e.g., /api/profile/123 -> /api/profile/124, order history, messages, files; (2) Vertical: User accesses higher-privilege resources - e.g., regular user accesses /api/admin/users, /api/admin/settings, /api/manager/reports; (3) Cross-tenant: In multi-tenant apps, tenant A accesses tenant B's data via ?tenant_id= parameter; (4) Role confusion: ?role=admin, ?is_admin=true, ?permissions=full. Detection: Test with multiple accounts, enumerate object references across roles/tenants. Tools: Autorize (Burp), custom multi-account scripts. Mitigation: Role-based access control (RBAC), attribute-based access control (ABAC), tenant isolation, authorization middleware on every endpoint.",
+      "disproof": "RBAC/ABAC enforced, tenant isolation, authorization middleware on all endpoints, no role/user_id in client-controllable params",
+      "sources": [
+        {
+          "source_name": "PortSwigger Horizontal Vertical IDOR",
+          "url": "local://portswigger-idor-hv",
+          "quote": "Horizontal privilege escalation accesses peer resources; vertical accesses higher-privilege resources via IDOR.",
+          "locator": "hv-escalation"
+        },
+        {
+          "source_name": "OWASP Broken Access Control",
+          "url": "local://owasp-bac",
+          "quote": "Broken Access Control (A01:2021) includes IDOR leading to horizontal and vertical privilege escalation.",
+          "locator": "bac-idor"
+        },
+        {
+          "source_name": "HackerOne Privilege Escalation",
+          "url": "local://hackerone-privesc",
+          "quote": "IDOR-based privilege escalation (horizontal and vertical) accounts for significant bug bounty payouts.",
+          "locator": "bounty-stats"
+        },
+        {
+          "source_name": "Multi-tenant IDOR",
+          "url": "local://multitenant-idor",
+          "quote": "Cross-tenant IDOR in SaaS applications allows data access across customer boundaries via tenant_id parameters.",
+          "locator": "cross-tenant"
+        },
+        {
+          "source_name": "Authorization Middleware",
+          "url": "local://auth-middleware",
+          "quote": "Centralized authorization middleware checking object-level permissions prevents IDOR across all endpoints.",
+          "locator": "middleware"
+        }
+      ]
+    },
+    {
+      "item_key": "idor.api_graphql_rest",
+      "claim": "IDOR in GraphQL and REST APIs: object reference manipulation in queries, mutations, and nested resource endpoints",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "API-specific IDOR: (1) REST: /api/users/123/posts -> /api/users/124/posts, nested resources without ownership check; (2) GraphQL: query { user(id: 123) { posts { title } } } -> query { user(id: 124) { posts { title } } }, no authorization in resolvers; (3) Batch queries: query { users(ids: [123,124,125]) { email } } mass enumeration; (4) Mutation IDOR: updateUserProfile(input: { userId: 124, email: attacker@x.com }) - changing other users' data; (5) Introspection abuse: __schema reveals all object types and fields for IDOR mapping. Detection: Test object references in queries/mutations, check nested resources, batch enumeration. Tools: GraphQL Voyager, InQL, Burp GraphQL extensions. Mitigation: Authorization in GraphQL resolvers (not just gateway), ownership checks on nested resources, rate limiting, disable introspection in production.",
+      "disproof": "Authorization in GraphQL resolvers, ownership checks on nested resources, rate limiting, introspection disabled",
+      "sources": [
+        {
+          "source_name": "GraphQL IDOR",
+          "url": "local://graphql-idor",
+          "quote": "GraphQL IDOR occurs when resolvers lack authorization checks, allowing object reference manipulation in queries and mutations.",
+          "locator": "graphql-idor"
+        },
+        {
+          "source_name": "REST API IDOR",
+          "url": "local://rest-api-idor",
+          "quote": "Nested REST endpoints (/users/{id}/resources) often miss ownership validation enabling IDOR.",
+          "locator": "rest-nested"
+        },
+        {
+          "source_name": "GraphQL Batch Enumeration",
+          "url": "local://graphql-batch",
+          "quote": "Batch queries in GraphQL enable mass IDOR enumeration across multiple object IDs in single request.",
+          "locator": "batch-enum"
+        },
+        {
+          "source_name": "PortSwigger GraphQL",
+          "url": "local://portswigger-graphql",
+          "quote": "GraphQL authorization must be implemented in resolvers, not just at the API gateway layer.",
+          "locator": "resolver-auth"
+        },
+        {
+          "source_name": "InQL Burp",
+          "url": "local://inql-burp",
+          "quote": "InQL Burp extension automates GraphQL IDOR testing and schema analysis.",
+          "locator": "tool-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "idor.file_upload_download",
+      "claim": "IDOR via file upload/download: predictable filenames, direct object references to stored files, missing authorization on file access",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "File-based IDOR: (1) Predictable filenames: upload generates /uploads/user123_report.pdf -> attacker guesses /uploads/user124_report.pdf; (2) Direct file references: /download?file_id=123 or /files/abc123.pdf without ownership check; (3) S3/Blob storage: presigned URLs with predictable paths, bucket enumeration; (4) Metadata leakage: EXIF data, document properties revealing other users' files; (5) Chunked uploads: resume upload with another user's session ID. Detection: Upload file, note reference pattern, enumerate other users' files. Tools: S3BucketFinder, custom enumeration scripts. Mitigation: Random UUID filenames, authorization on every file access, signed URLs with short expiry, no direct object references in client, metadata stripping.",
+      "disproof": "Random UUID filenames, authorization on file access, short-lived signed URLs, metadata stripping",
+      "sources": [
+        {
+          "source_name": "File Upload IDOR",
+          "url": "local://file-upload-idor",
+          "quote": "Predictable file references and missing authorization on download endpoints enable file-based IDOR.",
+          "locator": "file-idor"
+        },
+        {
+          "source_name": "S3 IDOR",
+          "url": "local://s3-idor",
+          "quote": "S3 presigned URLs and predictable object keys allow cross-user file access in cloud storage.",
+          "locator": "s3-idor"
+        },
+        {
+          "source_name": "PortSwigger File Download",
+          "url": "local://portswigger-file-download",
+          "quote": "File download vulnerabilities often stem from missing authorization checks on direct object references.",
+          "locator": "file-download"
+        },
+        {
+          "source_name": "Metadata Leakage",
+          "url": "local://metadata-leakage",
+          "quote": "Document metadata (EXIF, author, revision history) can leak information enabling IDOR.",
+          "locator": "metadata"
+        },
+        {
+          "source_name": "HackerOne File IDOR",
+          "url": "local://hackerone-file-idor",
+          "quote": "File upload/download IDOR is a common bug bounty finding in document management and collaboration platforms.",
+          "locator": "bounty-stats"
+        }
+      ]
+    },
+    {
+      "item_key": "idor.mass_assignment",
+      "claim": "Mass assignment enabling IDOR: client-controlled object references in create/update operations bypass authorization",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Mass assignment IDOR: (1) Hidden parameters: POST /api/users { name: attacker, user_id: 124, role: admin } - server binds all fields; (2) Nested objects: POST /api/orders { user: { id: 124 }, items: [...] } - creating resources for other users; (3) Bulk operations: PATCH /api/users/bulk { updates: [{ id: 123, email: x }, { id: 124, email: y }] } - mass IDOR; (4) GraphQL input objects: mutation { updateUser(input: { id: 124, email: attacker@x.com }) } - no ownership check. Detection: Fuzz hidden/nested parameters, test bulk operations, check GraphQL input object binding. Tools: Burp Suite, custom mass assignment fuzzers. Mitigation: Allowlist bindable fields (not blocklist), DTOs/ViewModels with only permitted fields, authorization before binding, disable mass assignment in frameworks (Rails strong_params, Spring @InitBinder).",
+      "disproof": "Allowlist bindable fields, DTOs with permitted fields only, authorization before binding, framework mass assignment protection",
+      "sources": [
+        {
+          "source_name": "OWASP Mass Assignment",
+          "url": "local://owasp-mass-assignment",
+          "quote": "Mass assignment binds client-supplied data to internal objects, enabling IDOR when object references are included.",
+          "locator": "mass-assignment"
+        },
+        {
+          "source_name": "PortSwigger Mass Assignment",
+          "url": "local://portswigger-mass-assignment",
+          "quote": "Mass assignment vulnerabilities allow attackers to modify fields they should not access, including object references for IDOR.",
+          "locator": "mass-assignment-idor"
+        },
+        {
+          "source_name": "Rails Strong Parameters",
+          "url": "local://rails-strong-params",
+          "quote": "Rails strong_parameters enforces allowlist of permitted parameters preventing mass assignment IDOR.",
+          "locator": "rails-mitigation"
+        },
+        {
+          "source_name": "Spring InitBinder",
+          "url": "local://spring-initbinder",
+          "quote": "Spring @InitBinder with allowedFields prevents mass assignment by restricting bindable properties.",
+          "locator": "spring-mitigation"
+        },
+        {
+          "source_name": "HackerOne Mass Assignment",
+          "url": "local://hackerone-mass-assignment",
+          "quote": "Mass assignment leading to IDOR is a high-impact bug bounty category in APIs and web applications.",
+          "locator": "bounty-stats"
+        }
+      ]
+    }
+  ]
+}

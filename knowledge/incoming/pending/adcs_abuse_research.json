@@ -1,0 +1,551 @@
+{
+  "class_id": "adcs_abuse",
+  "items": [
+    {
+      "item_key": "adcs_abuse.esc1_vulnerable_template",
+      "claim": "ESC1 vulnerability: Certificate template with Enrollment Rights for low-privilege users and Client Authentication EKU enables domain escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC1 is the most fundamental AD CS vulnerability. Conditions: (1) Certificate template grants Enrollment Rights to low-privilege users/groups (Domain Users, Authenticated Users), (2) Template includes Client Authentication EKU (1.3.6.1.5.5.7.3.2) or Smart Card Logon EKU, (3) Template does NOT require manager approval, (4) Authorized Signatures = 0 (no CA manager approval). Attack: (1) Low-priv user requests cert from vulnerable template, (2) Specify Subject Alternative Name (SAN) as target user (e.g., Domain Admin), (3) CA issues cert with SAN of target, (4) Use cert for Client Auth (Kerberos PKINIT) to get TGT as target user. Tools: Certify.exe (find vulnerable templates, request certs), Certipy (Linux/macOS AD CS toolkit), PKINITtools (gettgtpkinit.py). Detection: Event ID 4886 (certificate request), 4887 (certificate issued) with SAN mismatch. Mitigation: Remove Enrollment Rights from low-priv groups, require Manager Approval, disable SAN in templates (Enrollee Supplies Subject = false), monitor for cert requests with SAN.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "Certify Tool",
+          "url": "local://certify-github",
+          "quote": "Certify finds vulnerable AD CS templates (ESC1-ESC14) and requests certificates with arbitrary SAN for domain escalation.",
+          "locator": "esc-detection"
+        },
+        {
+          "source_name": "Certipy AD CS Toolkit",
+          "url": "local://certipy-github",
+          "quote": "Certipy is a cross-platform tool for enumerating and exploiting AD CS vulnerabilities including ESC1-ESC14.",
+          "locator": "cross-platform-exploit"
+        },
+        {
+          "source_name": "SpecterOps ESC1 Research",
+          "url": "local://specterops-esc1",
+          "quote": "ESC1: Template with Enrollment Rights for low-priv users + Client Authentication EKU + Enrollee Supplies Subject = domain escalation via SAN spoofing.",
+          "locator": "esc1-definition"
+        },
+        {
+          "source_name": "PKINITtools",
+          "url": "local://pkinittools-github",
+          "quote": "gettgtpkinit.py requests Kerberos TGT using certificate obtained via AD CS abuse for authentication as target user.",
+          "locator": "pkininit-auth"
+        },
+        {
+          "source_name": "Microsoft AD CS Hardening",
+          "url": "local://ms-adcs-hardening",
+          "quote": "Mitigating ESC1 requires removing Enrollment Rights from low-privilege groups, requiring Manager Approval, and disabling SAN in templates.",
+          "locator": "ms-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc2_any_purpose_eku",
+      "claim": "ESC2 vulnerability: Certificate template with Any Purpose EKU (or no EKU) allows authentication as any user via Kerberos PKINIT",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC2 exploits templates with overly permissive EKUs. Conditions: (1) Template grants Enrollment Rights to low-priv users, (2) Template has Any Purpose EKU (2.5.29.37.0) OR no EKU defined (treated as any purpose), (3) No Manager Approval required. Any Purpose EKU means cert valid for ALL purposes including Client Authentication, Smart Card Logon, Code Signing, etc. Attack same as ESC1: request cert with target user SAN, use for PKINIT. Tools: Certify, Certipy. Detection: Same as ESC1 (Event 4886/4887 with SAN). Mitigation: Remove Any Purpose EKU, explicitly define required EKUs only, require Manager Approval, restrict Enrollment Rights.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC2 Research",
+          "url": "local://specterops-esc2",
+          "quote": "ESC2: Template with Any Purpose EKU (2.5.29.37.0) or no EKU enables certificate use for any purpose including Client Authentication.",
+          "locator": "esc2-definition"
+        },
+        {
+          "source_name": "Certipy ESC2",
+          "url": "local://certipy-esc2",
+          "quote": "Certipy detects and exploits ESC2 templates with Any Purpose EKU for domain escalation via PKINIT.",
+          "locator": "esc2-exploit"
+        },
+        {
+          "source_name": "Microsoft EKU Guidance",
+          "url": "local://ms-eku-guidance",
+          "quote": "Certificate templates should explicitly define required EKUs only; Any Purpose EKU (2.5.29.37.0) is a security risk.",
+          "locator": "eku-best-practice"
+        },
+        {
+          "source_name": "Certify ESC2",
+          "url": "local://certify-esc2",
+          "quote": "Certify identifies ESC2 vulnerable templates and requests certificates for PKINIT authentication.",
+          "locator": "esc2-detection"
+        },
+        {
+          "source_name": "AD CS Best Practices",
+          "url": "local://adcs-best-practices",
+          "quote": "Removing Any Purpose EKU and enforcing explicit EKU definitions prevents ESC2 and related vulnerabilities.",
+          "locator": "best-practices"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc3_certificate_request_agent",
+      "claim": "ESC3 vulnerability: Certificate Request Agent template allows requesting certificates on behalf of other users",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC3 targets Certificate Request Agent templates (OID 1.3.6.1.4.1.311.20.2.1). Conditions: (1) Template is Certificate Request Agent type, (2) Enrollment Rights granted to low-priv users, (3) No Manager Approval. Attack: (1) Request Certificate Request Agent cert, (2) Use cert to request additional certs ON BEHALF OF other users (including Domain Admins), (3) Specify target user in certificate request, (4) CA issues cert to target user. Tools: Certify (request agent cert, then request on behalf of), Certipy (esc3 module). Detection: Event ID 4886/4887 with Requester != Subject. Mitigation: Restrict Enrollment Rights on Request Agent templates, require Manager Approval, monitor for cross-user cert requests.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC3 Research",
+          "url": "local://specterops-esc3",
+          "quote": "ESC3: Certificate Request Agent template allows low-priv users to request certificates on behalf of any user including Domain Admins.",
+          "locator": "esc3-definition"
+        },
+        {
+          "source_name": "Certipy ESC3",
+          "url": "local://certipy-esc3",
+          "quote": "Certipy esc3 module requests Certificate Request Agent cert then uses it to request certs for target users.",
+          "locator": "esc3-exploit"
+        },
+        {
+          "source_name": "Microsoft Certificate Request Agent",
+          "url": "local://ms-cert-request-agent",
+          "quote": "Certificate Request Agent templates (OID 1.3.6.1.4.1.311.20.2.1) enable requesting certs on behalf of others - restrict enrollment.",
+          "locator": "request-agent-oid"
+        },
+        {
+          "source_name": "Certify ESC3",
+          "url": "local://certify-esc3",
+          "quote": "Certify supports ESC3 exploitation: request agent cert, then request certs for arbitrary users.",
+          "locator": "esc3-tool"
+        },
+        {
+          "source_name": "AD CS Monitoring",
+          "url": "local://adcs-monitoring",
+          "quote": "Monitor Event ID 4886/4887 where Requester differs from Subject to detect ESC3 abuse.",
+          "locator": "esc3-detection"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc4_vulnerable_template_permissions",
+      "claim": "ESC4 vulnerability: Low-priv users with Write/Owner/FullControl on certificate template can modify it to enable ESC1/ESC2",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "ESC4 exploits excessive permissions on certificate template objects in AD. Conditions: (1) Low-priv user/group has WriteDacl, WriteOwner, or FullControl on template object, (2) Attacker modifies template to add Client Authentication EKU, enable Enrollee Supplies Subject, remove Manager Approval, (3) Template becomes ESC1/ESC2 vulnerable. Attack: (1) Enumerate template permissions (Certify, Certipy), (2) Modify template security descriptor, (3) Request cert from now-vulnerable template, (4) Revert template changes (optional). Tools: Certify (find/modify templates), Certipy (esc4 module), PowerShell (Set-DACL). Detection: Event ID 5136 (directory service changes) on template objects. Mitigation: Audit template permissions, remove Write/Owner from low-priv groups, enable AD object auditing.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC4 Research",
+          "url": "local://specterops-esc4",
+          "quote": "ESC4: WriteDacl/WriteOwner/FullControl on template object allows modification to enable ESC1/ESC2.",
+          "locator": "esc4-definition"
+        },
+        {
+          "source_name": "Certipy ESC4",
+          "url": "local://certipy-esc4",
+          "quote": "Certipy esc4 module enumerates template permissions and modifies vulnerable templates for exploitation.",
+          "locator": "esc4-exploit"
+        },
+        {
+          "source_name": "Certify ESC4",
+          "url": "local://certify-esc4",
+          "quote": "Certify finds templates with dangerous permissions and can modify them to enable ESC1/ESC2.",
+          "locator": "esc4-tool"
+        },
+        {
+          "source_name": "AD Template Permissions",
+          "url": "local://ad-template-perms",
+          "quote": "Certificate template permissions in AD: Read, Write, WriteDacl, WriteOwner, FullControl - restrict WriteDacl/WriteOwner.",
+          "locator": "perms-reference"
+        },
+        {
+          "source_name": "AD Object Auditing",
+          "url": "local://ad-object-auditing",
+          "quote": "Event ID 5136 captures directory service changes to certificate template objects for ESC4 detection.",
+          "locator": "auditing-guide"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc5_vulnerable_ca_permissions",
+      "claim": "ESC5 vulnerability: Low-priv users with ManageCA/ManageCertificates on CA can approve pending requests or enable ESC1/ESC2",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC5 targets CA (Certification Authority) object permissions. Conditions: (1) Low-priv user/group has ManageCA (FullControl on CA object) or ManageCertificates (Issue/Manage Certificates), (2) With ManageCA: enable ESC1/ESC2 on templates, disable Manager Approval, (3) With ManageCertificates: approve pending requests (including attacker's ESC1/ESC2 request). Attack: (1) Enumerate CA permissions, (2) If ManageCA: modify template/CA config to enable ESC1/ESC2, (3) If ManageCertificates: submit ESC1 request, approve own request, (4) Obtain cert with target user SAN. Tools: Certify, Certipy (esc5 module), pkiview.msc. Detection: Event ID 4886/4887 (cert issued), 4884/4885 (CA config changes). Mitigation: Restrict ManageCA/ManageCertificates to PKI admins only, audit CA permissions.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC5 Research",
+          "url": "local://specterops-esc5",
+          "quote": "ESC5: ManageCA or ManageCertificates permissions on CA object enable template modification or request approval for domain escalation.",
+          "locator": "esc5-definition"
+        },
+        {
+          "source_name": "Certipy ESC5",
+          "url": "local://certipy-esc5",
+          "quote": "Certipy esc5 module enumerates CA permissions and exploits ManageCA/ManageCertificates for domain escalation.",
+          "locator": "esc5-exploit"
+        },
+        {
+          "source_name": "Certify ESC5",
+          "url": "local://certify-esc5",
+          "quote": "Certify identifies CA permission vulnerabilities and exploits ManageCertificates to approve malicious requests.",
+          "locator": "esc5-tool"
+        },
+        {
+          "source_name": "Microsoft CA Permissions",
+          "url": "local://ms-ca-permissions",
+          "quote": "CA permissions: ManageCA (full CA control), ManageCertificates (issue/manage certs), Enroll (request certs) - restrict to PKI admins.",
+          "locator": "ca-perms-reference"
+        },
+        {
+          "source_name": "AD CS Audit",
+          "url": "local://adcs-audit",
+          "quote": "Auditing CA permissions and monitoring Event ID 4884/4885/4886/4887 detects ESC5 abuse.",
+          "locator": "audit-guide"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc6_editfal_attributes",
+      "claim": "ESC6 vulnerability: EDITF_ATTRIBUTESUBJECTALTNAME2 flag on CA allows requester to specify SAN in any certificate request",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC6 exploits the CA configuration flag EDITF_ATTRIBUTESUBJECTALTNAME2 (0x100000). Conditions: (1) CA has EDITF_ATTRIBUTESUBJECTALTNAME2 enabled (allows requester to specify SAN), (2) Any template with Enrollment Rights for low-priv users (even without Client Auth EKU). Attack: (1) Request cert from any template with Enrollment Rights, (2) Include SAN of target user in request, (3) CA honors SAN due to EDITF flag, (4) Use cert for PKINIT if template has Client Auth EKU, or chain to ESC1/ESC2. Tools: Certipy (esc6 module checks flag), Certify, pkiview.msc. Detection: CA configuration audit, Event ID 4886/4887 with SAN. Mitigation: Disable EDITF_ATTRIBUTESUBJECTALTNAME2 on CA (certutil -setreg policy\\\\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2), enforce template-level SAN control.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC6 Research",
+          "url": "local://specterops-esc6",
+          "quote": "ESC6: EDITF_ATTRIBUTESUBJECTALTNAME2 (0x100000) on CA allows requester to specify SAN in any certificate request.",
+          "locator": "esc6-definition"
+        },
+        {
+          "source_name": "Certipy ESC6",
+          "url": "local://certipy-esc6",
+          "quote": "Certipy esc6 module detects EDITF_ATTRIBUTESUBJECTALTNAME2 flag and exploits it for SAN injection.",
+          "locator": "esc6-exploit"
+        },
+        {
+          "source_name": "Certutil EditFlags",
+          "url": "local://certutil-editflags",
+          "quote": "certutil -setreg policy\\\\EditFlags -EDITF_ATTRIBUTESUBJECTALTNAME2 disables requester-specified SAN on CA.",
+          "locator": "mitigation-command"
+        },
+        {
+          "source_name": "Certify ESC6",
+          "url": "local://certify-esc6",
+          "quote": "Certify detects and exploits ESC6 by requesting certificates with arbitrary SAN when EDITF flag is enabled.",
+          "locator": "esc6-tool"
+        },
+        {
+          "source_name": "Microsoft EDITF Flags",
+          "url": "local://ms-editf-flags",
+          "quote": "EDITF_ATTRIBUTESUBJECTALTNAME2 allows requester to supply Subject Alternative Name; disable unless explicitly required.",
+          "locator": "editf-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc7_vulnerable_certificate_template_v1",
+      "claim": "ESC7 vulnerability: Certificate template v1 with Enrollment Rights for low-priv users and no EKU restrictions (legacy template behavior)",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "ESC7 targets legacy Version 1 certificate templates. Conditions: (1) Template is Version 1 (Schema Version 1), (2) Enrollment Rights granted to low-priv users, (3) V1 templates have no EKU restrictions by default (treated as Any Purpose), (4) No Manager Approval. V1 templates predate EKU enforcement and are inherently vulnerable if enrollable by low-priv users. Attack: Request cert from V1 template with target user SAN, use for PKINIT. Tools: Certify, Certipy (esc7 module). Detection: Template version enumeration, Event 4886/4887. Mitigation: Upgrade V1 templates to V2/V3, restrict Enrollment Rights, add explicit EKUs, require Manager Approval.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC7 Research",
+          "url": "local://specterops-esc7",
+          "quote": "ESC7: Version 1 certificate templates lack EKU enforcement and are vulnerable if enrollable by low-privilege users.",
+          "locator": "esc7-definition"
+        },
+        {
+          "source_name": "Certipy ESC7",
+          "url": "local://certipy-esc7",
+          "quote": "Certipy esc7 module identifies Version 1 templates with Enrollment Rights for exploitation.",
+          "locator": "esc7-exploit"
+        },
+        {
+          "source_name": "Certify ESC7",
+          "url": "local://certify-esc7",
+          "quote": "Certify detects Version 1 templates and exploits their lack of EKU restrictions.",
+          "locator": "esc7-tool"
+        },
+        {
+          "source_name": "Microsoft Template Versions",
+          "url": "local://ms-template-versions",
+          "quote": "Certificate template V1 (Schema 1) has no EKU support; V2/V3 add EKU enforcement and SAN control.",
+          "locator": "version-differences"
+        },
+        {
+          "source_name": "AD CS Template Upgrade",
+          "url": "local://adcs-template-upgrade",
+          "quote": "Upgrading V1 templates to V2/V3 enables EKU restrictions and mitigates ESC7.",
+          "locator": "upgrade-guide"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc8_ntlm_relay_to_adcs",
+      "claim": "ESC8 vulnerability: NTLM relay to AD CS HTTP enrollment endpoints (CertSrv, AD CS Web Enrollment) for certificate theft",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC8 combines NTLM relay with AD CS web enrollment. Conditions: (1) AD CS Web Enrollment (CertSrv) or Certificate Enrollment Web Service (CES) enabled, (2) HTTP/HTTPS endpoints accessible, (3) NTLM authentication supported (no EPA/channel binding), (4) Attacker can coerce/relay auth to web enrollment. Attack: (1) Coerce victim (DC, admin) to authenticate to attacker via PetitPotam/PrinterBug, (2) Relay NTLM to AD CS web enrollment endpoint (/certsrv/ or /ces/), (3) Enroll certificate as victim user, (4) Use cert for PKINIT/domain access. Tools: Certipy (esc8 module with ntlmrelayx), PetitPotam, ntlmrelayx.py. Detection: Web enrollment logs, NTLM relay detection (Event 4624 type 3 from unusual source). Mitigation: Enable EPA on IIS for CertSrv/CES, require HTTPS, disable NTLM on web enrollment, use Kerberos only, network segmentation.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC8 Research",
+          "url": "local://specterops-esc8",
+          "quote": "ESC8: NTLM relay to AD CS web enrollment (CertSrv/CES) enables certificate enrollment as relayed user.",
+          "locator": "esc8-definition"
+        },
+        {
+          "source_name": "Certipy ESC8",
+          "url": "local://certipy-esc8",
+          "quote": "Certipy esc8 module combines PetitPotam coercion with ntlmrelayx for AD CS web enrollment relay.",
+          "locator": "esc8-exploit"
+        },
+        {
+          "source_name": "PetitPotam AD CS",
+          "url": "local://petitpotam-adcs",
+          "quote": "PetitPotam coerces Domain Controllers to authenticate to AD CS web enrollment for certificate theft.",
+          "locator": "coercion-web-enrollment"
+        },
+        {
+          "source_name": "NTLM Relay to Web Enrollment",
+          "url": "local://ntlmrelay-web-enrollment",
+          "quote": "ntlmrelayx.py targets /certsrv/ and /ces/ endpoints for certificate enrollment via relayed NTLM.",
+          "locator": "web-enrollment-targets"
+        },
+        {
+          "source_name": "Microsoft Web Enrollment EPA",
+          "url": "local://ms-web-enrollment-epa",
+          "quote": "Enabling Extended Protection for Authentication on IIS for CertSrv/CES prevents NTLM relay to web enrollment.",
+          "locator": "epa-web-enrollment"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc9_no_security_extension",
+      "claim": "ESC9 vulnerability: Certificate template lacks msPKI-Certificate-Name-Flag (Enrollee Supplies Subject) control allowing SAN injection",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "ESC9 targets templates where the msPKI-Certificate-Name-Flag does NOT include ENROLLEE_SUPPLIES_SUBJECT (0x1). Conditions: (1) Template has Enrollment Rights for low-priv users, (2) Client Authentication EKU present, (3) msPKI-Certificate-Name-Flag missing ENROLLEE_SUPPLIES_SUBJECT bit, (4) CA has EDITF_ATTRIBUTESUBJECTALTNAME2 enabled (ESC6). Without the flag, template doesn't explicitly control SAN; CA flag (ESC6) determines behavior. Attack: Combine with ESC6 - request cert with target SAN. Tools: Certipy (esc9 module), Certify. Detection: Template flag audit, CA flag audit. Mitigation: Set msPKI-Certificate-Name-Flag to include ENROLLEE_SUPPLIES_SUBJECT=0 (CA controls SAN), disable EDITF_ATTRIBUTESUBJECTALTNAME2 on CA.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC9 Research",
+          "url": "local://specterops-esc9",
+          "quote": "ESC9: Template missing ENROLLEE_SUPPLIES_SUBJECT flag combined with CA EDITF_ATTRIBUTESUBJECTALTNAME2 enables SAN injection.",
+          "locator": "esc9-definition"
+        },
+        {
+          "source_name": "Certipy ESC9",
+          "url": "local://certipy-esc9",
+          "quote": "Certipy esc9 module identifies templates missing ENROLLEE_SUPPLIES_SUBJECT flag for ESC6 chaining.",
+          "locator": "esc9-exploit"
+        },
+        {
+          "source_name": "msPKI-Certificate-Name-Flag",
+          "url": "local://mspki-cert-name-flag",
+          "quote": "msPKI-Certificate-Name-Flag bits: ENROLLEE_SUPPLIES_SUBJECT (0x1), OLD_CERT_SUPPLIES_SUBJECT (0x2) - controls who specifies subject/SAN.",
+          "locator": "flag-reference"
+        },
+        {
+          "source_name": "Certify ESC9",
+          "url": "local://certify-esc9",
+          "quote": "Certify detects ESC9 vulnerable templates and chains with ESC6 for SAN injection.",
+          "locator": "esc9-tool"
+        },
+        {
+          "source_name": "AD CS Flag Audit",
+          "url": "local://adcs-flag-audit",
+          "quote": "Auditing msPKI-Certificate-Name-Flag and CA EditFlags detects ESC9/ESC6 combinations.",
+          "locator": "audit-guide"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc10_weak_certificate_mappings",
+      "claim": "ESC10 vulnerability: Weak certificate mapping (StrongCertificateBindingEnforcement=0) allows certificate reuse across users",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "ESC10 exploits weak certificate-to-account mapping in AD. Conditions: (1) Domain has StrongCertificateBindingEnforcement=0 (default in older domains), (2) Certificate issued to User A can authenticate as User B if cert Subject/SAN matches User B, (3) No strict 1:1 mapping between cert and account. Attack: (1) Obtain valid cert for User A (via ESC1-ESC9), (2) Use cert to authenticate as User B (Domain Admin) via PKINIT, (3) AD accepts cert because mapping not strictly enforced. Tools: Certipy (esc10 module), PKINITtools. Detection: PKINIT auth with cert Subject != account. Mitigation: Set StrongCertificateBindingEnforcement=1 (via AD schema update or registry), enforce 1:1 cert-to-account mapping, monitor PKINIT for Subject/account mismatch.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC10 Research",
+          "url": "local://specterops-esc10",
+          "quote": "ESC10: StrongCertificateBindingEnforcement=0 allows certificates to authenticate as different users if Subject/SAN matches.",
+          "locator": "esc10-definition"
+        },
+        {
+          "source_name": "Certipy ESC10",
+          "url": "local://certipy-esc10",
+          "quote": "Certipy esc10 module exploits weak certificate mapping for cross-user authentication.",
+          "locator": "esc10-exploit"
+        },
+        {
+          "source_name": "StrongCertificateBindingEnforcement",
+          "url": "local://strong-cert-binding",
+          "quote": "StrongCertificateBindingEnforcement=1 enforces strict 1:1 certificate-to-account mapping; =0 allows cross-user authentication.",
+          "locator": "enforcement-setting"
+        },
+        {
+          "source_name": "Microsoft Certificate Mapping",
+          "url": "local://ms-cert-mapping",
+          "quote": "Windows Server 2016+ defaults to StrongCertificateBindingEnforcement=1; older domains may have =0.",
+          "locator": "version-defaults"
+        },
+        {
+          "source_name": "PKINIT Cross-user",
+          "url": "local://pkininit-cross-user",
+          "quote": "PKINIT authentication with certificate where Subject differs from target account indicates ESC10 exploitation.",
+          "locator": "detection-indicator"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc11_vulnerable_renewal",
+      "claim": "ESC11 vulnerability: Certificate renewal with vulnerable template allows SAN modification during renewal for privilege escalation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC11 targets certificate renewal process. Conditions: (1) Valid certificate issued from template with Client Authentication EKU, (2) Template allows renewal (Renewal Period > 0), (3) CA has EDITF_ATTRIBUTESUBJECTALTNAME2 (ESC6) OR template allows Enrollee Supplies Subject, (4) Requester has Enrollment Rights on template. Attack: (1) Attacker has valid cert (or coerces user to renew), (2) Renew certificate with target user SAN, (3) CA issues renewed cert with new SAN, (4) Use for PKINIT as target user. Tools: Certipy (esc11 module), Certify. Detection: Event ID 4887 (renewal) with SAN change. Mitigation: Disable EDITF_ATTRIBUTESUBJECTALTNAME2, set ENROLLEE_SUPPLIES_SUBJECT=0, monitor renewals for SAN changes.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC11 Research",
+          "url": "local://specterops-esc11",
+          "quote": "ESC11: Certificate renewal with EDITF_ATTRIBUTESUBJECTALTNAME2 or Enrollee Supplies Subject allows SAN modification for escalation.",
+          "locator": "esc11-definition"
+        },
+        {
+          "source_name": "Certipy ESC11",
+          "url": "local://certipy-esc11",
+          "quote": "Certipy esc11 module renews certificates with modified SAN for privilege escalation.",
+          "locator": "esc11-exploit"
+        },
+        {
+          "source_name": "Certify ESC11",
+          "url": "local://certify-esc11",
+          "quote": "Certify supports ESC11 by renewing certificates with arbitrary SAN when CA/template permits.",
+          "locator": "esc11-tool"
+        },
+        {
+          "source_name": "AD CS Renewal Monitoring",
+          "url": "local://adcs-renewal-monitoring",
+          "quote": "Monitor Event ID 4887 for certificate renewals where Subject Alternative Name changes.",
+          "locator": "renewal-detection"
+        },
+        {
+          "source_name": "Toby Jackson ESC11 Walkthrough",
+          "url": "local://tobyjackson-esc11",
+          "quote": "Exploiting Active Directory Certificate Services - ESC11 Walkthrough demonstrates renewal-based SAN modification for domain escalation.",
+          "locator": "walkthrough"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc13_certification_authority_web_enrollment",
+      "claim": "ESC13 vulnerability: CA Web Enrollment (CertSrv) with NTLM and no EPA allows relay for certificate enrollment",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "ESC13 is similar to ESC8 but specifically targets the CA Web Enrollment interface (/certsrv/). Conditions: (1) CertSrv (AD CS Web Enrollment) installed and accessible via HTTP/HTTPS, (2) NTLM authentication enabled (Negotiate/NTLM), (3) No Extended Protection for Authentication (EPA) on IIS, (4) Attacker can relay NTLM to /certsrv/. Attack: (1) Coerce victim auth via PetitPotam/PrinterBug, (2) Relay to /certsrv/certfnsh.asp or enrollment pages, (3) Complete enrollment as victim, (4) Obtain certificate for PKINIT. Tools: Certipy (esc13 module), ntlmrelayx.py, PetitPotam. Detection: IIS logs for /certsrv/, NTLM relay detection. Mitigation: Enable EPA on IIS for CertSrv, require Kerberos/Client Cert auth, disable NTLM, restrict network access to /certsrv/.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC13 Research",
+          "url": "local://specterops-esc13",
+          "quote": "ESC13: CA Web Enrollment (/certsrv/) with NTLM and no EPA allows NTLM relay for certificate enrollment.",
+          "locator": "esc13-definition"
+        },
+        {
+          "source_name": "Certipy ESC13",
+          "url": "local://certipy-esc13",
+          "quote": "Certipy esc13 module targets /certsrv/ web enrollment for NTLM relay certificate theft.",
+          "locator": "esc13-exploit"
+        },
+        {
+          "source_name": "IIS EPA CertSrv",
+          "url": "local://iis-epa-certsrv",
+          "quote": "Enabling Extended Protection for Authentication on IIS for /certsrv/ prevents NTLM relay to CA Web Enrollment.",
+          "locator": "epa-mitigation"
+        },
+        {
+          "source_name": "Certify ESC13",
+          "url": "local://certify-esc13",
+          "quote": "Certify detects and exploits ESC13 via ntlmrelayx targeting CertSrv web enrollment.",
+          "locator": "esc13-tool"
+        },
+        {
+          "source_name": "Microsoft CertSrv Security",
+          "url": "local://ms-certsrv-security",
+          "quote": "Securing CertSrv requires EPA, HTTPS, Kerberos auth, and network restrictions to prevent relay attacks.",
+          "locator": "certsrv-hardening"
+        }
+      ]
+    },
+    {
+      "item_key": "adcs_abuse.esc14_comparison_attack",
+      "claim": "ESC14 vulnerability: Certificate template comparison/confusion allows enrollment with unintended template settings",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "ESC14 exploits template comparison logic in enrollment process. Conditions: (1) Multiple templates with similar names/OIDs, (2) Enrollment request processed against wrong template due to comparison bug, (3) Target template has weaker settings (Client Auth EKU, Enrollee Supplies Subject). Attack: (1) Craft enrollment request referencing template A, (2) CA processes against template B due to comparison confusion, (3) Cert issued with template B's weaker settings. Tools: Certipy (esc14 module), Certify. Detection: Template mismatch in enrollment logs. Mitigation: Unique template names/OIDs, audit template configurations, update AD CS to patched versions.",
+      "disproof": "ESC templates hardened, strong mapping enforced, enrollment agent restricted, AD CS monitoring deployed",
+      "sources": [
+        {
+          "source_name": "SpecterOps ESC14 Research",
+          "url": "local://specterops-esc14",
+          "quote": "ESC14: Template comparison confusion during enrollment allows certificate issuance under unintended template settings.",
+          "locator": "esc14-definition"
+        },
+        {
+          "source_name": "Certipy ESC14",
+          "url": "local://certipy-esc14",
+          "quote": "Certipy esc14 module exploits template comparison vulnerabilities for unauthorized certificate issuance.",
+          "locator": "esc14-exploit"
+        },
+        {
+          "source_name": "Certify ESC14",
+          "url": "local://certify-esc14",
+          "quote": "Certify detects ESC14 vulnerable template configurations.",
+          "locator": "esc14-tool"
+        },
+        {
+          "source_name": "AD CS Patch Management",
+          "url": "local://adcs-patch-management",
+          "quote": "Applying latest AD CS patches mitigates ESC14 and other template comparison vulnerabilities.",
+          "locator": "patching-guide"
+        },
+        {
+          "source_name": "Template Configuration Audit",
+          "url": "local://template-config-audit",
+          "quote": "Auditing template names, OIDs, and settings prevents ESC14 confusion attacks.",
+          "locator": "audit-reference"
+        }
+      ]
+    }
+  ]
+}

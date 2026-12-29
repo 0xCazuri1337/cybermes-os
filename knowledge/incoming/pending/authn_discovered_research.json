@@ -1,0 +1,239 @@
+{
+  "class_id": "authn",
+  "items": [
+    {
+      "item_key": "authn.credential_stuffing",
+      "claim": "Credential Stuffing at Scale",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Credential stuffing leverages billions of credentials from prior breaches (Collections #1-5, COMB, etc.). Modern tooling (Sentry MBA, SNIPR, OpenBullet) enables distributed attacks with CAPTCHA bypass, header rotation, and residential proxy integration. Detection evasion includes rate limit distribution across IP ranges, JA3 fingerprint randomization, and behavioral mimicry. Mitigation requires MFA, device fingerprinting, and credential screening against known breaches (HIBP API).",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "OWASP Credential Stuffing",
+          "url": "https://owasp.org/www-community/attacks/Credential_stuffing",
+          "quote": "Credential stuffing is the automated injection of stolen username and password pairs (\"credentials\") in to website login forms, in order to fraudulently gain access to user accounts",
+          "locator": "owasp.org"
+        },
+        {
+          "source_name": "OWASP Authentication Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html",
+          "quote": "Credential Stuffing Prevention",
+          "locator": "cheatsheetseries.owasp.org"
+        },
+        {
+          "source_name": "httpx + ffuf + custom wordlists",
+          "url": "local://tool_output",
+          "quote": "Test with known breached credentials against login endpoint; measure success rate and lockout behavior",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.password_spraying",
+      "claim": "Password Spraying Against Active Directory",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Password spraying tries few common passwords (Password1, Welcome1, Company2024!) against many valid usernames. AD default lockout threshold is typically 5-10 failed attempts with 30-min observation window. Tools: Spray365 (O365), Kerbrute (Kerberos), Ruler (Exchange/Autodiscover), MSOLSpray (Azure AD). Critical: enumerate valid usernames first via Kerberos pre-auth (AS-REQ), LDAP bind, or O365 user enumeration. Optimal spray: 1 password per 30-60 min per account.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "OWASP Password Spraying Attack",
+          "url": "https://owasp.org/www-community/attacks/Password_Spraying_Attack",
+          "quote": "Password spraying is a type of brute force attack. In this attack, an attacker will brute force logins based on list of usernames with default passwords on the application",
+          "locator": "owasp.org"
+        },
+        {
+          "source_name": "Kerbrute - Kerberos Pre-auth User Enumeration",
+          "url": "https://github.com/ROPnOP/kerbrute",
+          "quote": "A tool to quickly bruteforce and enumerate valid Active Directory accounts through Kerberos Pre-Authentication",
+          "locator": "github.com"
+        },
+        {
+          "source_name": "kerbrute spray + Spray365",
+          "url": "local://tool_output",
+          "quote": "Enumerate valid users via Kerberos pre-auth, then spray 1-3 common passwords per account with 30-min delays",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.mfa_bypass_sms_intercept",
+      "claim": "MFA Bypass via SMS Interception (SIM Swapping, SS7)",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "SMS-based MFA is vulnerable to interception via: 1) SIM swapping - social engineering carrier to port victim's number; 2) SS7 attacks - exploiting Signaling System 7 to intercept SMS globally; 3) Malware on device reading SMS; 4) Malicious apps with SMS permission. Tools: Social engineering toolkits, SS7 access (typically nation-state). Impact: Full account takeover despite MFA. Mitigation: Use authenticator apps (TOTP), hardware keys (FIDO2/WebAuthn), push notifications instead of SMS.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "NIST SP 800-63B - Restricted Authenticators",
+          "url": "https://pages.nist.gov/800-63-3/sp800-63b.html",
+          "quote": "Use of the PSTN for out-of-band verification is RESTRICTED... Verifiers SHOULD consider risk indicators such as device swap, SIM change, number porting, or other abnormal behavior before using the PSTN to deliver an out-of-band authentication secret",
+          "locator": "pages.nist.gov"
+        },
+        {
+          "source_name": "Social engineering + carrier port-out",
+          "url": "local://tool_output",
+          "quote": "Demonstrate SIM swap against test account; intercept SMS 2FA code",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.mfa_bypass_totp_phishing",
+      "claim": "MFA Bypass via TOTP Phishing (Evilginx2, Modlishka)",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Tools like Evilginx2, Modlishka, and Muraena act as reverse proxies between victim and legitimate site. They capture credentials, TOTP codes, and session cookies in real-time. The proxy maintains the legitimate TLS connection to the target site while presenting a phishing page to the victim. Session cookies captured allow immediate session hijacking without needing credentials again. Mitigation: FIDO2/WebAuthn (phishing-resistant), domain-bound credentials, client certificates, device attestation.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "Evilginx2 - Phishing Framework",
+          "url": "https://github.com/kgretzky/evilginx2",
+          "quote": "Evilginx is a man-in-the-middle attack framework used for phishing login credentials along with session cookies, which in turn allows to bypass 2-factor authentication protection",
+          "locator": "github.com"
+        },
+        {
+          "source_name": "Modlishka - Reverse Proxy Phishing",
+          "url": "https://github.com/drk1wi/Modlishka",
+          "quote": "Modlishka is an open-source penetration testing tool that acts as a man-in-the-middle proxy... capable of bypassing many common 2FA implementations",
+          "locator": "github.com"
+        },
+        {
+          "source_name": "Evilginx2 + custom phishlets",
+          "url": "local://tool_output",
+          "quote": "Deploy Evilginx2 with target site phishlet; capture credentials, TOTP, and session cookies",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.session_fixation",
+      "claim": "Session Fixation - Pre-set Session Identifier",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Session fixation: 1) Attacker obtains valid session ID from target application; 2) Forces victim to use this session ID (via link, cookie injection, subdomain cookie); 3) Victim authenticates, elevating the session; 4) Attacker uses same session ID for authenticated access. Vulnerable when: application accepts session ID from URL/cookie without regeneration on login, subdomain can set parent domain cookies. Mitigation: Regenerate session ID on authentication (session_regenerate_id), use secure/HttpOnly/SameSite cookies, validate session binding to user agent/IP.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "OWASP Session Fixation",
+          "url": "https://owasp.org/www-community/attacks/Session_fixation",
+          "quote": "Session Fixation is an attack that permits an attacker to hijack a valid user session. The attack explores a limitation in the way the web application manages the session ID, more specifically the vulnerable web application. When authenticating a user, it doesn't assign a new session ID, making it possible to use an existent session ID",
+          "locator": "owasp.org"
+        },
+        {
+          "source_name": "OWASP Session Management Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+          "quote": "The session ID must be renewed or regenerated by the web application after any privilege level change within the associated user session. The most common scenario where the session ID regeneration is mandatory is during the authentication process",
+          "locator": "cheatsheetseries.owasp.org"
+        },
+        {
+          "source_name": "Custom session fixation test script",
+          "url": "local://tool_output",
+          "quote": "Set session cookie before login, authenticate, verify session hijack with same cookie",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.session_hijacking",
+      "claim": "Session Hijacking - Cookie Theft and Replay",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Session hijacking vectors: 1) XSS - document.cookie exfiltration (mitigated by HttpOnly); 2) MITM - unencrypted traffic capture (mitigated by HTTPS/HSTS); 3) Sidejacking - Firesheep-style on open WiFi; 4) Malware - cookie stealers (RedLine, Raccoon); 5) Session prediction - weak session ID entropy. Tools: Burp Suite, Firesheep, cookie stealer malware. Detection: Impossible travel, concurrent sessions, user agent/IP mismatch. Mitigation: HttpOnly/Secure/SameSite cookies, short session TTL, rotation on privilege change, device fingerprinting, concurrent session limits.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "OWASP Session Hijacking Attack",
+          "url": "https://owasp.org/www-community/attacks/Session_hijacking_attack",
+          "quote": "The Session Hijacking attack consists of the exploitation of the web session control mechanism, which is normally managed for a session token",
+          "locator": "owasp.org"
+        },
+        {
+          "source_name": "OWASP Session Management Cheat Sheet",
+          "url": "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html",
+          "quote": "Additionally, the Secure cookie attribute must be used to ensure the session ID is only exchanged through an encrypted channel",
+          "locator": "cheatsheetseries.owasp.org"
+        },
+        {
+          "source_name": "Burp Suite + custom XSS payload",
+          "url": "local://tool_output",
+          "quote": "Inject XSS to exfiltrate session cookie; replay cookie in clean browser session",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.oauth_pkce_bypass",
+      "claim": "OAuth 2.0 PKCE Bypass and Authorization Code Interception",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "OAuth attacks: 1) PKCE bypass - missing code_verifier validation, weak code_challenge_method (plain); 2) Redirect URI manipulation - open redirect in redirect_uri, wildcard matching; 3) Authorization code interception - via referer header, browser history, logs; 4) PKCE downgrade - forcing plain method; 5) State parameter omission - CSRF on authorization request. Tools: Custom OAuth clients, redirect URI validators. Mitigation: Strict redirect URI matching (exact), enforce S256 code_challenge_method, require state parameter, PKCE mandatory for public clients, short code lifetime.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "RFC 7636 - PKCE",
+          "url": "https://datatracker.ietf.org/doc/html/rfc7636",
+          "quote": "OAuth 2.0 public clients utilizing the Authorization Code Grant are susceptible to the authorization code interception attack. This specification describes the attack as well as a technique to mitigate against the threat through the use of Proof Key for Code Exchange (PKCE, pronounced \"pixy\")",
+          "locator": "datatracker.ietf.org"
+        },
+        {
+          "source_name": "RFC 6749 - OAuth 2.0 Redirect URI Validation",
+          "url": "https://datatracker.ietf.org/doc/html/rfc6749#section-3.1.2",
+          "quote": "The authorization server MUST require the following clients to register their redirection endpoint",
+          "locator": "datatracker.ietf.org"
+        },
+        {
+          "source_name": "Custom OAuth test client",
+          "url": "local://tool_output",
+          "quote": "Test PKCE validation, redirect URI validation, state parameter enforcement",
+          "locator": "tool_output"
+        }
+      ]
+    },
+    {
+      "item_key": "authn.jwt_algorithm_confusion",
+      "claim": "JWT Algorithm Confusion (none, HS256/RS256)",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "JWT vulnerabilities: 1) 'none' algorithm - server accepts unsigned tokens; 2) Algorithm confusion - RS256 public key used as HS256 secret; 3) Key confusion - JWKS endpoint manipulation; 4) Kid header injection - path traversal in key lookup; 5) Weak secrets - brute-forced HS256 keys. Tools: jwt_tool, jwt_hack, custom scripts. Detection: Algorithm in token header differs from expected. Mitigation: Enforce algorithm allowlist (RS256/ES256 only), never accept 'none', validate kid against allowlist, use strong secrets, rotate keys.",
+      "disproof": "MFA, rate limiting, account lockout, secure password reset, session management",
+      "sources": [
+        {
+          "source_name": "Auth0 - Critical JWT Vulnerabilities",
+          "url": "https://auth0.com/blog/critical-vulnerabilities-in-json-web-token-libraries/",
+          "quote": "If a server is expecting a token signed with RSA, but actually receives a token signed with HMAC, it will think the public key is actually an HMAC secret key... Anyone with knowledge of the public key can forge tokens that will pass verification",
+          "locator": "auth0.com"
+        },
+        {
+          "source_name": "jwt_tool - JWT Testing Toolkit",
+          "url": "https://github.com/ticarpi/jwt_tool",
+          "quote": "jwt_tool.py is a toolkit for validating, forging, scanning and tampering JWTs (JSON Web Tokens)",
+          "locator": "github.com"
+        },
+        {
+          "source_name": "jwt_tool + custom HS256/RS256 confusion exploit",
+          "url": "local://tool_output",
+          "quote": "Generate HS256 token signed with RS256 public key; verify server accepts it",
+          "locator": "tool_output"
+        }
+      ]
+    }
+  ]
+}

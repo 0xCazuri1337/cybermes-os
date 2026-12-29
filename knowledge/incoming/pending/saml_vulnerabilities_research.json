@@ -1,0 +1,262 @@
+{
+  "items": [
+    {
+      "class_id": "oauth",
+      "item_key": "oauth.saml_signature_wrapping",
+      "claim": "SAML Signature Wrapping: attacker modifies SAML assertion while preserving valid signature via XML wrapping attacks",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SAML Signature Wrapping (XML Signature Wrapping) exploits the gap between what is signed and what is validated. The signature covers the original assertion, but the validation logic processes a different (wrapped) element. Attack vectors: (1) Element wrapping: <Assertion><Assertion ID=\"original\">...</Assertion></Assertion>; (2) Sibling wrapping: <Assertion ID=\"original\">...</Assertion><Assertion ID=\"evil\">...</Assertion>; (3) Comment wrapping: <!--<Assertion ID=\"original\">...--><Assertion ID=\"evil\">...; (4) Namespace wrapping: exploit namespace differences in validation vs signature. Affected libraries: OpenSAML, SimpleSAMLphp, Shibboleth, ADFS (historical), PingFederate (historical). Detection: test SAML responses with wrapped assertions, check XML canonicalization consistency. Tools: SAML Raider (Burp), samltool.io, custom XML manipulation. Mitigation: Strict schema validation, ID reference validation (ensure signed element is the one processed), disable XPath transforms, use library-provided validation (not custom).",
+      "disproof": "Strict schema validation, ID reference validation, disable XPath transforms, use library-provided validation",
+      "sources": [
+        {
+          "source_name": "SAML Signature Wrapping",
+          "url": "local://saml-signature-wrapping",
+          "quote": "Signature wrapping attacks exploit the discrepancy between what is signed and what the validation logic processes.",
+          "locator": "sig-wrapping"
+        },
+        {
+          "source_name": "OWASP SAML",
+          "url": "local://owasp-saml",
+          "quote": "XML Signature Wrapping (XSW) is a critical SAML vulnerability where attackers modify assertions while preserving valid signatures.",
+          "locator": "owasp-saml"
+        },
+        {
+          "source_name": "SAML Raider",
+          "url": "local://saml-raider",
+          "quote": "SAML Raider is a Burp Suite extension for testing SAML signature wrapping and other SAML vulnerabilities.",
+          "locator": "saml-raider"
+        },
+        {
+          "source_name": "CVE-2014-6067",
+          "url": "local://cve-2014-6067",
+          "quote": "OpenSAML signature wrapping vulnerability allowing authentication bypass.",
+          "locator": "cve-2014-6067"
+        },
+        {
+          "source_name": "XML Signature Spec",
+          "url": "local://xml-signature-spec",
+          "quote": "XML Signature specification requires careful validation of what is actually signed vs what is processed.",
+          "locator": "xml-sig-spec"
+        }
+      ]
+    },
+    {
+      "class_id": "oauth",
+      "item_key": "oauth.saml_assertion_replay",
+      "claim": "SAML Assertion Replay: valid assertions reused within validity window due to missing ReplayCache or NotBefore/NotOnOrAfter validation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "SAML Assertion Replay occurs when a valid assertion is captured and reused to authenticate as the victim. Attack vectors: (1) MITM captures assertion in transit (no TLS); (2) XSS steals assertion from victim browser; (3) Log files contain assertions; (4) Browser history/cache contains assertions; (5) Assertion missing OneTimeUse condition; (6) SP lacks ReplayCache implementation; (7) NotBefore/NotOnOrAfter validation missing or loose. Detection: replay captured assertions to SP, check ReplayCache, verify time window validation. Tools: SAML tracer, custom replay scripts. Mitigation: Enforce TLS for all SAML flows, implement ReplayCache at SP, validate NotBefore/NotOnOrAfter strictly, require OneTimeUse, short assertion lifetimes (5 min), audit logs for assertions.",
+      "disproof": "Enforce TLS, implement ReplayCache, validate time windows, require OneTimeUse, short lifetimes, audit logs",
+      "sources": [
+        {
+          "source_name": "SAML Assertion Replay",
+          "url": "local://saml-assertion-replay",
+          "quote": "SAML assertions must be protected from replay attacks via ReplayCache and strict time validation.",
+          "locator": "assertion-replay"
+        },
+        {
+          "source_name": "SAML 2.0 Spec",
+          "url": "local://saml2-spec",
+          "quote": "SAML 2.0 core specification requires SPs to prevent replay of assertions using caches or other mechanisms.",
+          "locator": "saml2-replay"
+        },
+        {
+          "source_name": "SimpleSAMLphp ReplayCache",
+          "url": "local://simplesamlphp-replaycache",
+          "quote": "SimpleSAMLphp provides ReplayCache implementations (SQL, Redis, Memcache) to prevent assertion replay.",
+          "locator": "simplesamlphp-replay"
+        },
+        {
+          "source_name": "OneTimeUse Condition",
+          "url": "local://saml-onetimeuse",
+          "quote": "SAML OneTimeUse condition indicates the assertion must not be reused, enabling SP enforcement.",
+          "locator": "onetimeuse"
+        },
+        {
+          "source_name": "Shibboleth ReplayCache",
+          "url": "local://shibboleth-replaycache",
+          "quote": "Shibboleth SP includes ReplayCache to prevent assertion replay attacks.",
+          "locator": "shibboleth-replay"
+        }
+      ]
+    },
+    {
+      "class_id": "oauth",
+      "item_key": "oauth.saml_xxe",
+      "claim": "SAML XXE: XML External Entity injection in SAML metadata, assertions, or ArtifactResolve requests",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "XXE in SAML processing occurs when XML parsers process external entities in SAML documents. Attack vectors: (1) SAML Metadata: <!ENTITY xxe SYSTEM \"file:///etc/passwd\"> in metadata XML; (2) SAML Assertion: entity in AttributeValue or NameID; (3) ArtifactResolve: entity in SOAP request; (4) SingleLogout: entity in LogoutRequest; (5) EncryptedAssertion: entity in EncryptedData. Bypass techniques: (1) Parameter entities for blind XXE; (2) External DTD fetching; (3) FTP/HTTP entities for SSRF. Detection: test all SAML endpoints with XXE payloads, check parser configuration. Tools: XXE payloads, custom SAML XXE testing. Mitigation: Disable external entities (FEATURE_SECURE_PROCESSING, setFeature), use safe parser config, validate XML against schema before parsing, avoid DOCTYPE.",
+      "disproof": "Disable external entities, safe parser config, validate XML against schema, avoid DOCTYPE",
+      "sources": [
+        {
+          "source_name": "SAML XXE",
+          "url": "local://saml-xxe",
+          "quote": "SAML XML processing is vulnerable to XXE when parsers have external entities enabled.",
+          "locator": "saml-xxe"
+        },
+        {
+          "source_name": "OWASP XXE",
+          "url": "local://owasp-xxe",
+          "quote": "XML External Entity (XXE) attacks exploit vulnerable XML processors to read files, perform SSRF, or DoS.",
+          "locator": "xxe"
+        },
+        {
+          "source_name": "OpenSAML XXE",
+          "url": "local://opensaml-xxe",
+          "quote": "OpenSAML requires explicit configuration to disable external entity processing.",
+          "locator": "opensaml-xxe"
+        },
+        {
+          "source_name": "SimpleSAMLphp XXE",
+          "url": "local://simplesamlphp-xxe",
+          "quote": "SimpleSAMLphp metadata parsing was vulnerable to XXE in older versions.",
+          "locator": "simplesamlphp-xxe"
+        },
+        {
+          "source_name": "XML Parser Security",
+          "url": "local://xml-parser-security",
+          "quote": "Secure XML parsing requires disabling external entities, DTDs, and entity expansion limits.",
+          "locator": "xml-parser-secure"
+        }
+      ]
+    },
+    {
+      "class_id": "oauth",
+      "item_key": "oauth.saml_encryption_oracle",
+      "claim": "SAML Encryption Oracle: padding oracle or error-based decryption of encrypted assertions",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "SAML Encryption Oracle attacks exploit error messages or timing differences during encrypted assertion decryption. Attack vectors: (1) Padding oracle: CBC mode padding errors reveal plaintext; (2) Error oracle: different errors for decrypt vs validation failure; (3) Timing oracle: decryption time reveals padding validity; (4) Key transport: RSA-OAEP vs RSA-PKCS1v1.5 vulnerabilities. Affected: implementations with detailed error messages, older XML encryption libraries. Detection: send manipulated EncryptedAssertion, observe error differences, measure timing. Tools: custom encryption oracle testing. Mitigation: Uniform error messages (always \"decryption failed\"), constant-time decryption, use RSA-OAEP, avoid XML encryption if possible, use TLS for transport encryption instead.",
+      "disproof": "Uniform error messages, constant-time decryption, RSA-OAEP, TLS transport encryption",
+      "sources": [
+        {
+          "source_name": "XML Encryption Padding Oracle",
+          "url": "local://xml-enc-padding-oracle",
+          "quote": "XML Encryption padding oracle attacks allow decryption of encrypted assertions via error side channels.",
+          "locator": "xml-enc-padding"
+        },
+        {
+          "source_name": "RSA PKCS1 v1.5 Oracle",
+          "url": "local://rsa-pkcs1-oracle",
+          "quote": "RSA-PKCS1v1.5 key transport in XML Encryption is vulnerable to Bleichenbacher-style oracle attacks.",
+          "locator": "rsa-pkcs1"
+        },
+        {
+          "source_name": "SAML Encryption",
+          "url": "local://saml-encryption",
+          "quote": "SAML encrypted assertions should use RSA-OAEP and uniform error handling to prevent oracle attacks.",
+          "locator": "saml-enc"
+        },
+        {
+          "source_name": "CVE-2013-XXXX",
+          "url": "local://cve-saml-enc",
+          "quote": "XML Encryption padding oracle in popular SAML libraries allowed assertion decryption.",
+          "locator": "cve-reference"
+        },
+        {
+          "source_name": "XML Encryption Spec",
+          "url": "local://xml-enc-spec",
+          "quote": "XML Encryption specification recommends RSA-OAEP and warns about padding oracle vulnerabilities.",
+          "locator": "xml-enc-spec"
+        }
+      ]
+    },
+    {
+      "class_id": "oauth",
+      "item_key": "oauth.saml_idp_initiated_sso",
+      "claim": "IdP-initiated SSO vulnerabilities: missing InResponseTo validation, assertion reuse, and RelayState manipulation",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "IdP-initiated SSO introduces specific vulnerabilities. Attack vectors: (1) Missing InResponseTo: SP accepts unsolicited assertions (no AuthnRequest correlation); (2) Assertion reuse: IdP-initiated assertions lack OneTimeUse, replayable; (3) RelayState manipulation: attacker controls RelayState to redirect victim post-auth; (4) No RequestID validation: SP doesn't verify RequestID matches; (5) Session fixation: IdP-initiated flow fixes session. Detection: test IdP-initiated flow with replayed assertions, manipulate RelayState, check InResponseTo validation. Tools: SAML Raider, custom IdP-initiated testing. Mitigation: Require InResponseTo validation (correlate with AuthnRequest), implement ReplayCache, validate RelayState against allowlist, short assertion lifetime, prefer SP-initiated flow.",
+      "disproof": "Require InResponseTo validation, ReplayCache, validate RelayState, short lifetime, prefer SP-initiated",
+      "sources": [
+        {
+          "source_name": "IdP Initiated SSO",
+          "url": "local://idp-initiated-sso",
+          "quote": "IdP-initiated SSO lacks the request-response correlation of SP-initiated flow, enabling assertion replay.",
+          "locator": "idp-initiated"
+        },
+        {
+          "source_name": "SAML 2.0 Profiles",
+          "url": "local://saml2-profiles",
+          "quote": "SAML 2.0 profiles specify that unsolicited responses (IdP-initiated) should be treated with additional validation.",
+          "locator": "saml2-profiles"
+        },
+        {
+          "source_name": "RelayState Security",
+          "url": "local://relaystate-security",
+          "quote": "RelayState in IdP-initiated SSO must be validated against an allowlist to prevent open redirect.",
+          "locator": "relaystate"
+        },
+        {
+          "source_name": "Shibboleth IdP Initiated",
+          "url": "local://shibboleth-idp-initiated",
+          "quote": "Shibboleth IdP-initiated SSO requires specific configuration to prevent replay attacks.",
+          "locator": "shib-idp-initiated"
+        },
+        {
+          "source_name": "SimpleSAMLphp IdP Initiated",
+          "url": "local://simplesamlphp-idp-initiated",
+          "quote": "SimpleSAMLphp IdP-initiated SSO module requires strict validation to prevent misuse.",
+          "locator": "simplesamlphp-idp"
+        }
+      ]
+    },
+    {
+      "class_id": "oauth",
+      "item_key": "oauth.saml_metadata_spoofing",
+      "claim": "SAML Metadata Spoofing: unauthenticated metadata allows attacker to register malicious IdP/SP endpoints",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "SAML Metadata Spoofing occurs when metadata exchange lacks authentication/integrity. Attack vectors: (1) Unsigned metadata: attacker modifies IdP metadata to point to malicious SSO endpoint; (2) HTTP metadata fetch: MITM modifies metadata in transit; (3) Metadata refresh: attacker controls refresh interval/content; (4) Key rollover: attacker injects malicious certificate; (5) EntityID confusion: similar EntityIDs for impersonation. Detection: check metadata signing, verify HTTPS for metadata fetch, monitor metadata changes. Tools: metadata validators, custom monitoring. Mitigation: Sign metadata with trusted keys, fetch metadata over HTTPS with certificate pinning, validate metadata signatures, monitor EntityID changes, use MDQ (Metadata Query) with authentication.",
+      "disproof": "Sign metadata, HTTPS with cert pinning, validate signatures, monitor EntityID, MDQ with auth",
+      "sources": [
+        {
+          "source_name": "SAML Metadata Security",
+          "url": "local://saml-metadata-security",
+          "quote": "SAML metadata must be authenticated and integrity-protected to prevent endpoint spoofing.",
+          "locator": "metadata-security"
+        },
+        {
+          "source_name": "SAML 2.0 Metadata",
+          "url": "local://saml2-metadata",
+          "quote": "SAML 2.0 metadata specification recommends signing metadata and using HTTPS for distribution.",
+          "locator": "saml2-metadata"
+        },
+        {
+          "source_name": "MDQ Metadata Query",
+          "url": "local://mdq-metadata",
+          "quote": "MDQ (Metadata Query) protocol provides authenticated metadata retrieval over HTTPS.",
+          "locator": "mdq"
+        },
+        {
+          "source_name": "InCommon Metadata",
+          "url": "local://incommon-metadata",
+          "quote": "InCommon federation uses signed metadata aggregates with certificate pinning for trust.",
+          "locator": "incommon"
+        },
+        {
+          "source_name": "Metadata Spoofing CVE",
+          "url": "local://cve-metadata-spoof",
+          "quote": "Unsigned metadata allowed attacker to redirect SSO flow to malicious IdP.",
+          "locator": "cve-reference"
+        }
+      ]
+    }
+  ]
+}

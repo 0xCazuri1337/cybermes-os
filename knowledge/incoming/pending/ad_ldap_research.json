@@ -1,0 +1,551 @@
+{
+  "class_id": "ad_ldap",
+  "items": [
+    {
+      "item_key": "ad_ldap.anonymous_bind_enumeration_detailed",
+      "claim": "Anonymous LDAP bind enables unauthenticated enumeration of Active Directory objects and attributes",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Active Directory allows anonymous LDAP binds by default (unless explicitly disabled). Attack chain: (1) Connect to LDAP port 389/636 without credentials, (2) Query RootDSE for naming contexts (defaultNamingContext, configurationNamingContext, schemaNamingContext), (3) Enumerate all domain objects: users, groups, computers, OUs, trusts, GPOs, (4) Extract sensitive attributes: userPassword, unixUserPassword, supplementalCredentials, msDS-KeyCredentialLink, msDS-SupportedEncryptionTypes, (5) Identify high-value targets: Domain Admins, Enterprise Admins, Schema Admins, service accounts with SPNs, adminSDHolder, krbtgt. Tools: ldapsearch (OpenLDAP), ldapdomaindump, Windapsearch, BloodHound (SharpHound -c All -d domain --ldap), adfind.exe, PowerView (Get-Domain*), LdapEnum.py. Detection: Event ID 4624 type 3 (anonymous logon), Event ID 4768/4769 with anonymous, high volume LDAP queries from single source, unusual LDAP bind DN (empty). Mitigation: Disable anonymous bind (Set-ADDomain -LDAPSRequired $true, dsHeuristics bit 7), require LDAP signing, enable LDAPS only, restrict LDAP access to admin networks, monitor LDAP traffic.",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "Microsoft Anonymous LDAP",
+          "url": "local://ms-anonymous-ldap",
+          "quote": "By default, Active Directory allows anonymous users to perform certain operations such as reading the RootDSE and enumerating some domain objects.",
+          "locator": "anonymous-operations"
+        },
+        {
+          "source_name": "ldapdomaindump",
+          "url": "local://ldapdomaindump-github",
+          "quote": "ldapdomaindump is a tool to dump Active Directory domain information via LDAP, supporting anonymous binds.",
+          "locator": "anonymous-bind-support"
+        },
+        {
+          "source_name": "Windapsearch",
+          "url": "local://windapsearch-github",
+          "quote": "Windapsearch enumerates Active Directory users, groups, computers, and trusts via LDAP with anonymous bind support.",
+          "locator": "anonymous-enumeration"
+        },
+        {
+          "source_name": "BloodHound SharpHound",
+          "url": "local://sharphound-github",
+          "quote": "SharpHound collects Active Directory data via LDAP including anonymous bind enumeration for graph analysis.",
+          "locator": "ldap-collection"
+        },
+        {
+          "source_name": "Microsoft LDAP Signing",
+          "url": "local://ms-ldap-signing",
+          "quote": "Enforcing LDAP signing prevents anonymous binds and NTLM relay attacks against LDAP.",
+          "locator": "signing-enforcement"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.ldap_signed_bind_requirements_detailed",
+      "claim": "LDAP signing requirements and enforcement prevents NTLM relay and anonymous enumeration",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "LDAP signing (integrity verification) prevents tampering and relay attacks. Configuration: (1) Domain Controller: LdapServerIntegrity = 1 (Require signing) or 2 (Require signing for LDAPS), (2) Client: LdapClientIntegrity = 1 (Require signing), (3) Group Policy: Network security: LDAP client signing requirements = Require signing. Attack impact when disabled: NTLM relay to LDAP (PetitPotam, ntlmrelayx.py -t ldap://DC), anonymous enumeration, LDAP injection. Testing: ldapsearch -H ldap://DC -x -b '' -s base (should fail if signing required), ntlmrelayx.py -t ldap://DC -smb2support. Tools: ntlmrelayx.py (Impacket), PetitPotam.py, LdapRelayScan. Detection: Event ID 2889 (LDAP signing failure), Event ID 2888 (unsigned LDAP bind), NTLM relay attempts (Event ID 4624 type 3 from unusual source). Mitigation: Set LdapServerIntegrity=2 (Require signing for all), LdapClientIntegrity=1, deploy via GPO, test with LdapRelayScan before enforcement, enable LDAPS (636) with valid certs, channel binding token (CBT) for LDAPS.",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "Microsoft LDAP Signing",
+          "url": "local://ms-ldap-signing-detail",
+          "quote": "LDAP server signing requirements can be configured to Require signing, which prevents unsigned LDAP binds and mitigates NTLM relay.",
+          "locator": "signing-requirements"
+        },
+        {
+          "source_name": "ntlmrelayx LDAP",
+          "url": "local://ntlmrelayx-ldap",
+          "quote": "ntlmrelayx.py supports LDAP relay attacks via -t ldap://DC, exploiting unsigned LDAP binds for domain enumeration and modification.",
+          "locator": "ldap-relay-attack"
+        },
+        {
+          "source_name": "PetitPotam",
+          "url": "local://petitpotam-github",
+          "quote": "PetitPotam coerces Windows hosts to authenticate via MS-EFSRPC, enabling NTLM relay to LDAP for domain compromise.",
+          "locator": "efsrpc-coercion"
+        },
+        {
+          "source_name": "LdapRelayScan",
+          "url": "local://ldaprelayscan-github",
+          "quote": "LdapRelayScan tests Active Directory environments for LDAP relay vulnerabilities by checking signing and channel binding enforcement.",
+          "locator": "vulnerability-scanning"
+        },
+        {
+          "source_name": "Microsoft Channel Binding",
+          "url": "local://ms-cbt-ldap",
+          "quote": "Channel Binding Tokens (CBT) bind the TLS channel to LDAP authentication, preventing credential forwarding and relay over LDAPS.",
+          "locator": "cbt-ldap"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.adcs_enumeration_via_ldap_detailed",
+      "claim": "AD CS (Certificate Services) enumeration via LDAP reveals certificate templates, CAs, and ESC vulnerabilities",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Active Directory Certificate Services (AD CS) configuration is stored in LDAP under CN=Configuration,CN=Public Key Services. Attack chain: (1) Anonymous or authenticated LDAP bind, (2) Query CN=Certificate Templates,CN=Public Key Services,CN=Services,CN=Configuration for vulnerable templates (ESC1-ESC15), (3) Identify templates with: Enrollment rights for low-priv users, Client Authentication EKU, No manager approval, Authorized signatures=0, (4) Query CN=Enrollment Services for CA names, (5) Query CN=CDP, CN=AIA for CRL/OCSP endpoints, (6) Check msPKI-Certificate-Name-Flag for SAN enablement (ESC1), msPKI-Enrollment-Flag for CT_FLAG_ENROLLEE_SUPPLIES_SUBJECT (ESC2/3). Key ESC templates: ESC1 (User + Client Auth + SAN), ESC2 (User + Any Purpose), ESC3 (User + Certificate Request Agent), ESC4 (Vulnerable template permissions), ESC6/7 (EDITF_ATTRIBUTESUBJECTALTNAME2). Tools: Certipy (certipy find -u user -p pass -dc-ip DC), Certify (Certify.exe find /vulnerable), PKINITtools (gettgtpkinit.py), BloodHound (AD CS edges). Detection: High volume LDAP queries to Configuration/ Public Key Services, Event ID 4886 (Certificate template access), Certipy/Certify user agents. Mitigation: Restrict template enrollment rights, require manager approval, remove Client Authentication EKU from sensitive templates, disable EDITF_ATTRIBUTESUBJECTALTNAME2, monitor template changes (Event ID 5136).",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "Certipy Find",
+          "url": "local://certipy-github",
+          "quote": "Certipy find enumerates AD CS certificate templates via LDAP to identify ESC1-ESC15 vulnerabilities including SAN abuse and enrollment rights.",
+          "locator": "template-enumeration"
+        },
+        {
+          "source_name": "Certify Find",
+          "url": "local://certify-github",
+          "quote": "Certify.exe find /vulnerable queries LDAP for certificate templates with dangerous configurations enabling domain escalation.",
+          "locator": "vulnerable-templates"
+        },
+        {
+          "source_name": "SpecterOps ESC1-15",
+          "url": "local://specterops-esc",
+          "quote": "ESC1 through ESC15 are certificate template misconfigurations in AD CS that enable privilege escalation via Kerberos authentication.",
+          "locator": "esc-classification"
+        },
+        {
+          "source_name": "PKINITtools",
+          "url": "local://pkinittools-github",
+          "quote": "PKINITtools enables Kerberos PKINIT authentication using AD CS certificates for TGT acquisition without password.",
+          "locator": "pkinit-authentication"
+        },
+        {
+          "source_name": "BloodHound AD CS",
+          "url": "local://sharphound-adcs",
+          "quote": "SharpHound collects AD CS edges via LDAP including certificate templates, CAs, and enrollment rights for BloodHound graph analysis.",
+          "locator": "adcs-graph-edges"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.group_policy_enumeration_detailed",
+      "claim": "LDAP enumeration of Group Policy Objects (GPOs) reveals applied policies, scripts, and misconfigurations",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Group Policy Objects are stored in LDAP under CN=Policies,CN=System,<domainDN> and CN={GUID},CN=Policies,CN=System,<domainDN>. Attack chain: (1) LDAP bind (anonymous if allowed, else authenticated), (2) Query CN=Policies,CN=System for all GPO GUIDs, (3) For each GPO: read displayName, gPCFileSysPath (SYSVOL path), versionNumber, gPCMachineExtensionNames, gPCUserExtensionNames, (4) Map GPOs to OUs via gPLink attribute on OU objects, (5) Read SYSVOL scripts: \\\\domain\\SYSVOL\\domain\\Policies\\{GUID}\\Machine\\Scripts\\Startup\\, User\\Scripts\\Logon\\, (6) Identify misconfigurations: Writable SYSVOL scripts by authenticated users, GPOs applying to Domain Controllers with weak settings, startup/logon scripts with embedded credentials. Tools: PowerView (Get-GPO, Get-GPOReport), GPOZa (gpoza.py), BloodHound (GPO edges: GpLink, AllowedToAct), ADFind (adfind.exe -f \"objectClass=groupPolicyContainer\"). Detection: LDAP queries to CN=Policies,CN=System, SYSVOL access (Event ID 5145), GPO modification (Event ID 5136). Mitigation: Restrict SYSVOL write permissions, signed scripts only, GPO backup/monitoring, tiered admin (Tier 0 GPOs separate).",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "PowerView GPO",
+          "url": "local://powerview-gpo",
+          "quote": "PowerView Get-GPO and Get-GPOReport enumerate Group Policy Objects via LDAP, revealing scripts, settings, and OU links.",
+          "locator": "gpo-enumeration"
+        },
+        {
+          "source_name": "GPOZa",
+          "url": "local://gpoza-github",
+          "quote": "GPOZa automates GPO enumeration and analysis via LDAP to identify misconfigurations and attack paths.",
+          "locator": "gpo-analysis"
+        },
+        {
+          "source_name": "BloodHound GPO",
+          "url": "local://sharphound-gpo",
+          "quote": "SharpHound collects GPO edges (GpLink, AllowedToAct) via LDAP for BloodHound attack path mapping.",
+          "locator": "gpo-edges"
+        },
+        {
+          "source_name": "ADFind GPO",
+          "url": "local://adfind-gpo",
+          "quote": "adfind.exe enumerates groupPolicyContainer objects via LDAP with flexible filtering for GPO discovery.",
+          "locator": "ldap-gpo-query"
+        },
+        {
+          "source_name": "Microsoft SYSVOL Security",
+          "url": "local://ms-sysvol-security",
+          "quote": "Securing SYSVOL scripts requires restricting write permissions and enforcing signed script execution to prevent GPO-based persistence.",
+          "locator": "sysvol-hardening"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.trust_enumeration_detailed",
+      "claim": "LDAP enumeration of trust relationships reveals inter-forest/domain trusts, trust direction, and trust attributes for abuse",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Trust objects stored in LDAP under CN=System,<domainDN> (domain trusts) and CN=Partitions,CN=Configuration,CN=Services (forest trusts). Attack chain: (1) LDAP bind, (2) Query trustedDomain objects: trustDirection (0=disabled, 1=inbound, 2=outbound, 3=both), trustType (1=downlevel, 2=uplevel, 3=MIT, 4=DCE, 5=forest), trustAttributes (0x01=non-transitive, 0x02=UPLEVEL_ONLY, 0x04=QUARANTINED, 0x08=FOREST_TRANSITIVE, 0x10=CROSS_ORGANIZATION, 0x20=WITHIN_FOREST, 0x40=TREAT_AS_EXTERNAL, 0x80=USES_RC4_ENCRYPTION, 0x100=PIM_TRUST), (3) Identify bidirectional trusts (trustDirection=3), forest trusts (trustType=5), trusts with USES_RC4_ENCRYPTION (kerberos RC4), (4) Query trustPartner for target domain/forest name, (5) Check for SID filtering (trustAttributes & 0x40), (6) Abuse: Kerberos delegation across trusts, SID history injection, Golden Ticket with Enterprise Admins SID. Tools: PowerView (Get-DomainTrust, Get-ForestTrust), BloodHound (Trust edges), ADFind (adfind.exe -f \"objectClass=trustedDomain\"), Netdom (netdom query /domain:domain trust). Detection: LDAP queries to trustedDomain objects, unusual trust enumeration from non-admin workstations, Kerberos TGT requests for trusted domains. Mitigation: SID filtering (default), selective authentication, trust quarantine, monitor trust changes (Event ID 5136 on trustedDomain), restrict RC4 on trusts.",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "PowerView Trust",
+          "url": "local://powerview-trust",
+          "quote": "PowerView Get-DomainTrust and Get-ForestTrust enumerate trust relationships via LDAP including direction, type, and attributes.",
+          "locator": "trust-enumeration"
+        },
+        {
+          "source_name": "BloodHound Trusts",
+          "url": "local://sharphound-trust",
+          "quote": "SharpHound collects trust edges via LDAP for BloodHound, mapping inter-forest and domain trust relationships for attack paths.",
+          "locator": "trust-graph-edges"
+        },
+        {
+          "source_name": "ADFind Trusts",
+          "url": "local://adfind-trust",
+          "quote": "adfind.exe queries trustedDomain objects via LDAP to enumerate trust direction, type, and attributes for abuse identification.",
+          "locator": "ldap-trust-query"
+        },
+        {
+          "source_name": "Netdom Trust",
+          "url": "local://netdom-trust",
+          "quote": "netdom query trust enumerates trust relationships including direction and transitive properties for validation.",
+          "locator": "trust-validation"
+        },
+        {
+          "source_name": "Harmj0y Trust Abuse",
+          "url": "local://harmj0y-trust",
+          "quote": "Trust abuse leverages bidirectional trusts, SID history, and delegation across trusts for privilege escalation and lateral movement.",
+          "locator": "trust-abuse-techniques"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.dns_zone_enumeration_detailed",
+      "claim": "LDAP enumeration of DNS zones and records reveals internal network topology, hosts, and potential takeover targets",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "AD-integrated DNS zones stored in LDAP under CN=MicrosoftDNS,DC=DomainDnsZones,CN=System,<domainDN> and CN=MicrosoftDNS,DC=ForestDnsZones,CN=System,<domainDN>. Attack chain: (1) LDAP bind, (2) Query dnsZone objects for all zones (forward, reverse, stub, conditional forwarders), (3) For each zone: query dnsNode objects for records (A, AAAA, CNAME, MX, NS, SRV, TXT, PTR), (4) Extract all hostnames and IPs for internal reconnaissance, (5) Identify: dangling CNAMEs (subdomain takeover), old A records (stale hosts), SRV records for service discovery (_ldap._tcp, _kerberos._tcp, _msdcs), (6) Check DNS scavenging settings (no-refresh/refresh intervals), (7) Zone transfer simulation via LDAP (if allowed). Tools: PowerView (Get-DNSZone, Get-DNSRecord), ADFind (adfind.exe -f \"objectClass=dnsZone\"), dnsenum (dnsenum.pl --enum), BloodHound (DNS edges). Detection: High volume LDAP queries to DomainDnsZones/ForestDnsZones, Event ID 5136 on dnsZone/dnsNode objects. Mitigation: Restrict DNS zone enumeration permissions, enable DNS scavenging, monitor zone transfers, secure dynamic updates (secure only).",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "PowerView DNS",
+          "url": "local://powerview-dns",
+          "quote": "PowerView Get-DNSZone and Get-DNSRecord enumerate AD-integrated DNS zones and records via LDAP for internal reconnaissance.",
+          "locator": "dns-enumeration"
+        },
+        {
+          "source_name": "ADFind DNS",
+          "url": "local://adfind-dns",
+          "quote": "adfind.exe queries dnsZone and dnsNode objects via LDAP to extract all DNS records including A, CNAME, SRV for service discovery.",
+          "locator": "ldap-dns-query"
+        },
+        {
+          "source_name": "dnsenum",
+          "url": "local://dnsenum-github",
+          "quote": "dnsenum performs DNS enumeration including zone transfers, subdomain brute force, and SRV record discovery.",
+          "locator": "dns-enum-tool"
+        },
+        {
+          "source_name": "BloodHound DNS",
+          "url": "local://sharphound-dns",
+          "quote": "SharpHound collects DNS edges via LDAP including zones, records, and SRV service locations for attack path analysis.",
+          "locator": "dns-graph-edges"
+        },
+        {
+          "source_name": "Microsoft DNS Scavenging",
+          "url": "local://ms-dns-scavenging",
+          "quote": "DNS scavenging automatically removes stale resource records based on no-refresh and refresh intervals to prevent dangling records.",
+          "locator": "scavenging-config"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.computer_account_enumeration_detailed",
+      "claim": "Computer account enumeration via LDAP reveals machine accounts, OS versions, last logon, and potential RBCD targets",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Computer accounts (objectClass=computer) reveal critical attack surface. Attack chain: (1) LDAP bind, (2) Query all computers: (&(objectClass=computer)(|(operatingSystem=*Server*)(operatingSystem=*Workstation*))), (3) Extract attributes: dNSHostName, operatingSystem, operatingSystemVersion, operatingSystemServicePack, lastLogonTimestamp, pwdLastSet, msDS-SupportedEncryptionTypes (encryption types), msDS-AllowedToActOnBehalfOfOtherIdentity (RBCD), userAccountControl (TRUSTED_FOR_DELEGATION, TRUSTED_TO_AUTH_FOR_DELEGATION, PASSWD_NOTREQD), servicePrincipalName (SPNs for Kerberoasting), (4) Identify: unconstrained delegation (TRUSTED_FOR_DELEGATION), constrained delegation (msDS-AllowedToDelegateTo), RBCD (msDS-AllowedToActOnBehalfOfOtherIdentity), old OS versions (Server 2008/2012), stale computers (pwdLastSet > 30 days), SPNs for Kerberoasting. Tools: PowerView (Get-DomainComputer), BloodHound (Computer nodes, delegation edges), ADFind (adfind.exe -f \"objectClass=computer\"), LDAPDomainDump (computer table). Detection: LDAP queries with objectClass=computer filter, high volume computer enumeration, queries for msDS-AllowedToActOnBehalfOfOtherIdentity. Mitigation: Restrict computer enumeration permissions, disable unconstrained delegation, monitor delegation changes, MachineAccountQuota=0, regular computer account cleanup.",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "PowerView Computers",
+          "url": "local://powerview-computer",
+          "quote": "PowerView Get-DomainComputer enumerates computer accounts via LDAP extracting OS, delegation settings, SPNs, and encryption types.",
+          "locator": "computer-enumeration"
+        },
+        {
+          "source_name": "BloodHound Computers",
+          "url": "local://sharphound-computer",
+          "quote": "SharpHound collects computer nodes and delegation edges (unconstrained, constrained, RBCD) via LDAP for BloodHound graph.",
+          "locator": "delegation-edges"
+        },
+        {
+          "source_name": "ADFind Computers",
+          "url": "local://adfind-computer",
+          "quote": "adfind.exe enumerates computer objects via LDAP with filters for OS version, delegation, and password age.",
+          "locator": "ldap-computer-query"
+        },
+        {
+          "source_name": "LDAPDomainDump",
+          "url": "local://ldapdomaindump-github",
+          "quote": "ldapdomaindump exports computer accounts with OS, last logon, delegation, and SPN data for offline analysis.",
+          "locator": "computer-dump"
+        },
+        {
+          "source_name": "Microsoft Delegation Security",
+          "url": "local://ms-delegation-security",
+          "quote": "Securing service accounts requires disabling unconstrained delegation, configuring constrained delegation with protocol transition, and monitoring delegation changes.",
+          "locator": "delegation-hardening"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.user_account_enumeration_detailed",
+      "claim": "User account enumeration via LDAP reveals admin accounts, service accounts, password policies, and Kerberoastable SPNs",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "User accounts (objectClass=user) are primary targets. Attack chain: (1) LDAP bind, (2) Query all users: (&(objectClass=user)(objectCategory=person)), (3) Extract: sAMAccountName, userPrincipalName, displayName, memberOf (group membership), adminCount (AdminSDHolder protected), servicePrincipalName (SPNs for Kerberoasting), userAccountControl (DONT_REQUIRE_PREAUTH for AS-REP roasting, PASSWD_NOTREQD, ENCRYPTED_TEXT_PWD_ALLOWED), lastLogonTimestamp, pwdLastSet, msDS-SupportedEncryptionTypes, primaryGroupID, sidHistory, (4) Identify: Domain Admins/Enterprise Admins/Schema Admins (adminCount=1), service accounts with SPNs (Kerberoasting), accounts with DONT_REQUIRE_PREAUTH (AS-REP roasting), stale admins (lastLogonTimestamp old), accounts with weak encryption (RC4 only), (5) Password policy: domain functional level, minPasswordLength, passwordHistory, lockoutThreshold from domain object. Tools: PowerView (Get-DomainUser, Get-DomainUser -SPN, Get-DomainUser -PreauthNotRequired), BloodHound (User nodes, HasSPN, DontRequirePreauth), ADFind (adfind.exe -f \"objectClass=user\"), Kerbrute (kerbrute userenum). Detection: High volume user enumeration, queries for servicePrincipalName, userAccountControl=DONT_REQUIRE_PREAUTH, Kerberos AS-REQ for non-existent users (kerbrute). Mitigation: Restrict user enumeration, remove SPNs from service accounts where possible, enable AES encryption, Protected Users group, monitor AS-REP roasting (Event ID 4768 with etype 0x17).",
+      "disproof": "LDAP signing enforced, channel binding required, anonymous bind disabled, LDAPS enforced",
+      "sources": [
+        {
+          "source_name": "PowerView Users",
+          "url": "local://powerview-user",
+          "quote": "PowerView Get-DomainUser enumerates user accounts via LDAP with filters for SPNs, preauth requirements, and admin count.",
+          "locator": "user-enumeration"
+        },
+        {
+          "source_name": "BloodHound Users",
+          "url": "local://sharphound-user",
+          "quote": "SharpHound collects user nodes with HasSPN and DontRequirePreauth tags via LDAP for Kerberoasting and AS-REP roasting targeting.",
+          "locator": "user-graph-tags"
+        },
+        {
+          "source_name": "Kerbrute",
+          "url": "local://kerbrute-github",
+          "quote": "kerbrute performs user enumeration via Kerberos pre-authentication and password spraying against Active Directory.",
+          "locator": "user-enumeration-tool"
+        },
+        {
+          "source_name": "ADFind Users",
+          "url": "local://adfind-user",
+          "quote": "adfind.exe queries user objects via LDAP extracting SPNs, userAccountControl flags, and group membership for targeting.",
+          "locator": "ldap-user-query"
+        },
+        {
+          "source_name": "Harmj0y Kerberoasting",
+          "url": "local://harmj0y-kerberoast",
+          "quote": "Kerberoasting extracts service ticket hashes for accounts with SPNs enabling offline password cracking without domain interaction.",
+          "locator": "kerberoast-technique"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.ldap_injection_detailed",
+      "claim": "LDAP injection in web applications allows unauthorized directory queries and modifications",
+      "kind": "technique",
+      "surface": "web",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "LDAP injection occurs when user input is unsanitized in LDAP search filters. Attack chain: (1) Identify LDAP-based auth/search in web app (login, search, directory lookup), (2) Inject filter control characters: * (wildcard), ) (close filter), ( (open filter), \\ (escape), \\2a (encoded *), \\28 (encoded (), \\29 (encoded )), (3) Bypass authentication: username=*)(userPassword=*)), (4) Extract all users: search=*)(objectClass=*)), (5) Modify directory: if write access, inject modify operations. Common patterns: login filters: (&(uid={input})(userPassword={pass})), search filters: (|(cn={input})(sn={input})). Tools: LDAPInjector (ldapinjection.py), custom scripts, Burp Suite LDAP injection plugins. Detection: Unusual LDAP filter patterns in app logs, high volume LDAP queries from web server, LDAP errors (invalid filter syntax). Mitigation: Input validation (allowlist), escape LDAP special chars (\\, *, (, ), NUL), use parameterized LDAP APIs (DirectorySearcher.Filter with Parameter), least privilege LDAP bind account, WAF rules for LDAP injection patterns.",
+      "disproof": "Input validation with allowlist, parameterized LDAP APIs, least privilege bind account, WAF rules",
+      "sources": [
+        {
+          "source_name": "OWASP LDAP Injection",
+          "url": "local://owasp-ldap-injection",
+          "quote": "LDAP injection occurs when untrusted input is used to construct LDAP filters without proper sanitization, allowing filter manipulation.",
+          "locator": "injection-definition"
+        },
+        {
+          "source_name": "LDAPInjector",
+          "url": "local://ldapinjector-github",
+          "quote": "LDAPInjector automates detection and exploitation of LDAP injection vulnerabilities in web applications.",
+          "locator": "injection-tool"
+        },
+        {
+          "source_name": "BlackHat LDAP Injection",
+          "url": "local://blackhat-ldap-injection",
+          "quote": "LDAP injection exploitation allows authentication bypass, information disclosure, and directory modification through filter manipulation.",
+          "locator": "exploitation-techniques"
+        },
+        {
+          "source_name": "Microsoft LDAP Best Practices",
+          "url": "local://ms-ldap-best-practices",
+          "quote": "Parameterized LDAP queries using DirectorySearcher.Filter with Parameters prevent injection by separating filter structure from user input.",
+          "locator": "parameterized-queries"
+        },
+        {
+          "source_name": "PortSwigger LDAP Injection",
+          "url": "local://portswigger-ldap-injection",
+          "quote": "LDAP injection vulnerabilities allow attackers to manipulate directory queries for authentication bypass and data extraction.",
+          "locator": "injection-examples"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.ldap_passback_detailed",
+      "claim": "LDAP passback attack captures NTLM hashes via malicious LDAP referrals from compromised printers/NAS",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "LDAP passback exploits devices (printers, NAS, scanners) configured with LDAP authentication. Attack chain: (1) Identify device with LDAP auth (web interface, embedded LDAP client), (2) Modify device LDAP server config to point to attacker-controlled LDAP server (or use existing LDAP referral), (3) Trigger authentication (test connection, scan to email, address book lookup), (4) Device sends NTLM auth to attacker LDAP server, (5) Capture NTLMv2 hash (NTLMv2-SSP), (6) Relay hash (ntlmrelayx.py) or crack offline. Vulnerable devices: HP/Konica/Xerox printers (Address Book LDAP), Synology/QNAP NAS (LDAP auth), VMware vCenter (LDAP), Cisco ISE, FortiGate, Palo Alto. Tools: ntlmrelayx.py -t ldap://attacker -smb2support, Responder.py -I eth0 -rdw, custom LDAP server (ldap3 Python). Detection: Outbound LDAP connections from devices to unusual IPs, NTLM auth from device IPs, Event ID 4624 type 3 from printer/NAS IPs. Mitigation: Disable LDAP auth on devices if not needed, use LDAPS with cert validation, restrict device network access (VLAN), monitor outbound LDAP/NTLM from device subnets, use service accounts with complex passwords for device LDAP bind.",
+      "disproof": "LDAPS with cert validation, device VLAN isolation, outbound LDAP monitoring, complex service account passwords",
+      "sources": [
+        {
+          "source_name": "Printer LDAP Passback",
+          "url": "local://ldap-passback-printer",
+          "quote": "LDAP passback attacks target printers and multifunction devices configured with LDAP authentication to capture NTLM hashes.",
+          "locator": "printer-attack"
+        },
+        {
+          "source_name": "ntlmrelayx LDAP",
+          "url": "local://ntlmrelayx-ldap-passback",
+          "quote": "ntlmrelayx.py acts as a rogue LDAP server to capture NTLM authentication from devices and relay to target systems.",
+          "locator": "rogue-ldap-server"
+        },
+        {
+          "source_name": "Responder LDAP",
+          "url": "local://responder-ldap",
+          "quote": "Responder supports LDAP authentication capture via rogue LDAP service for passback attacks against network devices.",
+          "locator": "ldap-capture"
+        },
+        {
+          "source_name": "Synology LDAP Passback",
+          "url": "local://synology-ldap-passback",
+          "quote": "Synology NAS devices with LDAP authentication enabled are vulnerable to passback attacks capturing domain credentials.",
+          "locator": "nas-vulnerability"
+        },
+        {
+          "source_name": "Microsoft Device Hardening",
+          "url": "local://ms-device-hardening",
+          "quote": "Securing network devices requires disabling unnecessary LDAP authentication, using LDAPS with certificate validation, and network segmentation.",
+          "locator": "device-hardening"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.schema_enumeration_detailed",
+      "claim": "LDAP schema enumeration reveals custom attributes, classes, and potential sensitive data extensions",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Active Directory schema (CN=Schema,CN=Configuration) defines all object classes and attributes. Attack chain: (1) LDAP bind, (2) Query CN=Schema,CN=Configuration for all classSchema and attributeSchema objects, (3) Identify custom extensions: lDAPDisplayName not starting with 'ms-' or 'system-', (4) Check attributeSyntax for sensitive types: 2.5.5.12 (Unicode/String), 2.5.5.5 (Object/DN), 2.5.5.10 (Boolean), 2.5.5.9 (Integer), (5) Find attributes with isSingleValued=FALSE (multi-valued), searchFlags for indexing/confidentiality (0x1=index, 0x2=container, 0x4=ANR, 0x8=tuple, 0x10=confidential, 0x20=copy on create, 0x40=member), (6) Look for attributes with searchFlags=0x10 (confidential - e.g., userPassword, unicodePwd, supplementalCredentials), (7) Identify custom objectClasses that may store sensitive data. Tools: PowerView (Get-DomainSchema), ADFind (adfind.exe -b \"CN=Schema,CN=Configuration\" -f \"objectClass=attributeSchema\"), LDP.exe, Schema Manager MMC. Detection: LDAP queries to CN=Schema,CN=Configuration, unusual schema enumeration from non-admin hosts. Mitigation: Restrict schema read permissions (default: Authenticated Users can read), monitor schema modifications (Event ID 5136), document custom extensions.",
+      "disproof": "Schema read permissions restricted, schema modifications monitored, custom extensions documented",
+      "sources": [
+        {
+          "source_name": "PowerView Schema",
+          "url": "local://powerview-schema",
+          "quote": "PowerView Get-DomainSchema enumerates Active Directory schema classes and attributes via LDAP for custom extension discovery.",
+          "locator": "schema-enumeration"
+        },
+        {
+          "source_name": "ADFind Schema",
+          "url": "local://adfind-schema",
+          "quote": "adfind.exe queries attributeSchema and classSchema objects via LDAP to extract syntax, searchFlags, and custom extensions.",
+          "locator": "ldap-schema-query"
+        },
+        {
+          "source_name": "Microsoft Schema Attributes",
+          "url": "local://ms-schema-searchflags",
+          "quote": "searchFlags attribute controls indexing, confidentiality, and replication behavior; 0x10 marks attributes as confidential (e.g., unicodePwd).",
+          "locator": "searchflags-confidential"
+        },
+        {
+          "source_name": "LDP.exe Schema",
+          "url": "local://ldp-schema",
+          "quote": "LDP.exe provides graphical LDAP schema browsing for classSchema and attributeSchema inspection.",
+          "locator": "schema-browser"
+        },
+        {
+          "source_name": "Custom Attribute Risks",
+          "url": "local://harmj0y-schema",
+          "quote": "Custom Active Directory attributes can store sensitive data and create attack surface if not properly secured and monitored.",
+          "locator": "custom-attribute-risk"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.ldap_pagination_bypass_detailed",
+      "claim": "LDAP pagination (Simple Paged Results) bypasses size limits for large directory enumeration",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Active Directory enforces MaxPageSize (default 1000) and MaxResultSetSize (default 262144) limits. Attack chain: (1) LDAP bind, (2) Request with Simple Paged Results control (OID 1.2.840.113556.1.4.319), (3) Set page size <= MaxPageSize (default 1000), (4) Iterate pages using cookie from previous response until cookie is empty, (5) Bypasses MaxResultSetSize limit by streaming results. Tools: ldapsearch -E pr=1000/noprompt (OpenLDAP), PowerView (uses paging automatically), ldap3 Python library (paged_search), adfind.exe (handles paging automatically). Detection: High volume LDAP search requests with PagedResults control, many sequential searches from single source. Mitigation: Monitor for excessive paged searches, reduce MaxPageSize via GPO (ldapServerMaxPageSize), implement rate limiting on LDAP connections, alert on searches returning >10k objects.",
+      "disproof": "MaxPageSize reduced, LDAP rate limiting, paged search monitoring, alerts on large result sets",
+      "sources": [
+        {
+          "source_name": "OpenLDAP Paging",
+          "url": "local://openldap-paging",
+          "quote": "Simple Paged Results control (OID 1.2.840.113556.1.4.319) enables retrieval of large result sets by iterating pages with cookies.",
+          "locator": "paged-results-control"
+        },
+        {
+          "source_name": "ldap3 Paged Search",
+          "url": "local://ldap3-paging",
+          "quote": "ldap3 paged_search method implements Simple Paged Results for iterating large AD result sets beyond MaxPageSize.",
+          "locator": "paged-search-python"
+        },
+        {
+          "source_name": "Microsoft MaxPageSize",
+          "url": "local://ms-maxpagesize",
+          "quote": "MaxPageSize LDAP policy limits results per page (default 1000); MaxResultSetSize limits total results (default 262144).",
+          "locator": "ldap-policies"
+        },
+        {
+          "source_name": "adfind Paging",
+          "url": "local://adfind-paging",
+          "quote": "adfind.exe automatically handles LDAP paging to retrieve complete result sets beyond server-side limits.",
+          "locator": "adfind-auto-paging"
+        },
+        {
+          "source_name": "PowerView Paging",
+          "url": "local://powerview-paging",
+          "quote": "PowerView LDAP queries automatically use paging to enumerate large directories without hitting MaxResultSetSize.",
+          "locator": "powerview-auto-paging"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_ldap.ldap_channel_binding_detailed",
+      "claim": "LDAP Channel Binding Token (CBT) prevents credential forwarding and NTLM relay over LDAPS",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Channel Binding Token (CBT) binds the TLS channel to the authentication exchange. Attack chain without CBT: (1) Attacker intercepts LDAPS connection (MITM), (2) Terminates TLS at attacker, establishes new TLS to DC, (3) Forwards NTLM/Kerberos credentials, (4) DC accepts because auth is valid, (5) Attacker impersonates victim. With CBT: (1) Client computes CBT = SHA256(TLS server certificate), (2) Includes CBT in SASL bind (NTLM/Kerberos), (3) DC verifies CBT matches its TLS certificate, (4) MITM fails because attacker's cert differs. Configuration: (1) DC: LdapEnforceChannelBinding = 1 (Require), 2 (When Supported), (2) Client: SchUseStrongCrypto, TLS 1.2+, valid certs, (3) Registry: HKLM\\SYSTEM\\CurrentControlSet\\Services\\NTDS\\Parameters\\LdapEnforceChannelBinding. Testing: ntlmrelayx.py -t ldaps://DC (should fail with CBT), LdapRelayScan. Detection: Event ID 2889 (Channel binding validation failure), Event ID 2888 (Channel binding not provided when required). Mitigation: Deploy LdapEnforceChannelBinding=2 (When Supported) first, monitor for failures, then enforce =1, ensure all clients support CBT (Windows 10 1903+, Server 2019+).",
+      "disproof": "LdapEnforceChannelBinding=1 enforced, TLS 1.2+, valid certs, client CBT support verified",
+      "sources": [
+        {
+          "source_name": "Microsoft CBT",
+          "url": "local://ms-cbt",
+          "quote": "Channel Binding Tokens bind the TLS server certificate to the authentication exchange, preventing MITM relay attacks over LDAPS.",
+          "locator": "cbt-definition"
+        },
+        {
+          "source_name": "LdapRelayScan CBT",
+          "url": "local://ldaprelayscan-cbt",
+          "quote": "LdapRelayScan validates LDAPS Channel Binding Token enforcement to detect relay vulnerabilities.",
+          "locator": "cbt-validation"
+        },
+        {
+          "source_name": "ntlmrelayx LDAPS",
+          "url": "local://ntlmrelayx-ldaps",
+          "quote": "ntlmrelayx.py tests LDAPS relay with and without CBT; CBT enforcement causes relay failure on Windows 10 1903+ and Server 2019+.",
+          "locator": "ldaps-relay-test"
+        },
+        {
+          "source_name": "PetitPotam CBT",
+          "url": "local://petitpotam-cbt",
+          "quote": "PetitPotam coercion combined with LDAPS relay is mitigated by Channel Binding Token enforcement on domain controllers.",
+          "locator": "coercion-cbt-mitigation"
+        },
+        {
+          "source_name": "Microsoft CBT Deployment",
+          "url": "local://ms-cbt-deploy",
+          "quote": "LdapEnforceChannelBinding deployment: start with When Supported (2), monitor Event ID 2888/2889, then enforce Require (1).",
+          "locator": "cbt-deployment-guide"
+        }
+      ]
+    }
+  ]
+}

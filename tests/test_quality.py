@@ -185,11 +185,11 @@ class TestQualityStackParity(unittest.TestCase):
     """
 
     def _wks_config(self):
-        # The wks package is flat in this repo (wks/config.py), not nested
-        # (wks/wks/config.py). Load config.py directly so the test does not
-        # depend on PYTHONPATH.
+        # The wks package is not top-level importable from tests; load config.py
+        # directly from wks/wks so the test does not depend on PYTHONPATH.
         import importlib.util
-        cfg_path = Path(__file__).resolve().parent.parent / "wks" / "config.py"
+        cfg_path = (Path(__file__).resolve().parent.parent
+                    / "wks" / "wks" / "config.py")
         spec = importlib.util.spec_from_file_location("_wks_config_parity", cfg_path)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)

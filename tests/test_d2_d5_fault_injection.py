@@ -33,8 +33,6 @@ from lib.config import ACTOR_SYSTEM
 
 
 _REAL_DB = Path(__file__).resolve().parent.parent / "db" / "v3_wks.db"
-if not _REAL_DB.is_file():
-    _REAL_DB = Path(__file__).resolve().parent.parent / "db" / "wks.db"
 
 
 def make_isolated_store():

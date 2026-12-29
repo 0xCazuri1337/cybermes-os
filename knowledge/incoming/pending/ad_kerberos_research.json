@@ -1,0 +1,551 @@
+{
+  "class_id": "ad_kerberos",
+  "items": [
+    {
+      "item_key": "ad_kerberos.asrep_roasting",
+      "claim": "AS-REP Roasting extracts Kerberos AS-REP for users with pre-authentication disabled, enabling offline password cracking",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "AS-REP Roasting targets users with 'Do not require Kerberos preauthentication' (UF_DONT_REQUIRE_PREAUTH) set. Attack: (1) Enumerate users with pre-auth disabled via LDAP (userAccountControl & 4194304), (2) Request AS-REP for each user (no pre-auth required), (3) Extract encrypted AS-REP (etype 18 AES256, 17 AES128, 23 RC4), (4) Offline crack with hashcat/john (-m 18200). Tools: Rubeus asreproast, impacket GetNPUsers.py, Kerbrute. Detection: Event ID 4768 (Kerberos AS request) with pre-auth type 0, high volume of AS requests for non-existent users. Mitigation: Enable pre-auth for all users, use strong passwords, AES encryption only, monitor 4768 anomalies.",
+      "disproof": "Pre-authentication enforced for all users, AES-only encryption, strong password policy, Kerberos logging monitored",
+      "sources": [
+        {
+          "source_name": "Harmj0y AS-REP Roasting",
+          "url": "local://harmj0y-asrep-roasting",
+          "quote": "AS-REP Roasting allows offline password cracking for users with pre-authentication disabled.",
+          "locator": "asrep-roasting"
+        },
+        {
+          "source_name": "Rubeus ASREProast",
+          "url": "local://rubeus-asreproast",
+          "quote": "Rubeus asreproast module enumerates and extracts AS-REP hashes for cracking.",
+          "locator": "asreproast-module"
+        },
+        {
+          "source_name": "Impacket GetNPUsers",
+          "url": "local://impacket-getnpusers",
+          "quote": "GetNPUsers.py requests AS-REP for users without pre-authentication and extracts crackable hashes.",
+          "locator": "getnpusers-tool"
+        },
+        {
+          "source_name": "Kerbrute",
+          "url": "local://kerbrute-github",
+          "quote": "Kerbrute performs Kerberos pre-authentication brute force and user enumeration.",
+          "locator": "tool-reference"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1558.004",
+          "url": "local://mitre-t1558-004",
+          "quote": "AS-REP Roasting (T1558.004) targets accounts with pre-authentication disabled for credential access.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.kerberoasting",
+      "claim": "Kerberoasting extracts Kerberos TGS for SPNs, enabling offline cracking of service account passwords",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 5,
+      "body": "Kerberoasting targets service accounts with SPNs (Service Principal Names). Attack: (1) Enumerate SPNs via LDAP (servicePrincipalName attribute), (2) Request TGS for each SPN (TGS-REQ with SPN), (3) Extract encrypted TGS (etype 18 AES256, 17 AES128, 23 RC4), (4) Offline crack with hashcat/john (-m 13100). Service accounts often have weak passwords and high privileges. Tools: Rubeus kerberoast, impacket GetUserSPNs.py, Kerbrute, PowerView Get-DomainSPNTicket. Detection: Event ID 4769 (Kerberos TGS request) for service accounts, high volume TGS requests. Mitigation: Strong service account passwords (25+ chars), Managed Service Accounts (gMSA), AES encryption, SPN hygiene, monitor 4769 anomalies.",
+      "disproof": "Strong service account passwords, gMSA deployed, AES-only encryption, SPN hygiene maintained, Kerberos logging monitored",
+      "sources": [
+        {
+          "source_name": "Tim Medin Kerberoast",
+          "url": "local://tim-medin-kerberoast",
+          "quote": "Kerberoasting extracts service account password hashes from Kerberos TGS tickets for offline cracking.",
+          "locator": "kerberoast-original"
+        },
+        {
+          "source_name": "Rubeus Kerberoast",
+          "url": "local://rubeus-kerberoast",
+          "quote": "Rubeus kerberoast module extracts TGS tickets for all SPNs for offline cracking.",
+          "locator": "kerberoast-module"
+        },
+        {
+          "source_name": "Impacket GetUserSPNs",
+          "url": "local://impacket-getuserspns",
+          "quote": "GetUserSPNs.py enumerates SPNs and requests TGS tickets for Kerberoasting.",
+          "locator": "getuserspns-tool"
+        },
+        {
+          "source_name": "PowerView Kerberoast",
+          "url": "local://powerview-kerberoast",
+          "quote": "Get-DomainSPNTicket extracts Kerberos service tickets for offline cracking.",
+          "locator": "powerview-tool"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1558.003",
+          "url": "local://mitre-t1558-003",
+          "quote": "Kerberoasting (T1558.003) requests service tickets for SPNs to crack service account passwords offline.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.golden_ticket",
+      "claim": "Golden Ticket forges Kerberos TGT using KRBTGT hash for domain-wide persistence as any user",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Golden Ticket forges a valid Kerberos TGT using the KRBTGT account hash. Requirements: (1) Domain admin or equivalent to extract KRBTGT hash (DCSync, Mimikatz lsadump::dcsync /domain /user:krbtgt), (2) Target domain SID, (3) Target username (any, including non-existent). Attack: (1) Extract KRBTGT NTLM/AES hash, (2) Forge TGT with Mimikatz kerberos::golden or Rubeus golden, (3) Inject ticket (Rubeus ptt / Mimikatz kerberos::ptt), (4) Access any resource as forged user. Ticket valid for 10 years by default. Detection: PAC validation failures, TGT lifetime anomalies, KRBTGT password age. Mitigation: Rotate KRBTGT password twice (105 days apart), Protected Users group, Credential Guard, monitor KRBTGT password changes (Event 4769 for krbtgt).",
+      "disproof": "KRBTGT rotated regularly, Protected Users group, Credential Guard enabled, AES-only Kerberos, PAC validation enforced",
+      "sources": [
+        {
+          "source_name": "Mimikatz Golden Ticket",
+          "url": "local://mimikatz-golden-ticket",
+          "quote": "kerberos::golden creates a forged TGT using the KRBTGT hash for domain-wide access as any user.",
+          "locator": "golden-ticket-command"
+        },
+        {
+          "source_name": "Rubeus Golden Ticket",
+          "url": "local://rubeus-golden-ticket",
+          "quote": "Rubeus golden module forges TGTs with KRBTGT hash and injects them for persistence.",
+          "locator": "golden-module"
+        },
+        {
+          "source_name": "ADSecurity Golden Ticket",
+          "url": "local://adsecurity-golden-ticket",
+          "quote": "Golden Tickets forge TGTs using KRBTGT hash; mitigation requires KRBTGT rotation and monitoring.",
+          "locator": "golden-ticket-mitigation"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1558.001",
+          "url": "local://mitre-t1558-001",
+          "quote": "Golden Ticket (T1558.001) forges Kerberos TGT using KRBTGT hash for domain persistence.",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "KRBTGT Rotation",
+          "url": "local://krbtgt-rotation",
+          "quote": "KRBTGT password must be rotated twice with 105-day interval to invalidate existing Golden Tickets.",
+          "locator": "rotation-procedure"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.silver_ticket",
+      "claim": "Silver Ticket forges Kerberos TGS for specific service using service account hash for targeted access",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Silver Ticket forges a Kerberos TGS for a specific service using the service account's hash. Requirements: (1) Service account NTLM/AES hash (extract via DCSync, Mimikatz, or Kerberoast crack), (2) Target service SPN, (3) Domain SID. Attack: (1) Extract service account hash, (2) Forge TGS with Mimikatz kerberos::golden /service:SPN /target:host or Rubeus silver, (3) Inject ticket, (4) Access specific service as any user. Unlike Golden Ticket, Silver Ticket only works for targeted service but doesn't require KRBTGT or domain admin. Detection: PAC validation failures for service, TGS anomalies (Event 4769). Mitigation: Strong service account passwords, gMSA, AES encryption, SPN hygiene, monitor 4769 for service accounts.",
+      "disproof": "Strong service account passwords, gMSA deployed, AES-only encryption, SPN hygiene maintained, PAC validation enforced",
+      "sources": [
+        {
+          "source_name": "ADSecurity Silver Ticket",
+          "url": "local://adsecurity-silver-ticket",
+          "quote": "Silver Tickets forge TGS for specific services using service account hash; no KRBTGT or domain admin required.",
+          "locator": "silver-ticket-definition"
+        },
+        {
+          "source_name": "Rubeus Silver Ticket",
+          "url": "local://rubeus-silver-ticket",
+          "quote": "Rubeus silver module forges service tickets for targeted service access.",
+          "locator": "silver-module"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1558.002",
+          "url": "local://mitre-t1558-002",
+          "quote": "Silver Ticket (T1558.002) forges Kerberos TGS using service account hash for targeted service access.",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "Mimikatz Silver Ticket",
+          "url": "local://mimikatz-silver-ticket",
+          "quote": "kerberos::golden with /service parameter creates Silver Tickets for specific SPNs.",
+          "locator": "silver-ticket-command"
+        },
+        {
+          "source_name": "Sean Metcalf Silver Ticket",
+          "url": "local://sean-metcalf-silver-ticket",
+          "quote": "Silver Tickets provide targeted service access without domain admin or KRBTGT compromise.",
+          "locator": "silver-ticket-advantage"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.pass_the_ticket",
+      "claim": "Pass-the-Ticket injects stolen Kerberos TGT/TGS tickets into current session for authentication as another user",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "PtT extracts Kerberos tickets (TGT for user, TGS for service) from LSASS memory and injects them into current logon session. Tools: Mimikatz sekurlsa::tickets /export, Rubeus dump /ptt, Kekeo tgt::ask / ptt. Silver Ticket (forged TGS) targets specific service with service account hash. Golden Ticket (forged TGT) targets domain with KRBTGT hash. Detection: Event ID 4624 logon type 9, 4672 special privileges, PAC validation failures. Mitigation: Protected Users, Credential Guard, KRBTGT rotation, PAC validation.",
+      "disproof": "Credential Guard, Protected Users, KRBTGT rotated regularly, PAC validation enforced, AES-only Kerberos",
+      "sources": [
+        {
+          "source_name": "Rubeus Documentation",
+          "url": "local://rubeus-github",
+          "quote": "Rubeus dump /ptt extracts Kerberos tickets from LSASS and injects them for Pass-the-Ticket attacks.",
+          "locator": "ptt-module"
+        },
+        {
+          "source_name": "AD Security Golden/Silver Tickets",
+          "url": "local://adsecurity-golden-silver",
+          "quote": "Silver Tickets forge TGS for specific services using service account hash; Golden Tickets forge TGT using KRBTGT hash for domain-wide access.",
+          "locator": "golden-silver-tickets"
+        },
+        {
+          "source_name": "Mimikatz Ticket Export",
+          "url": "local://mimikatz-tickets",
+          "quote": "sekurlsa::tickets /export extracts all Kerberos tickets from LSASS memory for later injection.",
+          "locator": "ticket-export"
+        },
+        {
+          "source_name": "Kekeo TGT Tools",
+          "url": "local://kekeo-github",
+          "quote": "Kekeo provides tgt::ask and ptt modules for Kerberos ticket manipulation.",
+          "locator": "kekeo-tools"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.003",
+          "url": "local://mitre-t1550-003",
+          "quote": "Pass-the-Ticket (T1550.003) uses stolen Kerberos tickets for lateral movement.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.overpass_the_hash",
+      "claim": "Overpass-the-Hash uses NTLM hash to request Kerberos TGT via PKINIT or RC4 for Kerberos authentication",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Overpass-the-Hash (PtH -> Kerberos) converts NTLM hash to Kerberos TGT. Attack: (1) Obtain NTLM hash (Mimikatz sekurlsa::logonpasswords, DCSync), (2) Request TGT using hash via Kerberos RC4-HMAC (Rubeus asktgt /user:X /rc4:HASH /ptt) or PKINIT with certificate, (3) Use TGT for Kerberos auth to services. Advantages over PtH: Works with Kerberos-only services, no NTLM downgrade needed. Tools: Rubeus asktgt /asktgs, Mimikatz sekurlsa::pth (with /kerberos). Detection: Event 4768 (TGT request) with RC4 encryption from unusual host, 4624 logon type 9. Mitigation: AES-only Kerberos (disable RC4), Protected Users, Credential Guard, strong passwords, monitor RC4 usage.",
+      "disproof": "AES-only Kerberos enforced, RC4 disabled, Protected Users group, Credential Guard enabled, strong passwords",
+      "sources": [
+        {
+          "source_name": "Rubeus Overpass-the-Hash",
+          "url": "local://rubeus-overpass",
+          "quote": "Rubeus asktgt with /rc4 parameter requests Kerberos TGT using NTLM hash for Overpass-the-Hash.",
+          "locator": "overpass-module"
+        },
+        {
+          "source_name": "Harmj0y Overpass-the-Hash",
+          "url": "local://harmj0y-overpass",
+          "quote": "Overpass-the-Hash uses NTLM hash to request Kerberos tickets, bypassing NTLM-only limitations.",
+          "locator": "overpass-explanation"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.002",
+          "url": "local://mitre-t1550-002",
+          "quote": "Overpass-the-Hash (T1550.002) uses NTLM hash to request Kerberos TGT for Kerberos authentication.",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "Mimikatz PTH Kerberos",
+          "url": "local://mimikatz-pth-kerberos",
+          "quote": "sekurlsa::pth with /kerberos flag performs Overpass-the-Hash via Kerberos RC4-HMAC.",
+          "locator": "pth-kerberos-command"
+        },
+        {
+          "source_name": "ADSecurity Overpass-the-Hash",
+          "url": "local://adsecurity-overpass",
+          "quote": "Overpass-the-Hash converts NTLM hash to Kerberos TGT enabling Kerberos auth where NTLM is disabled.",
+          "locator": "overpass-advantage"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.unconstrained_delegation",
+      "claim": "Unconstrained delegation allows compromised server to impersonate any user to any service for domain compromise",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "Unconstrained delegation (TrustedForDelegation) allows a service to impersonate authenticated users to ANY other service. Attack: (1) Find computers/users with TrustedForDelegation (LDAP: userAccountControl & 524288), (2) Compromise delegated server (admin access), (3) Coerce high-value target (DC, admin) to authenticate to delegated server (PetitPotam, PrinterBug, RPC), (4) Extract forwarded TGT from LSASS on delegated server, (5) Use TGT for domain admin access. Tools: Rubeus monitor /dump, Mimikatz, PowerView Find-DomainUserDelegation. Detection: Event 4769 with forwarded TGT, delegation configuration changes (Event 4742). Mitigation: Remove unconstrained delegation, use constrained/resource-based delegation, protect delegated servers, monitor for delegation abuse.",
+      "disproof": "Unconstrained delegation removed, constrained delegation configured, delegated servers hardened, delegation monitoring active",
+      "sources": [
+        {
+          "source_name": "Harmj0y Delegation",
+          "url": "local://harmj0y-delegation",
+          "quote": "Unconstrained delegation allows a compromised server to impersonate any user to any service for domain compromise.",
+          "locator": "unconstrained-delegation"
+        },
+        {
+          "source_name": "Rubeus Delegation Monitor",
+          "url": "local://rubeus-delegation",
+          "quote": "Rubeus monitor /dump extracts forwarded TGTs from LSASS on systems with unconstrained delegation.",
+          "locator": "delegation-monitor"
+        },
+        {
+          "source_name": "PowerView Delegation",
+          "url": "local://powerview-delegation",
+          "quote": "Find-DomainUserDelegation enumerates accounts with unconstrained, constrained, and resource-based delegation.",
+          "locator": "delegation-enumeration"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.004",
+          "url": "local://mitre-t1550-004",
+          "quote": "Unconstrained delegation abuse (T1550.004) allows impersonation of any user to any service.",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "PetitPotam Delegation",
+          "url": "local://petitpotam-delegation",
+          "quote": "PetitPotam coerces DCs to authenticate to delegated servers for TGT extraction and domain compromise.",
+          "locator": "coercion-delegation"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.constrained_delegation",
+      "claim": "Constrained delegation with protocol transition allows service to impersonate users to specific services (S4U2Self/S4U2Proxy)",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "Constrained delegation (TrustedToAuthForDelegation) with protocol transition allows service to obtain TGS for specific target services on behalf of any user. Attack: (1) Find accounts with msDS-AllowedToDelegateTo populated and protocol transition enabled, (2) Compromise delegated service account (hash extraction or code execution), (3) Use S4U2Self to get forwardable TGT for target user, (4) Use S4U2Proxy to get TGS for target service, (5) Access target service as target user. Tools: Rubeus s4u /user:target /impersonateuser:target /msdsspn:targetSPN /ptt, Kekeo tgs::s4u. Detection: S4U2Self/S4U2Proxy event anomalies, delegation config changes. Mitigation: Use resource-based constrained delegation (RBCD), limit msDS-AllowedToDelegateTo, protect service accounts, monitor S4U events.",
+      "disproof": "Resource-based constrained delegation used, msDS-AllowedToDelegateTo limited, service accounts protected, S4U monitoring active",
+      "sources": [
+        {
+          "source_name": "Harmj0y Constrained Delegation",
+          "url": "local://harmj0y-constrained",
+          "quote": "Constrained delegation with protocol transition enables S4U2Self/S4U2Proxy for targeted service impersonation.",
+          "locator": "constrained-delegation"
+        },
+        {
+          "source_name": "Rubeus S4U",
+          "url": "local://rubeus-s4u",
+          "quote": "Rubeus s4u module implements S4U2Self and S4U2Proxy for constrained delegation abuse.",
+          "locator": "s4u-module"
+        },
+        {
+          "source_name": "Kekeo S4U",
+          "url": "local://kekeo-s4u",
+          "quote": "Kekeo tgs::s4u performs S4U2Self and S4U2Proxy for constrained delegation exploitation.",
+          "locator": "kekeo-s4u"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.004",
+          "url": "local://mitre-t1550-004",
+          "quote": "Constrained delegation abuse (T1550.004) uses S4U2Self/S4U2Proxy for targeted impersonation.",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "Microsoft Constrained Delegation",
+          "url": "local://ms-constrained-delegation",
+          "quote": "Constrained delegation limits services to specific target SPNs; protocol transition enables S4U2Self.",
+          "locator": "ms-delegation"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.resource_based_constrained_delegation",
+      "claim": "Resource-based constrained delegation (RBCD) allows machine accounts to configure delegation for targeted service impersonation",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "high",
+      "hunting_value": 4,
+      "body": "RBCD (msDS-AllowedToActOnBehalfOfOtherIdentity) lets resource owners configure which principals can delegate to them. Attack: (1) Attacker has write access to target computer object (GenericAll, WriteProperty on msDS-AllowedToActOnBehalfOfOtherIdentity), (2) Create/modify computer account (MachineAccountQuota > 0), (3) Configure RBCD on target to allow attacker's computer account, (4) Use S4U2Self/S4U2Proxy via attacker's computer to impersonate any user to target service. Tools: PowerMad New-MachineAccount, Powerview Set-DomainRBCD, Rubeus s4u. Detection: msDS-AllowedToActOnBehalfOfOtherIdentity changes (Event 5136), new computer accounts. Mitigation: Limit MachineAccountQuota to 0, protect computer objects, monitor RBCD changes, use tiered admin model.",
+      "disproof": "MachineAccountQuota=0, computer objects protected, RBCD changes monitored, tiered admin model enforced",
+      "sources": [
+        {
+          "source_name": "Will Schroeder RBCD",
+          "url": "local://willschroeder-rbcd",
+          "quote": "Resource-based constrained delegation allows machine account impersonation with write access to target computer object.",
+          "locator": "rbcd-attack"
+        },
+        {
+          "source_name": "PowerMad Machine Account",
+          "url": "local://powermad-github",
+          "quote": "PowerMad creates machine accounts for RBCD attacks when MachineAccountQuota > 0.",
+          "locator": "machine-account"
+        },
+        {
+          "source_name": "PowerView RBCD",
+          "url": "local://powerview-rbcd",
+          "quote": "Set-DomainRBCD configures resource-based constrained delegation for targeted impersonation.",
+          "locator": "rbcd-configuration"
+        },
+        {
+          "source_name": "Rubeus RBCD",
+          "url": "local://rubeus-rbcd",
+          "quote": "Rubeus s4u with RBCD-configured machine account enables targeted service impersonation.",
+          "locator": "rbcd-exploit"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.004",
+          "url": "local://mitre-t1550-004",
+          "quote": "RBCD abuse (T1550.004) configures delegation for targeted impersonation via machine accounts.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.krbrelayx",
+      "claim": "KrbRelayX relays Kerberos authentication (AP-REQ) to LDAP/HTTP for privilege escalation via RBCD configuration",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "critical",
+      "hunting_value": 5,
+      "body": "KrbRelayX relays Kerberos AP-REQ (not NTLM) to LDAP/HTTP endpoints for RBCD abuse. Attack: (1) Coerce high-priv account (DC, admin) to authenticate to attacker via Kerberos (PetitPotam with Kerberos, RPC), (2) Relay AP-REQ to LDAP on target DC, (3) Use relayed auth to write msDS-AllowedToActOnBehalfOfOtherIdentity on target computer (RBCD), (4) Create machine account, configure RBCD, impersonate admin via S4U. Tools: KrbRelayX (krbrelayx.py), PetitPotam (Kerberos mode), Rubeus s4u. Detection: LDAP write to msDS-AllowedToActOnBehalfOfOtherIdentity from unusual source, Kerberos relay indicators. Mitigation: EPA on LDAP (LDAP signing/channel binding), disable Kerberos relay, protect computer objects, MachineAccountQuota=0.",
+      "disproof": "LDAP signing/channel binding enforced, Kerberos relay mitigated, computer objects protected, MachineAccountQuota=0",
+      "sources": [
+        {
+          "source_name": "KrbRelayX Tool",
+          "url": "local://krblayx-github",
+          "quote": "KrbRelayX relays Kerberos AP-REQ to LDAP for RBCD configuration and privilege escalation.",
+          "locator": "krblayx-tool"
+        },
+        {
+          "source_name": "Cube0x0 KrbRelayX",
+          "url": "local://cube0x0-krblayx",
+          "quote": "KrbRelayX exploits Kerberos delegation by relaying AP-REQ to LDAP for RBCD abuse.",
+          "locator": "krblayx-research"
+        },
+        {
+          "source_name": "PetitPotam Kerberos",
+          "url": "local://petitpotam-kerberos",
+          "quote": "PetitPotam with Kerberos coercion forces DCs to authenticate via Kerberos for relay attacks.",
+          "locator": "kerberos-coercion"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.004",
+          "url": "local://mitre-t1550-004",
+          "quote": "Kerberos relay for RBCD configuration (T1550.004) enables privilege escalation via delegation abuse.",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "LDAP Channel Binding",
+          "url": "local://ldap-channel-binding",
+          "quote": "LDAP channel binding and signing prevent Kerberos relay to LDAP for RBCD abuse.",
+          "locator": "ldap-mitigation"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.asreproast_aes",
+      "claim": "AS-REP Roasting with AES encryption (etype 18/17) requires hashcat -m 18200 for cracking; AES keys derived from password via PBKDF2",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Modern AD uses AES encryption for Kerberos (etype 18 AES256-CTS-HMAC-SHA1-96, etype 17 AES128-CTS-HMAC-SHA1-96). AS-REP Roasting extracts AES-encrypted AS-REP. Cracking: hashcat -m 18200 (Kerberos 5 AS-REP etype 18) or -m 18200 (etype 17). Key derivation: PBKDF2(HMAC-SHA1, password, salt, 4096 iterations). Salt = realm + principal name. AES keys harder to crack than RC4 but still vulnerable to weak passwords. Tools: hashcat, john (krb5asrep). Detection: Same as AS-REP roasting. Mitigation: Strong passwords (25+ chars), pre-auth enabled, monitor 4768.",
+      "disproof": "Strong passwords, pre-authentication enforced, AES-only Kerberos, Kerberos logging monitored",
+      "sources": [
+        {
+          "source_name": "Hashcat Kerberos AS-REP",
+          "url": "local://hashcat-krb5asrep",
+          "quote": "hashcat mode 18200 cracks Kerberos 5 AS-REP AES encryption (etype 18/17).",
+          "locator": "hashcat-mode"
+        },
+        {
+          "source_name": "RFC 3962 AES Kerberos",
+          "url": "local://rfc3962-aes",
+          "quote": "RFC 3962 defines AES encryption for Kerberos 5 with PBKDF2 key derivation (4096 iterations).",
+          "locator": "rfc-reference"
+        },
+        {
+          "source_name": "John the Ripper krb5asrep",
+          "url": "local://john-krb5asrep",
+          "quote": "John the Ripper supports krb5asrep format for AS-REP hash cracking.",
+          "locator": "john-format"
+        },
+        {
+          "source_name": "Harmj0y AES Kerberoast",
+          "url": "local://harmj0y-aes-kerberoast",
+          "quote": "AES Kerberos tickets (etype 18/17) require hashcat -m 18200/13100 for cracking; stronger than RC4.",
+          "locator": "aes-cracking"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1558.004",
+          "url": "local://mitre-t1558-004",
+          "quote": "AS-REP Roasting (T1558.004) with AES encryption still vulnerable to offline cracking with weak passwords.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.kerberoast_aes",
+      "claim": "Kerberoasting with AES encryption (etype 18/17) requires hashcat -m 13100; service account AES keys derived via PBKDF2",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 3,
+      "body": "Kerberoasting extracts AES-encrypted TGS (etype 18 AES256, etype 17 AES128). Cracking: hashcat -m 13100 (Kerberos 5 TGS etype 18/17). Key derivation: PBKDF2(HMAC-SHA1, password, salt, 4096 iterations) where salt = realm + SPN. Service accounts with AES encryption still vulnerable if passwords weak. RC4 (etype 23) deprecated but still used; AES preferred. Tools: hashcat -m 13100, john (krb5tgs). Detection: Same as Kerberoasting (Event 4769). Mitigation: gMSA, 25+ char passwords, AES-only, SPN hygiene.",
+      "disproof": "gMSA deployed, 25+ char service account passwords, AES-only Kerberos, SPN hygiene maintained",
+      "sources": [
+        {
+          "source_name": "Hashcat Kerberos TGS",
+          "url": "local://hashcat-krb5tgs",
+          "quote": "hashcat mode 13100 cracks Kerberos 5 TGS AES encryption (etype 18/17).",
+          "locator": "hashcat-mode"
+        },
+        {
+          "source_name": "RFC 3962 AES Kerberos",
+          "url": "local://rfc3962-aes",
+          "quote": "RFC 3962 defines AES encryption for Kerberos 5 with PBKDF2 key derivation for service accounts.",
+          "locator": "rfc-reference"
+        },
+        {
+          "source_name": "John the Ripper krb5tgs",
+          "url": "local://john-krb5tgs",
+          "quote": "John the Ripper supports krb5tgs format for TGS hash cracking.",
+          "locator": "john-format"
+        },
+        {
+          "source_name": "Harmj0y AES Kerberoast",
+          "url": "local://harmj0y-aes-kerberoast",
+          "quote": "AES Kerberos TGS (etype 18/17) requires hashcat -m 13100; service accounts with AES still crackable if passwords weak.",
+          "locator": "aes-cracking"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1558.003",
+          "url": "local://mitre-t1558-003",
+          "quote": "Kerberoasting (T1558.003) with AES encryption still vulnerable to offline cracking with weak service account passwords.",
+          "locator": "mitre-reference"
+        }
+      ]
+    },
+    {
+      "item_key": "ad_kerberos.delegation_enumeration",
+      "claim": "Delegation enumeration via LDAP identifies unconstrained, constrained, and resource-based delegation for attack path mapping",
+      "kind": "technique",
+      "surface": "network",
+      "severity_hint": "medium",
+      "hunting_value": 4,
+      "body": "Delegation enumeration maps attack paths: (1) Unconstrained: userAccountControl & 524288 (TRUSTED_FOR_DELEGATION), (2) Constrained: msDS-AllowedToDelegateTo populated + TrustedToAuthForDelegation (userAccountControl & 1048576), (3) Protocol transition: msDS-AllowedToDelegateTo + TRUSTED_TO_AUTH_FOR_DELEGATION, (4) RBCD: msDS-AllowedToActOnBehalfOfOtherIdentity on target computer. Tools: PowerView Find-DomainUserDelegation, Find-DomainComputerDelegation, Get-DomainComputer -Properties msDS-AllowedToActOnBehalfOfOtherIdentity, BloodHound (delegation edges), LDAP queries. Detection: Delegation configuration changes (Events 4742, 5136). Mitigation: Regular delegation audits, remove unnecessary delegation, use RBCD, protect delegated accounts.",
+      "disproof": "Delegation audited regularly, unnecessary delegation removed, RBCD used, delegated accounts protected",
+      "sources": [
+        {
+          "source_name": "PowerView Delegation",
+          "url": "local://powerview-delegation",
+          "quote": "Find-DomainUserDelegation and Find-DomainComputerDelegation enumerate all delegation configurations.",
+          "locator": "delegation-enumeration"
+        },
+        {
+          "source_name": "BloodHound Delegation",
+          "url": "local://bloodhound-delegation",
+          "quote": "BloodHound maps delegation relationships (Unconstrained, Constrained, RBCD) as attack paths.",
+          "locator": "bloodhound-delegation"
+        },
+        {
+          "source_name": "Harmj0y Delegation Enum",
+          "url": "local://harmj0y-delegation-enum",
+          "quote": "LDAP queries for userAccountControl bits and msDS-AllowedToDelegateTo/msDS-AllowedToActOnBehalfOfOtherIdentity enumerate delegation.",
+          "locator": "ldap-queries"
+        },
+        {
+          "source_name": "MITRE ATT&CK T1550.004",
+          "url": "local://mitre-t1550-004",
+          "quote": "Delegation enumeration identifies accounts vulnerable to T1550.004 (delegation abuse).",
+          "locator": "mitre-reference"
+        },
+        {
+          "source_name": "ADSecurity Delegation",
+          "url": "local://adsecurity-delegation",
+          "quote": "Regular delegation auditing is critical for preventing Kerberos delegation attacks.",
+          "locator": "audit-recommendation"
+        }
+      ]
+    }
+  ]
+}

@@ -1,134 +1,233 @@
-# AGENTS.md — Cyber Hunting Knowledge System
+# AGENTS.md — Cyber-V3 Agent Conventions
 
-Root: `~/.hermes/cyber`. All paths below are relative to this root.
+**Project**: WKS (Web & API Knowledge System) — Bug Bounty Hunting & Pentesting Knowledge Base
+**Root**: `C:/Users/Administrator/.hermes/cyber-v3`
+**Canonical DB**: `db/v3_wks.db` (top-level; SQLite + FTS5). The nested `wks/db/v3_wks.db` is a stale dev copy — ignore it. `WKS_ROOT` must be exported or `wks.cli` silently reads the nested DB.
 
-## CENTRAL ROUTING AUTHORITY
+---
 
-`wks/routing.py` is the sole routing authority for every update entering the system.
-All agents and acquisition channels must call `preliminary_route()` on intake and
-`finalize_route()` after validation. No agent may invent alternative routing logic.
+## Agent Types in This Project
 
-### Update kinds
+| Agent | Entry Point | Purpose |
+|-------|-------------|---------|
+| **Hunt Agent** | `orch.hunt_cli` | Allowlist-enforced hunting: template, validate, recon, scope-check |
+| **Ingest Agent** | `wks.ingest` | Process raw research → quality gate → canonical store |
+| **SkillGen Agent** | `wks.skillgen` | Generate executable skills from validated knowledge |
+| **Recon Agent** | WSL Kali tools | Subfinder, httpx, nuclei, ffuf, nmap orchestration |
+| **Verification Agent** | `wks.verify_quotes` | Quote-level source verification before promotion |
 
-KNOWLEDGE, ATTACK_CHAIN, FP_RULE, SKILL_PROCEDURE, NO_CHANGE, CONFLICT, UNROUTED.
+---
 
-### Two-stage lifecycle
+## Fork / Subagent Rules
 
-- Preliminary routing: at intake. Classifies, records confidence/alternatives/missing
-  evidence. Performs NO artifact changes.
-- Final routing: after validation. Re-evaluates, confirms routes, executes eligible
-  ones, queues approval-required ones, records outcomes.
+### When to Fork (subagent_type: "fork")
+- **Research tasks**: "Find all CVEs for IDOR class", "Survey nuclei templates for SSRF"
+- **Parallel scans**: Multiple target enumeration, parallel nuclei runs
+- **Exploration**: "Where is X defined?", "Which files reference Y?"
+- **One-off analysis**: Schema audit, quality metric review, gap analysis
 
-### Multi-label routing
+### When NOT to Fork
+- **DB writes**: Ingest, skillgen, reconcile — single-writer invariant
+- **Sequential pipeline steps**: Each step depends on prior output
+- **Interactive tasks**: Require human approval mid-flight
 
-One candidate may yield multiple independent routes. Each route has its own
-execution state. Aggregate status reflects partial completion. One failed route
-must not erase or falsely report success for other valid routes.
+### Fork Prompt Template
+```python
+Agent({
+  subagent_type: "fork",
+  name: "bug-class-research-idor",
+  description: "Research IDOR bug class coverage",
+  prompt: """
+  Context: WKS_ROOT=C:/Users/Administrator/.hermes/cyber-v3
+  Task: Audit coverage for class 'idor' (Insecure Direct Object Reference)
+  - Query db/v3_wks.db for all items with class_id='idor'
+  - Check quality scores, validation_state, evidence count
+  - Identify gaps: missing techniques, weak corroboration, stale sources
+  - Output: JSON with {class_id, item_count, avg_quality, gaps[]}
+  """
+})
+```
 
-### Hybrid classification
+---
 
-Deterministic rules are authoritative. AI suggestions are advisory only; they
-never authorize, bypass policy, or execute. Material disagreement between AI
-and rules → UNROUTED or review. AI unavailable → deterministic for unambiguous
-cases; ambiguous → UNROUTED.
+## Bug Bounty / Pentesting Agent Patterns
 
-### UNROUTED
+### Recon Agent (WSL Kali)
+```bash
+# Subdomain enumeration
+wsl -d kali-linux subfinder -d target.com -o /mnt/e/bugbounty/target/recon/subdomains.txt
 
-When confidence is insufficient or the destination cannot be determined safely:
-mark UNROUTED, preserve the candidate, record alternatives and reasons, block
-all automatic modifications, require review. Never guess a destination.
+# HTTP probing
+wsl -d kali-linux httpx -l subdomains.txt -silent -o live.txt
 
-### NO_CHANGE / CONFLICT
+# Nuclei scanning (use project templates)
+wsl -d kali-linux nuclei -l live.txt -t /mnt/e/bugbounty/_templates/ -o nuclei_results.json
+```
 
-- NO_CHANGE: record classification and reason; perform no modification.
-- CONFLICT: preserve both claims, link records, preserve validation states
-  independently, use existing conflict workflow. Never resolve by similarity alone.
+### Exploit Development Agent
+- **Input**: Validated chain from `chain` table + `chain_step` with `action`/`why`
+- **Output**: PoC script under `E:/bugbounty/<slug>/poc/`
+- **Verification**: Must produce reproducible evidence (quote + locator)
 
-### Per-kind execution policies
+### Reporting Agent
+- **Input**: Verified findings from `item` + `quality` tables (`quality.validation_state='high_confidence'`)
+- **Output**: Markdown report with CVSS, reproduction steps, impact, remediation
+- **Template**: `tools/catalog_web.py` / `catalog_network.py` skill structure
 
-- KNOWLEDGE: automatic only after WKS quality gate + eligibility + provenance.
-- ATTACK_CHAIN: automatic only after chain validation (eligible items, ordering).
-- FP_RULE: automatic only after FP validation + reusable evidence.
-- SKILL_PROCEDURE: proposal only; requires eval + regression tests + HISTORY diff
-  + explicit approval before activation. Never auto-activated.
-- NO_CHANGE / CONFLICT / UNROUTED: no mutation.
+---
 
-### Direct-write prohibitions
+## WKS-Specific Conventions
 
-- No direct writes to CLASS.md, DIGEST.md, SKILL.md, or any generated artifact.
-- No direct validation_state modifications outside WKS authorized mechanisms.
-- No direct knowledge promotion from ORCH or any agent.
+### Path Resolution
+```python
+# ALWAYS use WKS_ROOT env var, never hardcode.
+# The wks package resolves root() from WKS_ROOT, else its own parent dir (wks/),
+# so WITHOUT WKS_ROOT it reads the stale nested wks/db/v3_wks.db.
+import os
+WKS_ROOT = os.environ.get("WKS_ROOT", "C:/Users/Administrator/.hermes/cyber-v3")
+DB_PATH = os.path.join(WKS_ROOT, "db", "v3_wks.db")
+```
 
-### Audit
+### Quality Gate (10 Dimensions)
+Every item passes through `wks/wks/quality.py` gate:
+1. `source_credibility` — Authority tier of citing sources
+2. `technical_specificity` — Concrete vs generic claims
+3. `evidence_strength` — Quote quality, locator precision
+4. `reproducibility` — Test steps that cannot fail prove nothing
+5. `corroboration` — Independent hosts confirming same claim
+6. `practical_usefulness` — Hunting value 1..5
+7. `recency` — Source freshness
+8. `internal_consistency` — No self-contradiction
+9. `real_world_demo` — PoC or in-the-wild evidence
+10. `limitations_documented` — Known bypasses, edge cases
 
-Every routing decision is recorded in `routing_decision` / `route` tables
-(append-only). Includes preliminary and final stages, reasons, alternatives,
-confidence, before/after hashes, execution status, approval references.
+**Thresholds** (`config.STATE_THRESHOLDS`): `high_confidence >= 0.72`, `supported >= 0.55`, `under_review >= 0.30`. States: `discovered`, `under_review`, `supported`, `high_confidence`, `rejected`.
 
-## ORCHESTRATION ENTRY POINT (OMH)
+### Routing Invariants (`wks/wks/routing.py`)
+- **All intake**: `preliminary_route()` → `UNROUTED` if ambiguous (never guess)
+- **Post-validation**: `finalize_route()` → `WEB` or `NETWORK` domain
+- **Projections**: Generated under `skills/<domain>/<class>/` (`DOMAINS_DIRNAME = "skills"`) — disposable, regenerate via `skillgen.py`
 
-OMH (oh-my-hermes) is the main orchestration layer. Cyber remains the security-domain
-authority (authorization, scope, evidence gate, knowledge validity, mastery, finding gate).
-OMH never becomes the authority; every OMH result is a CLAIM, never a verdict.
+### Source Access States (from `orch/provenance.py`)
+| State | Meaning | Retry? |
+|-------|---------|--------|
+| `ACTIVE` | Fetched, prose returned, quotes verifiable | No |
+| `RATE_LIMITED` | 429 after retry budget | Backoff + retry next cycle |
+| `BLOCKED` | 401/403/451 | Human help required |
+| `PAYWALLED` | Subscription required | Human help required |
+| `BROWSER_REQUIRED` | Client-rendered shell, no prose | Browser automation needed |
+| `STALE` | Was ACTIVE, now unreachable/changed | Re-verify next cycle |
+| `UNVERIFIED` | Never successfully fetched (default) | Normal fetch |
 
-Entry point: `python -m orch.omh_cli` (run with `PYTHONPATH=~/.hermes/cyber`).
+---
 
-Subcommands:
-- `brief <task>` — Cyber → OMH mission contract
-- `lanes` — derive parallel lanes
-- `authz` — Phase 8 hard authorization gate
-- `gap <class_id>` — what is missing for a class
-- `research <class_id>` — write a research intake file
-- `unknown` — open both paths (Phase 9)
-- `refuted` — failure → learning (Phase 10)
-- `loop` — loop control (Phase 13)
-- `qa` — adversarial verification (Phase 15)
-- `report` — integration status
+## Agent Communication Protocol
 
-Adapter module: `orch/omh.py` (thin adapters only; no duplicated mechanisms).
-OMH primitives are reachable from Cyber and Cyber state is translatable to OMH work contracts.
-All OMH results flow back through Cyber's own gate (claim → gate → verdict).
+### Handoff Format (to another session/agent)
+```json
+{
+  "task_key": "recon-target-example",
+  "objective": "Full recon for example.com bug bounty",
+  "class_id": "recon",
+  "priority": 2,
+  "expected_artifact": "E:/bugbounty/example/recon/live.txt + nuclei_results.json",
+  "evidence_req": "httpx output, nuclei findings with CVE refs",
+  "depends_on": []
+}
+```
 
-## ARCHITECTURE INVARIANTS
+### Result Format (on completion)
+```json
+{
+  "task_key": "recon-target-example",
+  "status": "done",
+  "result": "Found 47 live hosts, 12 nuclei findings (3 critical: CVE-2024-XXXX, CVE-2024-YYYY, IDOR chain)",
+  "follow_up": "Exploit dev for IDOR chain (class: idor, task_key: exploit-idor-example)",
+  "artifact_path": "E:/bugbounty/example/recon/"
+}
+```
 
-- `skills/` is the sole active Skills root (70 bug classes).
-- `knowledge/` is the sole knowledge-acquisition root.
-- `db/wks.db` is the canonical knowledge store.
-- `wks/unified_ingest.py` is the single ingestion entry point.
-- `wks/eligibility.py` governs AUTHORITATIVE / INVESTIGATION / HISTORICAL retrieval.
-- `wks/dedup.py` handles duplicate detection and merge proposals.
-- `orch/hunt_history.py` owns durable hunt sessions.
-- Quarantine and superseded are preserved and excluded from active reads.
-- Quality gate (10 dimensions, 15 blocking tags) is unchanged.
-- ORCH performs active testing only under explicit authorization.
+---
 
-## HUNTING ROUTING CONTROL PLANE (added 2026-11-04, user-approved)
+## Common Commands (Run from WKS_ROOT)
 
-Every hunting task flows through one chain, in this order:
-task → scope preflight (R47) → classification → domain → class skill →
-capability deps → dynamic load → execution plan (OMH, R42) → delegation
-decision → hunting → evidence validation (R45) → reporting gates (R48) →
-feedback capture. No step may be skipped silently; a failed step records
-why and chooses the safe fallback.
+**Export these first** — the `wks` package lives at `wks/wks/`, so `PYTHONPATH` must point at the `wks/` dir, and `WKS_ROOT` must point at the project root or commands read the stale nested DB:
 
-- **Task understanding schema (required first):** target type, authorization +
-  scope, objective, attack surface, vulnerability classes, required depth,
-  available tools, required evidence, parallel suitability.
-- **Skill discovery:** semantic relevance + explicit metadata + dependency
-  relationships + task context — never filename similarity alone. The single
-  authoritative routing graph is the generated SKILL_ROUTING_MATRIX.json
-  (`tools/generate_routing_matrix.py --check` must be clean; no hand mirrors).
-- **Same-id collisions:** canonical root wins; legacy copies become pointer
-  stubs and never enter a capability closure.
-- **Trust tiers:** skills with no gate/proof section (259/485 outside the 70
-  generated) are INVESTIGATION, never AUTHORITATIVE. Indegree-0 capabilities
-  are orphans until a class routing references them.
-- **Contexts:** load the class skill first, capabilities on demand from the
-  dependency graph (orch/loadplan manifests + telemetry). Never dump all 485
-  skills into a task. Track loaded-vs-used; preserve constraints when delegating.
-- **Decision taxonomy:** single / multi / cross-domain / capability-only /
-  uncertain / missing-skill / fallback. Unsure → UNROUTED, never invent a mapping.
+```bash
+export WKS_ROOT="C:/Users/Administrator/.hermes/cyber-v3"
+export PYTHONPATH="C:/Users/Administrator/.hermes/cyber-v3/wks"
 
-See reports/unified_hunting_architecture/ROUTING_ARCHITECTURE.md and
-DYNAMIC_LOADING_REPORT.md for the generated details.
-path: C:/Users/Administrator/.hermes/cyber/AGENTS.md
+# Self-test (110 assertions on quality gate)
+python -m wks.cli selftest
+
+# Verify all seed URLs live, every class >= 2 hosts
+python -m wks.cli verify-seeds
+
+# Show weakest classes first (gap analysis)
+python -m wks.cli gaps
+
+# 28 quality metrics dashboard
+python -m wks.cli metrics
+
+# 8 retrieval relevance probes
+python -m wks.cli probe
+
+# Last run summary
+python -m wks.cli report
+
+# Register taxonomy (WEB + NETWORK, 70 classes)
+python -m wks.cli seed
+
+# Search knowledge base
+python -m wks.cli search "coupon redemption"
+
+# Show class detail
+python -m wks.cli show idor
+
+# Ingest research (quote verification + quality gate)
+python -m wks.ingest knowledge/incoming/idor.json
+
+# Verify quotes in file before ingest
+python -m wks.verify_quotes --file knowledge/incoming/idor.json
+
+# Reconcile projections (apply changes)
+python -m wks.reconcile --apply
+
+# Allowlist-enforced hunting CLI (requires PYTHONPATH above)
+python -m orch.hunt_cli recon --help
+python -m orch.hunt_cli check --host example.com
+```
+
+---
+
+## Credentials & Targets
+
+- **Targets**: `E:/bugbounty/<slug>/` (Kali: `/mnt/e/bugbounty/<slug>/`)
+- **Shared creds**: `E:/bugbounty/_shared/creds.txt` — read file, don't ask
+- **Templates**: `E:/bugbounty/_templates/` (nuclei, ffuf wordlists)
+
+---
+
+## Anti-Patterns to Avoid
+
+| Anti-Pattern | Correct Approach |
+|--------------|------------------|
+| Hand-edit `skills/**/*.md` | Regenerate via `skillgen.py` / taxonomy tooling |
+| Promote ungated agent output | All intake → `knowledge/incoming/pending/` → `wks.ingest` |
+| Guess destination class | `preliminary_route()` → `UNROUTED` if ambiguous |
+| Use `pip` for Python deps | `python3` = 3.14, `pip` = 3.11 mismatch — use `uv` or `python3 -m pip` |
+| Name module `http.py` | Shadows stdlib — use `transport.py` |
+| MSYS path `/c/Users/...` | Use `C:/Users/...` for native tools |
+
+---
+
+## Memory & Context
+
+- **Project memory**: Stored in `db/v3_wks.db` (canonical), not chat history
+- **Task backlog**: `task` table — project state lives here
+- **Conflicts**: `conflict` table — surfaced, never silently resolved
+- **Runs**: `run` table — every autonomous cycle auditable
+
+---
+
+*Generated for cyber-v3 WKS project. Update when agent patterns evolve.*
